@@ -13,6 +13,7 @@ import { purchase, restore } from '../shop/iap.js';
 import { platform } from '../platform/index.js';
 import { ITEM_CAP } from '../core/inventory/inventory.js';
 import { productText, gotText, fmt } from './shopText.js';
+import { formatNum } from './formatNum.js';
 import { rewardFromDelta } from './rewardPopup.js';
 import { drawImageSnapped, screen } from './screenFit.js';
 import { GAME_INFO } from '../config/gameInfo.js';
@@ -326,7 +327,7 @@ export class ShopScreen {
     for (const item of BAR_ITEMS) {
       this._img(ctx, item.icon, bx + item.iconX, midY - 16);
       this._nine(ctx, 'menu/inset.png', bx + item.boxX, by + 14, item.boxW, 28);
-      this._text(ctx, fmt(player?.[item.key] ?? 0), bx + item.boxX + item.boxW - 5, midY, 11, C.bone, 'right', true);
+      this._text(ctx, (item.key === 'gold' ? formatNum : fmt)(player?.[item.key] ?? 0), bx + item.boxX + item.boxW - 5, midY, 11, C.bone, 'right', true);
     }
     this._img(ctx, `buttons/btn_plus${this._pressed === 'plus' ? '_pressed' : ''}.png`, PLUS.img[0], PLUS.img[1]);
   }
@@ -371,7 +372,7 @@ export class ShopScreen {
     const key = `shop.hdr.${row.e.hdr}`;
     const x = CARD.x;
     this._text(ctx, t(`${key}.title`), x + 2, y + 21, 22, C.goldL);
-    const note = t(`${key}.note`, row.e.params ?? undefined);
+    const note = t(`${key}.note`, row.e.params ? { gold: formatNum(row.e.params.gold) } : undefined);
     if (note) this._text(ctx, note, x + CARD.w - 2, y + 27, 11, C.bg3, 'right');
     this._fill(ctx, C.bg2, x, y + HDR_H - 2, CARD.w, 2);
   }
@@ -570,7 +571,7 @@ export class ShopScreen {
       sx += pw + 6;
     }
     this._img(ctx, 'icons/gold.png', sx, iy + 56, 16, 16);
-    this._text(ctx, `+${fmt(p.gold)}`, sx + 20, iy + 64, 11, C.goldL);
+    this._text(ctx, `+${formatNum(p.gold)}`, sx + 20, iy + 64, 11, C.goldL);
     if (p.state === 'sold') this._dither(ctx, x, y, w, h);
     this._drawPrice(ctx, p, tx, ix + iw - 132, iy + 16, 132, 48);
     if (tx.tag) this._drawTag(ctx, tx.tag, x + w - 4, y - 8);
@@ -685,7 +686,7 @@ export class ShopScreen {
     }
     const poor = walletOf(this.env.player, p.cur) < p.price;
     btn(poor ? 'upgrade/btn_disabled' : p.cur === 'gold' ? 'buttons/btn_gold' : 'buttons/btn_primary');
-    content(p.cur === 'gold' ? 'icons/gold.png' : 'icons/diamond.png', PRICE_ICON, fmt(p.price), PRICE_FONT, poor ? C.redL : p.cur === 'gold' ? C.outline : C.bone);
+    content(p.cur === 'gold' ? 'icons/gold.png' : 'icons/diamond.png', PRICE_ICON, (p.cur === 'gold' ? formatNum : fmt)(p.price), PRICE_FONT, poor ? C.redL : p.cur === 'gold' ? C.outline : C.bone);
     if (tx.prefix) this._text(ctx, tx.prefix, cx, y - 12, 11, C.goldL, 'center');
   }
 
@@ -814,7 +815,7 @@ export class ShopScreen {
         this._text(ctx, t(p.cur === 'krw' ? 'shop.popup.price' : 'shop.popup.total'), innerX + 16, ry + 24, 11);
         if (p.cur === 'krw') this._text(ctx, `₩${fmt(p.price)}`, innerX + innerW - 16, ry + 24, PRICE_FONT, C.bone, 'right', false, true);
         else {
-          const s = fmt(total);
+          const s = (p.cur === 'gold' ? formatNum : fmt)(total);
           const sw = this._measure(ctx, s, PRICE_FONT, true);
           this._img(ctx, p.cur === 'gold' ? 'icons/gold.png' : 'icons/diamond.png', innerX + innerW - 16 - sw - PRICE_ICON - 6, ry + 24 - PRICE_ICON / 2, PRICE_ICON, PRICE_ICON);
           this._text(ctx, s, innerX + innerW - 16, ry + 24, PRICE_FONT, poor ? C.redL : C.bone, 'right', false, true);
