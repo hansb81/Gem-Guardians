@@ -18,6 +18,8 @@ export const net = {
   user: null, // Supabase 세션 사용자(identities로 게스트/연결 판정 - src/net/account.js)
   hello: null, // 마지막 /hello 응답
   googleWebClientId: '', // config/server.json - 비면 계정 연결 버튼 숨김
+  clockSkew: 0, // 서버 시각 - 기기 시각(ms, 마지막 hello). 알림 예약 날짜 보정(src/notify)
+  push: null, // 알림 동의 {info, ad, adAt} - 알림을 쓰는 빌드만(src/notify/notify.js). hello에 실어 서버 players.push_*에 남긴다
 };
 
 let cfg = null;
@@ -116,10 +118,12 @@ export async function initNet(config, { override = null, legacyId = '', appVersi
 export async function sayHello(legacyId = '', appVersion = '') {
   // 토스: getAnonymousKey(토스 사용자 키) - 서버는 해시로만 남긴다. 실패면 null(서버는 기존 값 유지, 다음 실행 때 다시).
   const tossKey = PLATFORM_ID === 'toss' ? await platform.identity.getAnonymousKey?.().catch(() => null) ?? null : undefined;
-  const res = await call('hello', { platform: PLATFORM_ID, appVersion, legacyId, tossKey });
+  const sentAt = Date.now();
+  const res = await call('hello', { platform: PLATFORM_ID, appVersion, legacyId, tossKey, push: net.push ?? undefined });
   net.on = !!res.ok;
   if (res.ok) {
     net.hello = res;
+    if (typeof res.now === 'number') net.clockSkew = res.now - (sentAt + Date.now()) / 2; // 왕복 중간 시각 기준
     Object.assign(net.features, res.features);
   }
   return res;

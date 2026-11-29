@@ -64,6 +64,11 @@ class PlayerState {
     if (!Array.isArray(this.nudges)) this.nudges = [];
     // 광산(docs/mine.md 9장) - 블록이 없던 저장은 기본값. 해금 판정은 config를 읽은 뒤 initMine이 한다.
     this.mine = normalizeMine(this.mine);
+    // 인앱 리뷰(docs/in-app-review.md, src/game/reviewPrompt.js). installedAt·sessions는 이 기록이 생긴 버전부터 센다.
+    this.reviewPrompt = { attempts: 0, lastAttemptAt: 0, firedTriggers: [], pendingTrigger: null, ...this.reviewPrompt };
+    this.installedAt ??= Date.now();
+    // shortcut: 앱을 새로 켠 횟수(백그라운드 복귀는 안 셈), 세션 수를 다른 곳에 쓰게 되면 복귀도 센다. 저장은 initShop이 한다.
+    this.sessions = (this.sessions ?? 0) + 1;
     this.mineConfig = null; // config/mine.json - 없으면 광산 기능 없음
     this.onSaved = null; // 클라우드 저장(src/net/cloudSave.js)이 dirty 표시용으로 끼운다 - playerState는 net을 모른다.
     this.saveBlocked = false; // 서버 save를 받아 다시 불러오기 직전 - 그 사이 저장이 받은 save를 덮지 않게.
@@ -91,6 +96,9 @@ class PlayerState {
       adContinue: this.adContinue,
       nudges: this.nudges,
       mine: this.mine,
+      reviewPrompt: this.reviewPrompt,
+      installedAt: this.installedAt,
+      sessions: this.sessions,
     };
   }
 

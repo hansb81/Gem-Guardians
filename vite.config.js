@@ -59,13 +59,14 @@ function webManifestLink() {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const PLATFORM = process.env.PLATFORM || (PLATFORMS.includes(mode) ? mode : 'web');
   if (!PLATFORMS.includes(PLATFORM)) throw new Error(`PLATFORM must be one of ${PLATFORMS.join('|')}`);
   return {
   base: './', // 토스 .ait / Capacitor는 하위 경로·file 스킴에서 열리므로 상대 경로.
   publicDir: false,
-  define: { __PLATFORM__: JSON.stringify(PLATFORM) },
+  // __NOTIFY_TEST__ = 알림 테스트 버튼(src/notify/devTest.js): vite dev, 또는 NOTIFY_TEST=1로 만든 기기 확인용 빌드만. 릴리스 번들엔 코드째 없다.
+  define: { __PLATFORM__: JSON.stringify(PLATFORM), __NOTIFY_TEST__: JSON.stringify(command === 'serve' || process.env.NOTIFY_TEST === '1') },
   build: { outDir: 'dist', emptyOutDir: true, assetsDir: '_app' }, // 게임 assets/와 섞이지 않게.
   plugins: [copyRuntimeFiles(PLATFORM), PLATFORM === 'web' && webManifestLink()],
   };

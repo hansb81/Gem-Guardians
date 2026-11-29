@@ -18,9 +18,9 @@
  * @property {PlatformId} id
  * @property {boolean} adTesting  광고가 테스트 모드(테스트 id) - 이벤트 팝업에 배너 목표 위치 테두리를 그린다(실기기 위치 확인용)
  * @property {boolean} dev   개발용 가짜 결제를 덮어쓴 상태(src/platform/dev) - 상점이 마켓 상품 id 없이도 현금 상품을 보여 준다
- * @property {{ iap:boolean, ads:boolean, banner:boolean, rewarded:boolean, leaderboard:boolean,
+ * @property {{ iap:boolean, ads:boolean, banner:boolean, rewarded:boolean, mineAds:boolean, leaderboard:boolean,
  *              externalLinks:boolean, haptics:boolean, popupBanner:boolean, backButton:boolean, exit:boolean, restore:boolean, autoRestore:boolean,
- *              storeLinks:'play'|'onestore'|'appstore'|null, coupon:boolean, login:string[] }} caps
+ *              inAppReview:boolean, storeLinks:'play'|'onestore'|'appstore'|null, coupon:boolean, login:string[] }} caps
  *   restore = 상점에 "구매 내역 복원"을 보일지(iOS 필수). autoRestore = 시작할 때 restore를 자동으로 돌릴지(토스 - 복원 버튼 없음,
  *   앱을 지우면 Storage도 지워지므로 재설치 때 비소모성을 되살린다).
  *   exit = lifecycle.exit()로 앱을 닫을 수 있는지(종료 확인 모달을 띄울지). android: App.exitApp, toss: 미니앱 닫기,
@@ -56,7 +56,13 @@
  * @property {{ onPause(cb:Function):void, onResume(cb:Function):void, onBack(cb:() => boolean):void, exit():void }} lifecycle
  *   onBack cb가 true를 돌려주면 게임이 처리한 것(앱 종료/뒤로 안 함). exit = 앱(미니앱) 닫기 - 종료 확인 모달의 "종료".
  * @property {{ getInsets():Insets, onInsetsChange(cb:(insets:Insets) => void):void }} layout
- * @property {{ open(url:string):boolean }} links   caps.externalLinks=false면 아무것도 안 하고 false
+ * @property {{ open(url:string):boolean, openStore():void }} links   caps.externalLinks=false면 아무것도 안 하고 false. openStore = 자기 마켓 상품 페이지(지금은 Play만)
+ * @property {() => Promise<void>} requestReview   Play 인앱 리뷰 창(docs/in-app-review.md). caps.inAppReview = Play 빌드만, 나머지는 아무것도 안 함. 실패해도 resolve.
+ * @typedef {{ id:number, channel:'rewards'|'events', atMs:number, title:string, body:string, route:string }} LocalNote
+ * @property {{ isSupported():boolean, getPermission():Promise<'granted'|'denied'|'prompt'>, requestPermission():Promise<'granted'|'denied'|'prompt'>,
+ *              openSettings():Promise<void>, schedule(list:LocalNote[]):Promise<void>, cancelAll():Promise<void>, onTap(cb:(route:string) => void):void }} notifications
+ *   로컬 알림(docs/notifications.md). caps.notifications = 실제로 예약하는 빌드(Android). 웹·토스 = 아무것도 안 함.
+ *   id는 7000~7999(src/notify/plan.js)만 쓰고 cancelAll도 그 범위만 지운다. openSettings = 앱 알림 설정 화면.
  */
 
 const noop = () => {};
@@ -68,7 +74,7 @@ export function defaultPlatform() {
     id: 'web',
     dev: false,
     adTesting: false,
-    caps: { iap: false, ads: false, banner: false, popupBanner: false, rewarded: false, leaderboard: false, externalLinks: false, haptics: false, backButton: false, exit: false, restore: false, autoRestore: false, storeLinks: null, coupon: true, login: [] },
+    caps: { iap: false, ads: false, banner: false, popupBanner: false, rewarded: false, mineAds: true, leaderboard: false, externalLinks: false, haptics: false, backButton: false, exit: false, restore: false, autoRestore: false, inAppReview: false, storeLinks: null, coupon: true, login: [], notifications: false },
     auth: { providers: [], redirect: false, getIdToken: resolved({ ok: false, reason: 'unavailable' }) },
     init: resolved(undefined),
     storage: { get: resolved(null), set: resolved(undefined), remove: resolved(undefined) },
@@ -87,7 +93,17 @@ export function defaultPlatform() {
     haptics: { impact: noop },
     lifecycle: { onPause: noop, onResume: noop, onBack: noop, exit: noop },
     layout: { getInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), onInsetsChange: noop },
-    links: { open: () => false },
+    links: { open: () => false, openStore: noop },
+    requestReview: resolved(undefined),
+    notifications: {
+      isSupported: () => false,
+      getPermission: resolved('denied'),
+      requestPermission: resolved('denied'),
+      openSettings: resolved(undefined),
+      schedule: resolved(undefined),
+      cancelAll: resolved(undefined),
+      onTap: noop,
+    },
   };
 }
 

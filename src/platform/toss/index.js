@@ -84,8 +84,15 @@ function fullScreen(adGroupId) {
   return { load, show };
 }
 
-const interstitial = fullScreen(cfg.ads.interstitial);
-const rewarded = fullScreen(cfg.ads.rewarded);
+// 개발 서버에선 실제 id 대신 토스 테스트 id(실제 id로 개발 테스트 금지).
+const adId = (id, kind) => (import.meta.env.DEV ? `ait-ad-test-${kind}-id` : id);
+const interstitial = fullScreen(adId(cfg.ads.interstitial, 'interstitial'));
+// 보상형은 위치별 광고 그룹(cfg.ads.rewardedBy, 없는 위치는 rewarded) - 그룹마다 따로 미리 load.
+const rewardedAds = {};
+const rewardedFor = (placement) => {
+  const id = adId(cfg.ads.rewardedBy?.[placement] ?? cfg.ads.rewarded, 'rewarded');
+  return (rewardedAds[id] ??= fullScreen(id));
+};
 
 async function anonymousKey() {
   try {
@@ -117,12 +124,13 @@ const platform = {
       autoRestore: f.iap && supported(IAP.getCompletedOrRefundedOrders),
       ads: f.ads && fullScreenOk,
       rewarded: f.rewarded && fullScreenOk,
+      mineAds: f.mineAds !== false,
       banner: f.banner && supported(TossAds.initialize) && supported(TossAds.attachBanner),
       leaderboard: f.leaderboard && supported(Game.setLeaderboardScore) && supported(Game.openLeaderboard),
       haptics: f.haptics,
     });
     if (this.caps.ads) interstitial.load();
-    if (this.caps.rewarded) rewarded.load();
+    if (this.caps.rewarded) ['', ...Object.keys(cfg.ads.rewardedBy ?? {})].forEach((p) => rewardedFor(p).load());
     if (this.caps.banner) {
       try {
         TossAds.initialize({ callbacks: { onInitializationFailed: (e) => warn('TossAds.initialize', e) } });
@@ -269,14 +277,14 @@ const platform = {
 
   ads: {
     showInterstitial: async () => (platform.caps.ads ? (await interstitial.show()).shown : false),
-    showRewarded: async () => (platform.caps.rewarded ? rewarded.show() : { rewarded: false, shown: false }),
+    showRewarded: async (placement) => (platform.caps.rewarded ? rewardedFor(placement).show() : { rewarded: false, shown: false }),
     // 배너는 게임이 비워 둔 하단 자리(#banner-slot) 안에 붙인다 - 높이 102 고정.
     async showBanner() {
       if (!platform.caps.banner) return 0;
       const slot = document.getElementById('banner-slot');
       if (!slot || banner) return banner ? cfg.ads.bannerHeight : 0;
       try {
-        banner = TossAds.attachBanner(cfg.ads.banner, slot, { theme: 'dark', callbacks: { onNoFill: () => warn('banner noFill', cfg.ads.banner) } });
+        banner = TossAds.attachBanner(adId(cfg.ads.banner, 'banner'), slot, { theme: 'dark', callbacks: { onNoFill: () => warn('banner noFill', cfg.ads.banner) } });
         return cfg.ads.bannerHeight;
       } catch (e) {
         warn('attachBanner', e);
