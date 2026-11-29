@@ -6,6 +6,7 @@ import { drawDamage, getUiFont, uiReady } from './uiKit.js';
 import { loadImage } from './assetLoader.js';
 import { drawImageSnapped, screen } from './screenFit.js';
 import { t } from '../config/i18n.js';
+import { formatNum } from './formatNum.js';
 import { audio } from '../audio/AudioManager.js';
 import { createRng } from '../core/rng.js';
 import { ITEM_CAP } from '../core/inventory/inventory.js';
@@ -197,13 +198,13 @@ export class MineScreen {
       pouch,
       pouchOk: pouch != null && mine.ore >= pouch,
       pouchShort: pouch != null ? t('mine.short', { n: fmt(pouch - mine.ore) }) : '',
-      gold: fmt(gold),
+      gold: formatNum(gold),
       stone: nextStoneCost(cfg, mine, c),
       stoneLeft: `${left.stones}/${cfg.stones.perDay}`,
       quick: t('mine.quick', { n: left.gold, max: cfg.gold.perDay }),
       goldLeft: t('mine.left', { n: left.gold, max: cfg.gold.perDay }),
       itemLeft: t('mine.left', { n: left.items, max: cfg.items.perDay }),
-      dayMax: t('mine.dayMax', { n: fmt(gold * cfg.gold.perDay), mul: cfg.gold.rMul * cfg.gold.perDay }),
+      dayMax: t('mine.dayMax', { n: formatNum(gold * cfg.gold.perDay), mul: cfg.gold.rMul * cfg.gold.perDay }),
       rx: t('mine.rx', { mul: cfg.gold.rMul }),
       items: Object.entries(cfg.items.costs).map(([id, cost]) => {
         const capped = player.inventory.count(id) >= ITEM_CAP; // 16장 #9: 최대 보유면 비활성
@@ -330,7 +331,7 @@ export class MineScreen {
     }
     this.armed = null;
     const res = refineGold(cfg, player.mine, c);
-    this._result(res, res.ok ? t('mine.gotGold', { n: fmt(res.gold) }) : null);
+    this._result(res, res.ok ? t('mine.gotGold', { n: formatNum(res.gold) }) : null);
   }
 
   _refineStone() {

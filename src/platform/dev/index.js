@@ -30,7 +30,21 @@ export function withDev(base) {
     ...base,
     dev: true, // 상점이 마켓 상품 id 없이도 현금 상품을 보여 준다.
     adTesting: true,
-    caps: { ...base.caps, iap: true, rewarded: true, popupBanner: true, login: ['google'] },
+    caps: { ...base.caps, iap: true, rewarded: true, popupBanner: true, login: ['google'], notifications: true, inAppReview: true },
+    // inAppReview: 판정 흐름·로그([review] ...)만 돈다 - requestReview는 기본값(아무것도 안 함).
+    // 알림: 예약 목록을 콘솔 표로만(브라우저에서 동의 팝업·설정 줄 흐름 확인용). 권한은 항상 허용.
+    notifications: {
+      ...base.notifications,
+      isSupported: () => true,
+      getPermission: async () => 'granted',
+      requestPermission: async () => 'granted',
+      openSettings: async () => console.info('[notify] openSettings'),
+      schedule: async (list) => {
+        console.info(`[notify] schedule ${list.length}`);
+        console.table(list.map((n) => ({ id: n.id, kind: n.kind, channel: n.channel, at: new Date(n.atMs).toLocaleString(), title: n.title, body: n.body, route: n.route })));
+      },
+      cancelAll: async () => console.info('[notify] cancelAll'),
+    },
     // 가짜 토큰은 안 준다 - dev 빌드도 웹 리다이렉트 경로(실제 Google)로 연결한다.
     auth: { providers: ['google'], redirect: true, getIdToken: async () => ({ ok: false, reason: 'unavailable' }) },
     iap: {

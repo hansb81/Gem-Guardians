@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- appComponentFactory = 광고성 알림 야간 차단(AdNightGuard, docs/notifications.md §12 N-1) -->
     <application
         android:allowBackup="true"
+        android:appComponentFactory="com.teamsdb.gemguardians.AdNightGuard"
+        tools:replace="android:appComponentFactory"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -38,6 +42,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 로컬 알림(docs/notifications.md §3): 정확한 시각 알람은 안 쓴다(Play 정책상 알람·달력 앱용). local-notifications 플러그인이 넣는
+         SCHEDULE_EXACT_ALARM을 빼고, 알림은 isExactNotification:false(AlarmManager.set)로 예약한다. play·onestore 공통. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" tools:node="remove" />
     <!-- screenOrientation="portrait"가 세로 화면을 필수 기능으로 암시한다 - 선택으로 낮춰 태블릿·PC·XR 설치를 막지 않는다(Play Console 경고). -->
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
 </manifest>

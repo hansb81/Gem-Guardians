@@ -11,6 +11,10 @@
         "twitter": false
       },
       "logLevel": 1
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_gem",
+      "iconColor": "#c28a20"
     }
   }
 }

@@ -30,10 +30,12 @@
   "dependencies": {
     "@apps-in-toss/web-framework": "^3.10.0",
     "@capacitor-community/admob": "^8.3.0",
+    "@capacitor-community/in-app-review": "^8.0.0",
     "@capacitor/android": "^8.6.0",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.0",
     "@capacitor/haptics": "^8.0.2",
+    "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/preferences": "^8.0.1",
     "@capgo/capacitor-social-login": "8.7.9",
     "@revenuecat/purchases-capacitor": "^14.1.0",

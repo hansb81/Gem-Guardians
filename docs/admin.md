@@ -230,7 +230,7 @@ admin_grants(id bigserial, at, admin_id, mode 'mail'|'direct', bundle jsonb, rea
 | `players.app_version` | 없었음 → A단계에서 칸 추가. `saves.app_version`(save-put이 저장)은 따로 있음 |
 | hello의 appVersion | 기기는 보냄(src/net/api.js `sayHello`) 서버는 **저장 안 했음** → A단계에서 `players.app_version`에 저장(32자 이하) |
 | towerLevels 순서 | `config/balance.json tower.towers` 순서 = 0 빨강(이그니스) · 1 파랑(프로스트) · 2 노랑(볼테르) · 3 초록(실바) · 4 보라(베놈). `levels.towers`도 이 순서 |
-| 타워 최대 레벨 | `config/balance.json tower.maxLevel` = 200 |
+| 타워 최대 레벨 | `config/balance.json tower.maxLevel` = 300(v13-9b, 전에는 200). SQL 사본 = `admin_bundle_ok` tower_max(20261129010000_admin_tower_max.sql) |
 | `inventory.grant()` 번들 키 | `gold`, `diamonds`, `items{id:n}`, `skills{key: 레벨 \| '+1'}`, `flags[]` (src/game/inventory.js `_applyBundle`). 모르는 키(`levels` 포함)는 지금 **조용히 무시** - §4-3 |
 | skills 키 | config/shop.json `skills.color`: red, blue, purple, yellow, green + `skills.special`: spike, lava, soul, ult (9개), 레벨 0~5 |
 | JWT aal 확인 | supabase-js/auth-js 2.119.0(functions deno.lock도 2.119.0)의 `auth.getClaims(jwt)`: 비대칭 키면 JWKS로 서명 확인, HS 키면 getUser로 확인 후 payload → `claims.aal`, `claims.is_anonymous`, `claims.sub` |

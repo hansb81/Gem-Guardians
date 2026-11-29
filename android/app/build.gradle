@@ -91,7 +91,11 @@ apply from: 'capacitor.build.gradle'
 if (!new groovy.json.JsonSlurper().parse(file('../../config/platform.android.json')).features.iap) {
     android.sourceSets.play.manifest.srcFile 'src/playNoIap/AndroidManifest.xml'
 }
-def PLAY_ONLY_PLUGINS = ['revenuecat-purchases-capacitor': '@revenuecat/purchases-capacitor']
+// 인앱 리뷰(com.google.android.play:review, docs/in-app-review.md)도 Play 전용.
+def PLAY_ONLY_PLUGINS = [
+    'revenuecat-purchases-capacitor': '@revenuecat/purchases-capacitor',
+    'capacitor-community-in-app-review': '@capacitor-community/in-app-review',
+]
 configurations.implementation.dependencies.removeAll { it instanceof ProjectDependency && PLAY_ONLY_PLUGINS.containsKey(it.name) }
 dependencies {
     PLAY_ONLY_PLUGINS.keySet().each { playImplementation project(":$it") }
@@ -126,7 +130,7 @@ androidComponents {
 // 2) 빌드 후: APK/AAB에 다른 마켓 결제 클래스·플러그인이 없는지 본다. RevenueCat 안에 Play Billing이 들어 있어서
 //    onestore는 둘 다 검사한다.
 def STORE_RULES = [
-    onestore: [classes: ['Lcom/revenuecat/', 'Lcom/android/billingclient/'], plugins: PLAY_ONLY_PLUGINS.values().toList()],
+    onestore: [classes: ['Lcom/revenuecat/', 'Lcom/android/billingclient/', 'Lcom/google/android/play/core/review/'], plugins: PLAY_ONLY_PLUGINS.values().toList()],
     play    : [classes: ['Lcom/gaa/sdk/'], plugins: ['OneStoreIap']],
 ]
 

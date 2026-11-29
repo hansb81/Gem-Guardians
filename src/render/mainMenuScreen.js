@@ -10,6 +10,7 @@
 // 아래 좌표는 모두 540x960 기준("basis")이고 _toScreen이 실제 캔버스 크기로 옮긴다.
 // 세부 배치 수치는 art/ui/menu/preview_*.png에서 잰 값이다.
 import { loadImage } from './assetLoader.js';
+import { formatNum } from './formatNum.js';
 import { LayeredBg, bobAt } from './layeredBg.js';
 import { getFontString } from '../config/fonts.js';
 import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton, drawGoogleButton } from './uiKit.js';
@@ -26,6 +27,7 @@ import { createDomInput, placeDomInput } from './ui/domInput.js';
 import { splitName } from './rewardPopup.js';
 import { eventPeriodText, eventButtonState, canClaimEvent, isTap } from '../game/eventRules.js';
 import { launchWhenText } from './ui/rankingPopup.js';
+import { notify, dateText } from '../notify/notify.js';
 
 const FALLBACK_BG = '#221c2b';
 const NATIVE_W = 180;
@@ -99,6 +101,9 @@ const POPUP_SIZES = {
   deleteAccount: [440, 470],
   linkNudge: [400, 250],
   compLaunch: [400, 300],
+  pushAsk: [460, 380],
+  pushRecheck: [420, 270],
+  pushAdConfirm: [420, 270],
 };
 // 이벤트 팝업 광고 칸(docs/ads.md 3장): 안내 문구 아래 "광고" 라벨 + 테두리 칸. 칸 = 320x50dp 배너가 들어갈 basis 크기 + 여백 pad.
 // 칸 양옆·바로 위에는 버튼을 두지 않는다(AdMob: 버튼 옆 배너 금지) - 닫기 버튼(오른쪽 위)과는 100 이상 떨어져 있다.
@@ -117,6 +122,7 @@ const HAPTICS_EXTRA_H = 56;
 // 계정 줄(docs/auth.md §5 - 서버 켜짐 + caps.login이 있을 때만). 진동 줄보다 위, 있으면 진동 줄을 한 칸 내린다.
 const ACCOUNT_BUTTON = { id: 'account', labelKey: 'menu.settings.account', rect: [40, 524, 320, 46] };
 const ACCOUNT_EXTRA_H = 56;
+const RATE_EXTRA_H = 56; // 리뷰 남기기(스토어 페이지, docs/in-app-review.md) - 진동 줄 다음, 알림 줄 앞. Play 빌드만.
 // 계정 팝업(카드 왼쪽 위 기준). google = Google 브랜드 버튼(흰 바탕·G 로고 - 픽셀 아트로 다시 그리지 않음, assets/ui/auth/CREDITS.md).
 const ACCOUNT = {
   line1Y: 100, noteY: [132, 152], msgY: 250, code: [40, 264, 220, 40], copy: [270, 264, 90, 40], // code·copy = 게임 정보 회원 번호 줄과 같은 동작
@@ -138,7 +144,12 @@ const COUPON_BTN = [14, 12, 100, 36];
 const COUPON = { hintY: 100, input: [40, 124, 320, 56], msgY: 206, cancel: [40, 236, 150, 46], ok: [210, 236, 150, 46], maxLength: 24 };
 export const COUPON_REASONS = ['notFound', 'already', 'expired', 'notStarted', 'soldOut', 'platform', 'tooMany', 'badCode', 'offline', 'banned'];
 // 도움말·게임 정보·쿠폰은 X·뒤로가기로 설정에 돌아간다.
-const BACK_TO_SETTINGS = new Set(['help', 'about', 'coupon', 'account']);
+const BACK_TO_SETTINGS = new Set(['help', 'about', 'coupon', 'account', 'pushAdConfirm']);
+// 알림 줄(docs/notifications.md §6, caps.notifications일 때만): 진동 줄 아래. 보상 토글 / 광고성 토글 + 작은 글씨 / (권한 꺼짐) 경고 + [설정 열기].
+const PUSH = { rowH: 56, noteH: 24, warnH: 52, openBtn: [250, 0, 110, 40] };
+// 알림 안내 팝업(§4): 본문, 체크박스 줄, 작은 글씨 2줄, [나중에][알림 받기]. 재확인·광고성 동의 = 본문 1~2줄(+ 작은 글씨) + 버튼 2개.
+const PUSH_ASK = { bodyY: 104, check: [40, 140, 380, 48], box: 28, noteY: [218, 240], later: [40, 290, 180, 50], ok: [240, 290, 180, 50] };
+const PUSH_TWO = { bodyY: [104, 132], subY: 166, cancel: [40, 194, 160, 50], ok: [220, 194, 160, 50] };
 // 이벤트 상세는 X·뒤로가기로 이벤트 목록에.
 // 종료 확인(뒤로가기 - 메뉴에서). 카드 왼쪽 위 기준.
 const EXIT = { bodyY: 110, cancel: [40, 160, 150, 46], ok: [210, 160, 150, 46] };
@@ -617,7 +628,7 @@ export class MainMenuScreen {
       this._sprite(ctx, item.icon, bx + item.iconX, midY - 16);
       this._nine(ctx, 'menu/inset.png', [bx + item.boxX, by + BAR_BOX_Y, item.boxW, BAR_BOX_H]);
       const value = Number(playerState?.[item.key] ?? 0);
-      this._text(ctx, value.toLocaleString('en-US'), bx + item.boxX + item.boxW - 5, midY, { align: 'right' });
+      this._text(ctx, item.key === 'gold' ? formatNum(value) : value.toLocaleString('en-US'), bx + item.boxX + item.boxW - 5, midY, { align: 'right' });
     }
   }
 
@@ -652,7 +663,7 @@ export class MainMenuScreen {
   // 팝업 카드(basis 540x960 가운데 정렬) - 종류별로 크기가 다르다.
   _popupCardBasis() {
     const [w, h0] = POPUP_SIZES[this.popup] ?? [400, 200];
-    let h = this.popup === 'settings' ? h0 + WEB_NOTE_H + (platform.caps.haptics ? HAPTICS_EXTRA_H : 0) + (this._accountOn() ? ACCOUNT_EXTRA_H : 0) : h0;
+    let h = this.popup === 'settings' ? h0 + WEB_NOTE_H + (platform.caps.haptics ? HAPTICS_EXTRA_H : 0) + (this._accountOn() ? ACCOUNT_EXTRA_H : 0) + (this._rateOn() ? RATE_EXTRA_H : 0) + this._pushExtraH() : h0;
     if (this.popup === 'saveConflict' && this.conflict?.cancel) h += CONFLICT_CANCEL_H;
     if (this.server?.att && this.popup === 'attendance') h = ATT.claim[1] + ATT.claim[3] + 32;
     if (this.server?.mail && this.popup === 'mail') h = MAIL.y + MAIL.rows * MAIL.rowH + 24;
@@ -698,6 +709,8 @@ export class MainMenuScreen {
     else if (this.popup === 'deleteAccount' && this.account) this._drawDeleteAccountPopup(ctx, card);
     else if (this.popup === 'linkNudge') this._drawNudgePopup(ctx, card);
     else if (this.popup === 'compLaunch') this._drawCompLaunchPopup(ctx, card);
+    else if (this.popup === 'pushAsk') this._drawPushAsk(ctx, card);
+    else if (this.popup === 'pushRecheck' || this.popup === 'pushAdConfirm') this._drawPushTwo(ctx, card);
     else this._drawPlaceholderPopup(ctx, card);
   }
 
@@ -714,7 +727,7 @@ export class MainMenuScreen {
   // 보상 묶음 -> 줄 목록 ['다이아 10', '무지개 1'].
   _bundleLines(b) {
     const out = [];
-    if (b?.gold) out.push(`${t('reward.gold')} ${b.gold}`);
+    if (b?.gold) out.push(`${t('reward.gold')} ${formatNum(b.gold)}`);
     if (b?.diamonds) out.push(`${t('reward.diamonds')} ${b.diamonds}`);
     for (const [id, n] of Object.entries(b?.items ?? {})) out.push(`${t(`item.name.${id}`)} ${n}`);
     if (b?.spiritStones) out.push(`${t('spirit.stone')} ${b.spiritStones}`);
@@ -1074,7 +1087,7 @@ export class MainMenuScreen {
     const ui = (p) => getUi(this._assets, p);
     const out = [];
     if (b?.diamonds) out.push([ui('icons/diamond.png'), 3, b.diamonds]);
-    if (b?.gold) out.push([ui('icons/gold.png'), 3, b.gold]);
+    if (b?.gold) out.push([ui('icons/gold.png'), 3, formatNum(b.gold)]);
     for (const [id, n] of Object.entries(b?.items ?? {})) out.push([this.itemIcons()?.get(id), 4, n]);
     if (b?.spiritStones) out.push([ui('icons/spirit_stone.png'), 3, b.spiritStones]);
     return out;
@@ -1182,8 +1195,10 @@ export class MainMenuScreen {
       const rect = [cx + bx, cy + by, bw, bh];
       if (!this._nine(ctx, `buttons/btn_secondary${down ? '_pressed' : ''}.png`, rect)) this._panel(ctx, rect, COLORS.bg2, COLORS.bg3);
       const label = btn.id === 'mute' && audio.muted ? 'menu.settings.unmute' : btn.id === 'haptics' ? (haptics.enabled() ? 'menu.settings.hapticsOn' : 'menu.settings.hapticsOff') : btn.id === 'guardianFx' ? (guardianFxSetting.enabled() ? 'menu.settings.guardianFxOn' : 'menu.settings.guardianFxOff') : btn.labelKey;
-      this._text(ctx, t(label), cx + bx + bw / 2, cy + by + bh / 2 + (down ? 2 : 0), { size: 15, align: 'center' });
+      const text = btn.pushLabel ? btn.pushLabel() : t(label);
+      this._text(ctx, text, cx + bx + bw / 2, cy + by + bh / 2 + (down ? 2 : 0), { size: btn.id === 'pushSettings' ? 13 : 15, align: 'center' });
     }
+    if (notify.on) this._drawPushNotes(ctx, card);
     if (this.server?.coupon) this._drawCouponButton(ctx, card);
     if (WEB_NOTE_H) this._text(ctx, t('menu.settings.webDataNote'), cx + card[2] / 2, cy + card[3] - 24, { size: 11, align: 'center', color: COLORS.dim });
   }
@@ -1295,7 +1310,76 @@ export class MainMenuScreen {
       const r = HAPTICS_BUTTON.rect;
       out.push(this._accountOn() ? { ...HAPTICS_BUTTON, rect: [r[0], r[1] + ACCOUNT_EXTRA_H, r[2], r[3]] } : HAPTICS_BUTTON);
     }
+    if (this._rateOn()) out.push({ id: 'rate', labelKey: 'menu.settings.rate', rect: [40, this._pushY0() - RATE_EXTRA_H, 320, 46] });
+    if (notify.on) {
+      const y = this._pushY0();
+      const onOff = (v) => t(v ? 'notify.on' : 'notify.off');
+      out.push({ id: 'pushInfo', rect: [40, y, 320, 46], pushLabel: () => t('notify.info', { v: onOff(notify.prefs.info) }) });
+      out.push({ id: 'pushAd', rect: [40, y + PUSH.rowH, 320, 46], pushLabel: () => t('notify.ad', { v: onOff(notify.prefs.ad) }) });
+      if (notify.perm === 'denied') {
+        const b = PUSH.openBtn;
+        out.push({ id: 'pushSettings', rect: [b[0], y + 2 * PUSH.rowH + PUSH.noteH + 4, b[2], b[3]], pushLabel: () => t('notify.openSettings') });
+      }
+    }
     return out;
+  }
+
+  _rateOn() {
+    return platform.caps.storeLinks === 'play';
+  }
+
+  // 알림 줄 시작 y(카드 기준) = 진동·계정·리뷰 줄 다음.
+  _pushY0() {
+    return HAPTICS_BUTTON.rect[1] + (this._accountOn() ? ACCOUNT_EXTRA_H : 0) + (platform.caps.haptics ? HAPTICS_EXTRA_H : 0) + (this._rateOn() ? RATE_EXTRA_H : 0);
+  }
+
+  _pushExtraH() {
+    return notify.on ? 2 * PUSH.rowH + PUSH.noteH + (notify.perm === 'denied' ? PUSH.warnH : 0) : 0;
+  }
+
+  // 광고성 토글 아래 작은 글씨 + 권한 꺼짐 경고 한 줄.
+  _drawPushNotes(ctx, [cx, cy, cw]) {
+    const y = cy + this._pushY0() + 2 * PUSH.rowH - 2;
+    const at = notify.prefs.ad && notify.prefs.adAt ? Date.parse(notify.prefs.adAt) : null;
+    this._text(ctx, at ? t('notify.adNote', { date: dateText(at) }) : t('notify.adNoteOff'), cx + cw / 2, y, { size: 11, align: 'center', color: COLORS.dim });
+    if (notify.perm === 'denied') this._text(ctx, t('notify.permOff'), cx + 40, y + PUSH.noteH + 26, { size: 11, color: COLORS.redLight });
+  }
+
+  // 알림 안내 팝업(첫 출석 뒤·첫 패스 구매 뒤). 체크박스 기본 해제(광고성은 명시적 동의) - 체크 칸은 새 그림 없이 패널 + ✓.
+  _drawPushAsk(ctx, [cx, cy, cw]) {
+    const body = t(notify.askKind === 'pass' ? 'menu.pushAsk.passBody' : 'menu.pushAsk.body');
+    this._text(ctx, body, cx + cw / 2, cy + PUSH_ASK.bodyY, { size: 15, align: 'center' });
+    const [rx, ry, , rh] = PUSH_ASK.check;
+    const b = PUSH_ASK.box;
+    const box = [cx + rx, cy + ry + (rh - b) / 2, b, b];
+    this._panel(ctx, box, COLORS.bg2, COLORS.bone);
+    if (this._pushAdCheck) this._text(ctx, '✓', box[0] + b / 2, box[1] + b / 2, { size: 20, align: 'center', color: COLORS.title });
+    this._text(ctx, t('menu.pushAsk.check'), box[0] + b + 12, cy + ry + rh / 2, { size: 14 });
+    PUSH_ASK.noteY.forEach((ny, i) => this._text(ctx, t(i ? 'menu.pushAsk.note2' : 'menu.pushAsk.note'), cx + cw / 2, cy + ny, { size: 11, align: 'center', color: COLORS.dim }));
+    const at = (r) => [cx + r[0], cy + r[1], r[2], r[3]];
+    this._drawButton(ctx, at(PUSH_ASK.later), 'pushLater', 'btn_secondary', t('menu.pushAsk.later'));
+    this._drawButton(ctx, at(PUSH_ASK.ok), 'pushOk', 'btn_primary', t('menu.pushAsk.ok'));
+  }
+
+  // 2년 재확인(pushRecheck) / 설정에서 광고성 켜기 확인(pushAdConfirm) - 같은 틀.
+  _drawPushTwo(ctx, [cx, cy, cw]) {
+    const recheck = this.popup === 'pushRecheck';
+    const lines = recheck ? [t('menu.pushRecheck.body')] : [t('menu.pushAdConfirm.body'), t('menu.pushAdConfirm.body2')];
+    lines.forEach((l, i) => this._text(ctx, l, cx + cw / 2, cy + PUSH_TWO.bodyY[i], { size: 15, align: 'center' }));
+    if (recheck && notify.prefs.adAt) {
+      this._text(ctx, t('menu.pushRecheck.sub', { date: dateText(Date.parse(notify.prefs.adAt)) }), cx + cw / 2, cy + PUSH_TWO.subY, { size: 12, align: 'center', color: COLORS.dim });
+    } else if (!recheck) {
+      this._text(ctx, t('menu.pushAsk.note2'), cx + cw / 2, cy + PUSH_TWO.subY, { size: 11, align: 'center', color: COLORS.dim });
+    }
+    const at = (r) => [cx + r[0], cy + r[1], r[2], r[3]];
+    this._drawButton(ctx, at(PUSH_TWO.cancel), 'pushCancel', 'btn_secondary', t(recheck ? 'menu.pushRecheck.off' : 'menu.pushAdConfirm.cancel'));
+    this._drawButton(ctx, at(PUSH_TWO.ok), 'pushOk', 'btn_primary', t(recheck ? 'menu.pushRecheck.keep' : 'menu.pushAdConfirm.ok'));
+  }
+
+  // main.js가 메뉴 차례에 연다(notify.nextPopup).
+  openPushPopup(id) {
+    this._pushAdCheck = false;
+    this.popup = id;
   }
 
   // 로케일 키 - 종료 확인은 종류(exitKind)마다 문구가 다르다.
@@ -1335,6 +1419,8 @@ export class MainMenuScreen {
   // 팝업이 X·뒤로가기로 닫힐 때.
   _onPopupClosed(was) {
     if (was === 'saveConflict' && this.conflict?.onPick) this._conflictDone('cancel');
+    if (was === 'pushAsk') notify.answerAsk(false, false); // X·뒤로가기 = [나중에]
+    if (was === 'pushRecheck') notify.answerRecheck(true); // 아무것도 안 누르면 유지
   }
 
   _conflictDone(keep) {
@@ -1993,6 +2079,16 @@ export class MainMenuScreen {
           if (btn.id === 'mute') audio.toggleMute();
           if (btn.id === 'haptics') haptics.setEnabled(!haptics.enabled());
           if (btn.id === 'guardianFx') guardianFxSetting.setEnabled(!guardianFxSetting.enabled());
+          if (btn.id === 'pushInfo') {
+            notify.setInfo(!notify.prefs.info);
+            if (notify.prefs.info) notify.ensurePermission();
+          }
+          if (btn.id === 'pushAd') {
+            if (notify.prefs.ad) notify.setAd(false);
+            else this.popup = 'pushAdConfirm'; // 켤 때는 동의 문구를 한 번 보여 주고 확인
+          }
+          if (btn.id === 'rate') platform.links.openStore(); // 인앱 리뷰 API는 버튼에서 부르지 않는다(창이 안 뜰 수 있음)
+          if (btn.id === 'pushSettings') platform.notifications.openSettings();
           if (btn.id === 'language') {
             const next = LOCALE_IDS[(LOCALE_IDS.indexOf(getLocale()) + 1) % LOCALE_IDS.length];
             setLocale(next);
@@ -2039,6 +2135,38 @@ export class MainMenuScreen {
         this.popup = null;
         return 'compLaunchOk';
       }
+    }
+    if (this.popup === 'pushAsk') {
+      const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
+      if (pressButton(x, y, hit(PUSH_ASK.check))) this._pushAdCheck = !this._pushAdCheck;
+      else if (pressButton(x, y, hit(PUSH_ASK.later), 'cancel')) {
+        this._pressed = 'pushLater';
+        this.popup = null;
+        notify.answerAsk(false, false);
+      } else if (pressButton(x, y, hit(PUSH_ASK.ok))) {
+        this._pressed = 'pushOk';
+        this.popup = null;
+        notify.answerAsk(true, !!this._pushAdCheck);
+      }
+      return null;
+    }
+    if (this.popup === 'pushRecheck' || this.popup === 'pushAdConfirm') {
+      const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
+      const recheck = this.popup === 'pushRecheck';
+      if (pressButton(x, y, hit(PUSH_TWO.cancel), 'cancel')) {
+        this._pressed = 'pushCancel';
+        this.popup = recheck ? null : 'settings';
+        if (recheck) notify.answerRecheck(false);
+      } else if (pressButton(x, y, hit(PUSH_TWO.ok))) {
+        this._pressed = 'pushOk';
+        this.popup = recheck ? null : 'settings';
+        if (recheck) notify.answerRecheck(true);
+        else {
+          notify.setAd(true);
+          notify.ensurePermission();
+        }
+      }
+      return null;
     }
     if (this.popup === 'linkNudge') {
       const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);

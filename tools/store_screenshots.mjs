@@ -8,20 +8,28 @@ import { join } from 'node:path';
 
 // --toss = 앱인토스 미리보기 636x1048(캡션 띠·글씨는 같은 비율로 줄임).
 const toss = process.argv.includes('--toss');
+// --en = 영어 화면·캡션 5장(랭킹은 가짜 순위표라 뺌). -> store/screenshots/play_en_1080x1920/
+const en = process.argv.includes('--en');
 const base = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'http://localhost:5199/';
 const [OW, OH] = toss ? [636, 1048] : [1080, 1920];
-const RAW = join(tmpdir(), toss ? 'gg-store-raw-toss' : 'gg-store-raw');
-const OUT = `store/screenshots/${toss ? 'toss' : 'play'}_${OW}x${OH}`;
+const RAW = join(tmpdir(), `gg-store-raw${toss ? '-toss' : ''}${en ? '-en' : ''}`);
+const OUT = `store/screenshots/${toss ? 'toss' : 'play'}${en ? '_en' : ''}_${OW}x${OH}`;
 mkdirSync(RAW, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 캡션 띠 높이(1080 기준 240px). 게임 화면은 그 아래 OW x (OH - BAND).
 const BAND = Math.round((240 * OW) / 1080 / 2) * 2;
-const FONT = Math.round((66 * OW) / 1080);
+const FONT = Math.round(((en ? 55 : 66) * OW) / 1080); // 영어 캡션은 글자 수가 많아 한 단계 작게(11px x5)
 const W = OW / 2, H = (OH - BAND) / 2; // CSS px, dpr 2
 
-const SHOTS = [
+const SHOTS = en ? [
+  ['01_menu', 'Guard the Forgotten Shrine'],
+  ['02_battle', 'Match gems, unleash magic!'],
+  ['03_combo', 'Combine gems, wipe them out!'],
+  ['04_boss', 'A boss every 10 floors'],
+  ['05_spirit', 'Grow stronger with spirits'],
+] : [
   ['01_menu', '잊혀진 지하 신단을 지켜라'],
   ['02_battle', '보석을 맞추면 수호자가 공격해요'],
   ['03_combo', '특수 잼 콤보로 싹 쓸어버려요'],
@@ -35,8 +43,10 @@ const browser = await chromium.launch();
 async function open(query = '') {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.error('pageerror', e.message));
+  await page.route(/supabase\.co/, (r) => r.abort()); // 운영 서버에 손님 계정을 만들지 않는다
   await page.goto(`${base}?dev=1${query}`);
   await page.waitForFunction(() => window.__gg, null, { timeout: 30000 });
+  if (en) await page.evaluate(async () => (await import('/src/config/i18n.js')).setLocale('en'));
   await page.addStyleTag({ content: 'body > div:not(#banner-slot), body > button { display: none !important; }' }); // 개발 패널·치트 버튼 숨김
   await page.waitForFunction(() => window.__gg.titleScreen.tapReady, null, { timeout: 60000 });
   await wait(1500);
@@ -124,7 +134,7 @@ async function battle(page, floor, level) {
   await page.close();
 }
 // 6) 랭킹 - 가짜 순위표 30명
-{
+if (!en) {
   const page = await open('&rankPlayers=30');
   await page.evaluate(() => {
     const { ranking } = window.__gg;

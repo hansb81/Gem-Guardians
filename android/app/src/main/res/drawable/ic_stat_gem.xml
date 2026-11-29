@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 알림 작은 아이콘(docs/notifications.md §7): 흰색 단색 보석 실루엣, 투명 배경. 색은 capacitor.config.json iconColor(#c28a20)가 입힌다.
+     컷 면은 evenOdd 구멍으로(상태 표시줄에서도 보석으로 읽히게). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M7,3L17,3L22,9L12,21L2,9Z M8.2,4.6L6.3,8.2L9.6,8.2Z M15.8,4.6L14.4,8.2L17.7,8.2Z M11,8.2L13,8.2L12,5Z M5.2,10.2L10.4,16.6L8.6,10.2Z M18.8,10.2L15.4,10.2L13.6,16.6Z" />
+</vector>
