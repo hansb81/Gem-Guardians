@@ -12,7 +12,7 @@ import { HUD_CONFIG } from '../../config/hud.js';
 import { towerLevelCost, maxTowerLevelUps, evenTowerLevelUps } from '../../core/economy/economy.js';
 import { vaultSections } from '../inventoryTab.js';
 import { drawSpiritTab, hitSpiritTab, newSpiritSel } from './spiritTab.js';
-import { fmt as fmtGold } from '../shopText.js'; // 골드 1,000 형식(메뉴 재화 바·상점과 같음)
+import { formatNum } from '../formatNum.js'; // 골드·공격력 줄임 표기(메뉴 재화 바·상점과 같음)
 
 export const PREP_TABS = ['statue', 'spirit', 'vault'];
 // 상황별 탭 줄: 신단(village) = 수호자·정령, 보물상자(vault) = 탭 줄 없이 보관함 본문만, 나머지 = 3개.
@@ -299,13 +299,13 @@ function drawStatueTab(ctx, assets, state, tab, view) {
     const word = t('popup.prep.attack');
     drawText(ctx, word, row.attack.x, ay);
     let ax = row.attack.x + Math.ceil(ctx.measureText(word).width) + 8;
-    const cur = String(Math.round(tower.atk));
+    const cur = formatNum(tower.atk);
     ax += number(ctx, assets, cur, ax, ay, 'white', 'left');
     if (!info.maxed) {
       ctx.fillStyle = C.sub;
       ctx.font = getFontString(14, true);
       drawText(ctx, '›', ax + 5, ay);
-      number(ctx, assets, String(Math.round(tower.nextAtk)), ax + 16, ay, 'green', 'left');
+      number(ctx, assets, formatNum(tower.nextAtk), ax + 16, ay, 'green', 'left');
     }
 
     // 강화(btn_gold, 코인 + 비용) / MAX +N(btn_primary). 골드 부족·최대 레벨 = btn_disabled.
@@ -314,7 +314,7 @@ function drawStatueTab(ctx, assets, state, tab, view) {
     if (info.maxed) label(ctx, t('popup.prep.maxLevel'), up, C.sub, 15, true, 'center');
     else {
       ctx.font = getFontString(15, true);
-      const costText = fmtGold(info.cost);
+      const costText = formatNum(info.cost);
       const tw = numberWidth(assets, costText) ?? ctx.measureText(costText).width;
       const left = Math.round(up.x + up.width / 2 - (16 + 6 + tw) / 2);
       drawFixedImage(ctx, assets, 'icons/gold.png', left + 8, up.y + up.height / 2, 1); // 상단 골드와 같은 그림(16px)
@@ -328,11 +328,11 @@ function drawStatueTab(ctx, assets, state, tab, view) {
     label(ctx, canMax ? t('popup.prep.maxTo', { lv: tower.level + info.maxUps }) : t('popup.prep.noGold'), row.max, canMax ? mxMeta?.textColor ?? C.text : C.sub, 13, true, 'center');
   });
   label(ctx, t('popup.prep.holdHint'), tab.hint, C.sub, 12, false, 'left');
-  label(ctx, t('popup.prep.totalAttack', { n: Math.round(view.totalAttack) }), tab.total, C.text, 13, true, 'right');
+  label(ctx, t('popup.prep.totalAttack', { n: formatNum(view.totalAttack) }), tab.total, C.text, 13, true, 'right');
   const all = view.all ?? { count: 0, cost: 0 };
   const can = all.count > 0;
   const allMeta = nine(ctx, assets, can ? 'buttons/btn_primary.png' : 'upgrade/btn_disabled.png', tab.all, HUD_CONFIG.popup.disabled);
-  const allText = can ? t('popup.prep.allN', { cost: fmtGold(all.cost) }) : t('popup.prep.all');
+  const allText = can ? t('popup.prep.allN', { cost: formatNum(all.cost) }) : t('popup.prep.all');
   label(ctx, allText, tab.all, can ? allMeta?.textColor ?? C.text : C.sub, 14, true, 'center');
 }
 
@@ -364,7 +364,7 @@ function drawTab(ctx, assets, r, key, on) {
 function drawGoldChip(ctx, assets, r, gold) {
   nine(ctx, assets, 'menu/inset.png', r, C.outline);
   drawFixedImage(ctx, assets, 'icons/gold.png', r.x + 20, r.y + r.height / 2, K);
-  label(ctx, fmtGold(gold), rect(r.x + 38, r.y, r.width - 46, r.height), C.title, 16, true, 'right');
+  label(ctx, formatNum(gold), rect(r.x + 38, r.y, r.width - 46, r.height), C.title, 16, true, 'right');
 }
 
 // 9-slice(원본 x2). 그림이 없으면 단색 사각형. 반환 = manifest 메타(textColor 등).
@@ -398,7 +398,10 @@ function numberWidth(assets, text) {
   const font = assets?.uiFont;
   if (!font?.chars) return null;
   let w = 1;
-  for (const c of text) w += (font.widths[c] ?? 6) - 1;
+  for (const c of text) {
+    if (!(c in font.widths)) return null; // K·M 같은 단위 글자는 숫자 그림에 없다 -> 일반 글꼴
+    w += font.widths[c] - 1;
+  }
   return w * K;
 }
 

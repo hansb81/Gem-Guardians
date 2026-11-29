@@ -3,6 +3,7 @@
 import { effectInfo } from '../core/spirits/spirits.js';
 import { t } from '../config/i18n.js';
 import { platform } from '../platform/index.js';
+import { formatNum } from './formatNum.js';
 
 export const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const itemName = (id) => t(`item.name.${id}`);
@@ -28,14 +29,14 @@ function grantParts(grant) {
 // 패스 매일 받는 다이아 외의 것(아이템 + 골드) " + 이름 n" 이어 붙이기, k일치.
 function passPlus(pass, dailyGold, k) {
   const items = Object.entries(pass.dailyItems ?? {}).map(([id, n]) => t('shop.pass.plusItem', { name: itemName(id), n: n * k })).join('');
-  return items + (dailyGold ? t('shop.pass.plusGold', { n: fmt(dailyGold * k) }) : '');
+  return items + (dailyGold ? t('shop.pass.plusGold', { n: formatNum(dailyGold * k) }) : '');
 }
 
 // 받은 것(buyProduct 결과 got) -> 한 줄.
 export function gotText(got) {
   const parts = [];
   if (got.diamonds) parts.push(t('shop.grant.dia', { n: fmt(got.diamonds) }));
-  if (got.gold) parts.push(t('shop.grant.gold', { n: fmt(got.gold) }));
+  if (got.gold) parts.push(t('shop.grant.gold', { n: formatNum(got.gold) }));
   for (const [id, n] of Object.entries(got.items ?? {})) parts.push(t('shop.grant.item', { name: itemName(id), n }));
   if (got.spiritStones) parts.push(t('spirit.got.stones', { n: got.spiritStones }));
   if (got.slot4) parts.push(t('shop.grant.slot4'));
@@ -144,9 +145,9 @@ export function productText(p, env) {
       };
     case 'goldEx':
       return {
-        name: t(`shop.goldex.${p.exId}`), sub: `+${fmt(p.gold)}`, wide: true, desc: [t('shop.goldex.desc', { n: p.floors }), t('shop.goldex.desc2')],
-        long: t('shop.goldex.long', { dia: p.price, gold: fmt(p.gold), n: p.floors }),
-        info: [[t('shop.info.got'), fmt(p.gold)], [t('shop.goldex.basis'), t('shop.goldex.basisVal', { n: p.floors })]],
+        name: t(`shop.goldex.${p.exId}`), sub: `+${formatNum(p.gold)}`, wide: true, desc: [t('shop.goldex.desc', { n: p.floors }), t('shop.goldex.desc2')],
+        long: t('shop.goldex.long', { dia: p.price, gold: formatNum(p.gold), n: p.floors }),
+        info: [[t('shop.info.got'), formatNum(p.gold)], [t('shop.goldex.basis'), t('shop.goldex.basisVal', { n: p.floors })]],
       };
     default:
       return { name: p.id, desc: [] };

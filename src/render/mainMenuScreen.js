@@ -10,6 +10,7 @@
 // 아래 좌표는 모두 540x960 기준("basis")이고 _toScreen이 실제 캔버스 크기로 옮긴다.
 // 세부 배치 수치는 art/ui/menu/preview_*.png에서 잰 값이다.
 import { loadImage } from './assetLoader.js';
+import { formatNum } from './formatNum.js';
 import { LayeredBg, bobAt } from './layeredBg.js';
 import { getFontString } from '../config/fonts.js';
 import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton, drawGoogleButton } from './uiKit.js';
@@ -617,7 +618,7 @@ export class MainMenuScreen {
       this._sprite(ctx, item.icon, bx + item.iconX, midY - 16);
       this._nine(ctx, 'menu/inset.png', [bx + item.boxX, by + BAR_BOX_Y, item.boxW, BAR_BOX_H]);
       const value = Number(playerState?.[item.key] ?? 0);
-      this._text(ctx, value.toLocaleString('en-US'), bx + item.boxX + item.boxW - 5, midY, { align: 'right' });
+      this._text(ctx, item.key === 'gold' ? formatNum(value) : value.toLocaleString('en-US'), bx + item.boxX + item.boxW - 5, midY, { align: 'right' });
     }
   }
 
@@ -714,7 +715,7 @@ export class MainMenuScreen {
   // 보상 묶음 -> 줄 목록 ['다이아 10', '무지개 1'].
   _bundleLines(b) {
     const out = [];
-    if (b?.gold) out.push(`${t('reward.gold')} ${b.gold}`);
+    if (b?.gold) out.push(`${t('reward.gold')} ${formatNum(b.gold)}`);
     if (b?.diamonds) out.push(`${t('reward.diamonds')} ${b.diamonds}`);
     for (const [id, n] of Object.entries(b?.items ?? {})) out.push(`${t(`item.name.${id}`)} ${n}`);
     if (b?.spiritStones) out.push(`${t('spirit.stone')} ${b.spiritStones}`);
@@ -1074,7 +1075,7 @@ export class MainMenuScreen {
     const ui = (p) => getUi(this._assets, p);
     const out = [];
     if (b?.diamonds) out.push([ui('icons/diamond.png'), 3, b.diamonds]);
-    if (b?.gold) out.push([ui('icons/gold.png'), 3, b.gold]);
+    if (b?.gold) out.push([ui('icons/gold.png'), 3, formatNum(b.gold)]);
     for (const [id, n] of Object.entries(b?.items ?? {})) out.push([this.itemIcons()?.get(id), 4, n]);
     if (b?.spiritStones) out.push([ui('icons/spirit_stone.png'), 3, b.spiritStones]);
     return out;

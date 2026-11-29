@@ -7,7 +7,8 @@
 import { t } from '../../config/i18n.js';
 import { getFontString } from '../../config/fonts.js';
 import { HUD_CONFIG } from '../../config/hud.js';
-import { fmt as fmtGold, spiritEffectText } from '../shopText.js';
+import { fmt, spiritEffectText } from '../shopText.js';
+import { formatNum } from '../formatNum.js';
 import { levelUpCost, dexEntries } from '../../core/spirits/spirits.js';
 import { drawSpirit, drawSpiritPortrait, drawSpiritStone, portraitBBox, SPIRIT_GRADE_COLOR, SPIRIT_ELEMENT_COLOR, PORTRAIT_SIZE } from '../spiritSprite.js';
 import { drawFixedImage, drawNine, getUi, uiReady } from '../uiKit.js';
@@ -131,7 +132,7 @@ export function drawSpiritTab(ctx, assets, c, view, sel, towers, drawGuardian, n
   const chip = rect(c.x + c.width - 100, c.y, 100, TOP_H);
   nine(ctx, assets, 'menu/inset.png', chip, C.outline);
   drawSpiritStone(ctx, assets, chip.x + 16, chip.y + TOP_H / 2, 1);
-  label(ctx, fmtGold(view.stones), rect(chip.x + 28, chip.y, chip.width - 36, TOP_H), C.text, 14, true, 'right');
+  label(ctx, fmt(view.stones), rect(chip.x + 28, chip.y, chip.width - 36, TOP_H), C.text, 14, true, 'right');
 
   // ---- 수호자 무대 5칸(30x34 x3, 간격 0, 가운데 정렬 - 본문이 450보다 좁으면 양옆으로 넘친다) ----
   const sc = ctx.getTransform?.().a || 1; // 무대는 기기 px에 맞춰 그린다(x3 픽셀 굵기 균일)
@@ -394,7 +395,7 @@ function drawDetail(ctx, assets, a, view, sel, towers, hits, nowMs) {
     const meta = nine(ctx, assets, ok ? 'buttons/btn_gold.png' : 'upgrade/btn_disabled.png', up, HUD_CONFIG.popup.disabled);
     const col = ok ? meta?.textColor ?? C.outline : C.sub;
     const opts = ok ? { outline: false } : undefined;
-    const goldText = fmtGold(cost.gold);
+    const goldText = formatNum(cost.gold);
     const stoneText = String(cost.stones);
     const upText = t('spirit.levelUp');
     ctx.font = getFontString(13, true);

@@ -8,6 +8,7 @@
 // st(src/game/rankingUi.js) = { sheet, tab, compState, sub, scroll, entries, unavailable, me, total, history,
 //   season, nowMs, timerText, blinkAt, nick: { draft, statue, err, first }, tiers, floorGold,
 //   cardBelow, myMetal(iron|bronze|silver|gold), crown({ img, w, h } 메뉴 왕관 시트) }
+import { formatNum } from '../formatNum.js';
 import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady } from '../uiKit.js';
 import { getFontString } from '../../config/fonts.js';
 import { t } from '../../config/i18n.js';
@@ -633,7 +634,7 @@ function rewardParts(tier, floorGold, bundle) {
 
 function rewardText(tier, floorGold) {
   return rewardParts(tier, floorGold)
-    .map((p) => `${p.kind === 'item' ? t(`item.name.${p.id}`) : t(`ranking.reward.${p.kind}`)} ${fmt(p.n)}`)
+    .map((p) => `${p.kind === 'item' ? t(`item.name.${p.id}`) : t(`ranking.reward.${p.kind}`)} ${(p.kind === 'gold' ? formatNum : fmt)(p.n)}`)
     .join(' + ');
 }
 
@@ -641,7 +642,7 @@ function rewardText(tier, floorGold) {
 function rewardIcons(ctx, assets, tier, st, x, cy, size, align, bundle) {
   const parts = rewardParts(tier, st.floorGold, bundle);
   ctx.font = getFontString(size);
-  const widths = parts.map((p) => 32 + 4 + Math.ceil(ctx.measureText(fmt(p.n)).width));
+  const widths = parts.map((p) => 32 + 4 + Math.ceil(ctx.measureText((p.kind === 'gold' ? formatNum : fmt)(p.n)).width));
   const total = widths.reduce((a, b) => a + b, 0) + (parts.length - 1) * 12;
   let px = align === 'right' ? x - total : Math.round(x - total / 2);
   parts.forEach((p, i) => {
@@ -653,7 +654,7 @@ function rewardIcons(ctx, assets, tier, st, x, cy, size, align, bundle) {
     ctx.textAlign = 'left';
     ctx.fillStyle = C.bone;
     ctx.font = getFontString(size);
-    drawText(ctx, fmt(p.n), px + 36, cy, outline(size));
+    drawText(ctx, (p.kind === 'gold' ? formatNum : fmt)(p.n), px + 36, cy, outline(size));
     px += widths[i] + 12;
   });
 }
