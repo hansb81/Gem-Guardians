@@ -125,7 +125,7 @@ test('석상: 골드 부족 / 최대 레벨 / MAX +N', () => {
   const top = BALANCE.tower.maxLevel;
   assert.deepEqual(statueRowInfo(BALANCE, top, 1e12), { maxed: true, cost: 0, affordable: false, maxUps: 0 });
   // 상한 직전이면 골드가 넘쳐도 +1까지만.
-  assert.equal(statueRowInfo(BALANCE, top - 1, 1e12).maxUps, 1);
+  assert.equal(statueRowInfo(BALANCE, top - 1, 1e13).maxUps, 1);
 });
 
 test('처음 탭: 마을(신단) = 수호자, 상자 = 보관함, 층 클리어/패배 = 같은 판 마지막 탭(없으면 석상), 석상 탭 = 석상', () => {

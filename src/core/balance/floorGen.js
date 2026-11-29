@@ -27,12 +27,20 @@ function ramp(spec, f) {
 function scaling(B, f) {
   const s = B.scaling;
   return {
-    hpMul: rdec(s.hpGrowth ** (f - 1), 4),
+    hpMul: rdec(hpMulRaw(B, f), 4),
     wallDmgMul: rdec(wallDmgRaw(B, f), 4),
     speedMul: rdec(Math.min(s.speedCap, 1 + s.speedPerFloor * (f - 1)), 4),
     defAdd: Math.floor((f - 1) / s.defEvery),
     goldMul: rdec(s.goldGrowth ** (f - 1), 4),
   };
+}
+
+// 적 HP 층 배율(반올림 전, 일반·엘리트·보스 공통). 200층까지 hpGrowth^(f-1), 201층부터는 200층 누적에 scaling.hpGrowthAfter200(없으면 hpGrowth)을 층마다 곱한다(v13-9b).
+export function hpMulRaw(B, f) {
+  const g = B.scaling.hpGrowth;
+  const g2 = B.scaling.hpGrowthAfter200 ?? g;
+  if (f <= 2 * BOSS_CYCLE_FLOORS || g2 === g) return g ** (f - 1); // 같으면 예전 식 그대로(부동소수 차이 없게)
+  return g ** (2 * BOSS_CYCLE_FLOORS - 1) * g2 ** (f - 2 * BOSS_CYCLE_FLOORS);
 }
 
 // 적 성벽 피해 층 배율(반올림 전). 100층까지 wallDmgGrowth^(f-1), 101층부터는 100층 누적에 wall.dmgGrowthAfter100(없으면 wallDmgGrowth)을 층마다 곱한다(v13-5).

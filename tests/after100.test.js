@@ -1,7 +1,11 @@
 // 101층 이후 규칙(v13-5): 보스 HP 층 배율 bossHpMulAt, 적 성벽 피해 배율 wallDmgRaw. 테스트 안에서 만든 작은 balance로 본다(config 값과 무관).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bossHpMulAt, wallDmgRaw } from '../src/core/balance/floorGen.js';
+import { readFileSync } from 'node:fs';
+import { bossHpMulAt, genFloor, hpMulRaw, unitStats, wallDmgRaw } from '../src/core/balance/floorGen.js';
+
+const load = (n) => JSON.parse(readFileSync(new URL(`../config/${n}`, import.meta.url), 'utf8'));
+const BAL = load('balance.json');
 
 const bal = (bossMul) => ({ floorShape: { bossMul: { hpMulByFloor: { _doc: 'x', 80: 0.8, 100: 0.76, 150: 1.2 }, ...bossMul } } });
 
@@ -62,4 +66,27 @@ test('wallDmgRaw: dmgGrowthAfter200(v13-9)은 201층부터만, 200층까지는 �
   assert.equal(wallDmgRaw(same, 350), 1.015 ** 349); // 같으면 예전 식
   const mixed = { scaling: { wallDmgGrowth: 1.015 }, wall: { dmgGrowthAfter100: 1.01, dmgGrowthAfter200: 1.008 } };
   assert.ok(Math.abs(wallDmgRaw(mixed, 250) - 1.015 ** 99 * 1.01 ** 100 * 1.008 ** 50) < 1e-9);
+});
+
+test('hpMulRaw: hpGrowthAfter200(v13-9b)은 201층부터만, 200층까지 값 동일·201층 연속·기본값이면 예전 식', () => {
+  const old = { scaling: { hpGrowth: 1.0235 } };
+  const same = { scaling: { hpGrowth: 1.0235, hpGrowthAfter200: 1.0235 } };
+  const B = { scaling: { hpGrowth: 1.0235, hpGrowthAfter200: 1.02 } };
+  for (const f of [1, 100, 150, 200]) assert.equal(hpMulRaw(B, f), 1.0235 ** (f - 1));
+  assert.ok(Math.abs(hpMulRaw(B, 201) / hpMulRaw(B, 200) - 1.02) < 1e-12);
+  assert.ok(Math.abs(hpMulRaw(B, 500) / hpMulRaw(B, 499) - 1.02) < 1e-12);
+  for (const f of [1, 200, 201, 350, 500]) {
+    assert.equal(hpMulRaw(same, f), 1.0235 ** (f - 1));
+    assert.equal(hpMulRaw(old, f), 1.0235 ** (f - 1));
+  }
+  // 게임 층 생성도 같은 함수: 1-200층 스케일링 그대로, 201층 이후 일반·보스 HP가 같은 비율로 내려간다.
+  const enemies = load('enemies.json'), obstacles = load('obstacles.json');
+  const cfg = (g) => ({ ...BAL, scaling: { ...BAL.scaling, hpGrowthAfter200: g } });
+  for (const f of [190, 200]) assert.deepEqual(genFloor(cfg(1.02), enemies, obstacles, f), genFloor(cfg(BAL.scaling.hpGrowth), enemies, obstacles, f));
+  const a = genFloor(cfg(1.02), enemies, obstacles, 300), b = genFloor(cfg(BAL.scaling.hpGrowth), enemies, obstacles, 300);
+  assert.deepEqual(a.spawns, b.spawns);
+  for (const sp of [a.spawns[0], a.spawns.find((x) => x.endsWith('@boss'))]) {
+    const r = unitStats(cfg(1.02), enemies, a, sp).hp / unitStats(cfg(BAL.scaling.hpGrowth), enemies, b, sp).hp;
+    assert.ok(Math.abs(r / (1.02 / BAL.scaling.hpGrowth) ** 100 - 1) < 1e-3, `${sp} ${r}`);
+  }
 });

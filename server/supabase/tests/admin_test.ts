@@ -259,13 +259,13 @@ Deno.test("admin_bundle_ok: 키별 검사(skills·flags·levels), config 상수�
   const pg = await setup();
   const yes = [
     { diamonds: 50000, gold: 100000000 }, { items: { revive: 999 } }, { skills: { red: 5, ult: "+1", lava: 0 } },
-    { flags: ["slot4", "adFree"] }, { levels: { towers: [null, 30, null, null, 200] } }, { levels: { floor: 300 } },
+    { flags: ["slot4", "adFree"] }, { levels: { towers: [null, 30, null, null, 300] } }, { levels: { floor: 300 } },
     { levels: { towers: [1, 1, 1, 1, 1], floor: 1 }, gold: 5 },
   ];
   const no = [
     { skills: { red: 6 } }, { skills: { pink: 1 } }, { skills: { red: "+2" } }, { skills: {} }, { flags: ["vip"] },
     { flags: ["slot4", "slot4"] }, { flags: [] }, { levels: {} }, { levels: { towers: [null, null, null, null, null] } },
-    { levels: { towers: [1, 2, 3, 4] } }, { levels: { towers: [201, null, null, null, null] } }, { levels: { floor: 301 } },
+    { levels: { towers: [1, 2, 3, 4] } }, { levels: { towers: [301, null, null, null, null] } }, { levels: { floor: 301 } },
     { levels: { floor: 0 } }, { levels: { floor: 5, best: 3 } }, { gold: 1.5 }, { diamonds: 0 }, { items: { hammer: 0 } },
   ];
   for (const b of yes) assertEquals(await okBundle(b)(pg), true, JSON.stringify(b));

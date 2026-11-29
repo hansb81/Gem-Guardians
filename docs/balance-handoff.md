@@ -69,7 +69,7 @@
 - 검증(2026-11-10): 무작위 스왑 13,706번에서 지워진 색 잼 33,394개가 전부 사격으로 이어졌고, 공식이 정확히 맞았다.
 
 ### 3-2. 탑
-- 5개 탑 수치 동일. 공격력 = **10 × 1.05^(레벨−1)**, 최대 Lv 200.
+- 5개 탑 수치 동일. 공격력 = **10 × 1.05^(레벨−1)**, 최대 Lv 300(v13-9b, 전에는 200).
 - 레벨업 비용(지금 레벨 → +1) = **round(20 × 1.09^(레벨−1))**. 탑마다 따로, "일괄 강화" = 가장 낮은 탑부터 골고루.
 
 ### 3-3. 성벽
@@ -158,7 +158,7 @@
 | armored(중장갑) | 126 | 3 | 20 | 20 | 8 | 3 | 4 | 41 |
 
 ### 5-2. 층 배율 (f = 층)
-- HP × 1.0235^(f−1) × **enemyHpMul 1.58**(전체 보정, v13-3 1.56 -> v13-8b 1.58)
+- HP × 1.0235^(f−1) × **enemyHpMul 1.58**(전체 보정, v13-3 1.56 -> v13-8b 1.58). 201층부터 층당 성장률 = scaling.hpGrowthAfter200 **1.020**(200층 누적을 이어 받음, v13-9b)
 - 성벽 피해 × 1.015^(f−1)(101층부터 성장률 = wall.dmgGrowthAfter100, 지금 1.015라 효과 없음), 이동 속도 × min(1.35, 1 + 0.0035×(f−1)), 방어 + floor((f−1)/25)
 - 골드 × 1.035^(f−1)
 - 층 예산(threat) = min(60, 21 + 0.37×(f−1)). 예산이 찰 때까지 그 지역 pool에서 가중치로 뽑음.
@@ -168,7 +168,7 @@
   - hpMulByFloor: 10층 0.72, 20층 0.84, 30층 0.95, 40층 0.81, 50층 1.03, 60층 1.01, 70층 1.07, 80층 0.8, 90층 0.86, 100층 0.76. 40·50층은 v12-8에서 −0.06, 30·50·90층은 v13-3(정령 반영)에서 올림.
   - softWallAdd(v13-sw 소프트 벽): 30층 +0.30, 60층 +0.27, 90층 +0.30. **1~100층에서만** hpMulByFloor에 더한다(합 1.25/1.28/1.16).
   - 101층 이후(v13-5): 그 층 키가 없으면 같은 자리 값 hpMulByFloor[((f−1) % 100) + 1] × cycleMul(1.03), 키가 있으면 그 값이 우선(`floorGen.bossHpMulAt`). softWallAdd는 안 쓴다. 경쟁 모드 49웨이브 이후도 같은 규칙.
-  - 201층 이후(v13-9): cycleMul 대신 구간별 `cycleMulByBand`(키 = 구간 시작 층) 201·301·401 = 0.85(임시 값, 목표 못 맞춤). 성벽 피해는 201층부터 층당 `wall.dmgGrowthAfter200` 1.013(임시, 200층 누적을 이어 받음). 경쟁 모드 약 100웨이브(204층) 이후도 같은 규칙.
+  - 201층 이후(v13-9): cycleMul 대신 구간별 `cycleMulByBand`(키 = 구간 시작 층) 지금 키 없음 = cycleMul 1.03(v13-9b에서 중립). 성벽 피해는 201층부터 층당 `wall.dmgGrowthAfter200`, 지금 1.015 = 효과 없음(v13-9b에서 중립). 적 HP는 201층부터 층당 `scaling.hpGrowthAfter200` 1.020(v13-9b). 경쟁 모드 99웨이브(202층) 이후도 같은 규칙.
 - **소프트 벽(v13-sw, 2026-11-28)**: 30·60·90층 보스는 일부러 더 단단하다. 무과금은 반복 사냥 몇 번으로 넘고(완주 유지), 아이템·보스 돌파 팩·광고 이어하기를 쓰면 바로 넘는다. 나머지 층은 기존 기준 그대로. 목표는 `config/sim.json targets.softWall`(10-1 표), 결과는 `reports/sim/v13/sw-soft-walls.md`. 101층 이후 같은 자리(130·160·190층)는 softWallAdd를 쓰지 않아 오르지 않는다(같이 오르면 160층이 벽이 됐다).
 - 지역(10층 단위): 버섯 늪 → 도적 숲길 → 놀 부족 → 오크 요새 → 저주받은 묘지 → 타락한 숲 → 엘프 왕국 → 배신한 성채 → 망자의 성소 → 지옥문.
 
@@ -383,6 +383,7 @@
 - **v13-8b(2026-11-28) enemyHpMul 1.56 -> 1.58**: 후보 1.56/1.58/1.60(stonesPerDay 4) 목표 밖 칸 6/6/8, 동률은 slow 보스층 최대 재도전(6.4 / 5.6)으로 1.58. 1.58의 목표 밖: 1-100층 normal 90층 재도전 0.80·보스 재도전(벽 제외) 0.26·T7 70층 85%, slow T7 20층 +4 53% / 101-200층 normal 시간 136.4분, slow T7 평균 24.2%. reports/sim/v13/8b-enemyhp.md.
 
 - **v13-9(2026-11-29) 201-500층**: 기준 f7a6b17. 손잡이 1(cycleMulByBand 0.94/0.88/0.85)·2(dmgGrowthAfter200 1.015/1.014/1.013/1.012)를 하한까지 써도 201-500층 모든 구간 목표 밖 → 수치를 멈춤. 남긴 값(임시) 201·301·401 = 0.85, after200 1.013. 탑 상한 Lv 200에 normal 420층, slow 410-416층, fast 427-432층에 닿고 모두 420-450층에서 50연패 정지(500층 도달 0). 구간 보스 재도전 normal 2.28/6.78/29.2, slow 6.40/17.26/33.2. 원인 = 순 난이도 층당 +0.15에서 0.26%(탑 비용 1.09 > 골드 1.035), 상한 뒤 성장 없음. UI 숫자는 K/M/B 줄임 없이 쉼표 전체 표기(준비 팝업 골드 칩은 1e7 넘으면 잘림 추정). 1-200층 결과는 바이트 그대로. 웹 결정 대기: 탑 상한·200층 이후 경제 기울기·임시 값 유지 여부·숫자 줄임. reports/sim/v13/9-201-500.md.
+- **v13-9b(2026-11-29) hpGrowthAfter200 1.020, 탑 상한 300**: v13-9 임시 값은 중립(cycleMulByBand 키 없음, dmgGrowthAfter200 1.015). 후보 1.0235/1.022/1.021/1.020의 201-500층 목표 밖 칸(T7 제외 30칸 중, 도달 못 한 칸은 실패) 27/24/23/15, 50연패 정지가 없는 값은 1.020뿐. 보스 재도전 normal 2.04/2.46/2.78, slow 4.98/7.16/8.80, T7 기준 평균 normal 36.8/30.2/30.8%, slow 16.7/13.0/14.7%. 500층 누적 normal 770.1분, slow 1470.1분, fast 399.6분. 500층 진입 탑 Lv normal 228, slow 233, Lv 300은 670에서 690층(추정). 남은 칸 보정은 201·301 = 0.91, 401 = 0.88에서 6칸, dmgGrowthAfter200 1.014/1.013/1.012도 6칸이라 멈추고 중립으로 둠. SQL admin_bundle_ok tower_max는 새 마이그레이션 20261129010000_admin_tower_max.sql(미배포). UI: Lv 3자리는 안 잘림, 강화 비용은 Lv 150(빨간 글자)부터 버튼을 넘침·골드 칩 잘림(기존 문제, 안 고침). reports/sim/v13/9b-201-500.md.
 
 ### (옛 기록) v9~v11
 
@@ -407,7 +408,7 @@
 |---|---|---|
 | config/balance.json | tower.baseAtk / atkGrowthPerLevel / levelCost.base·growth | 탑 성장 곡선, 골드 소비 |
 | | wall.baseHp / hpGrowthPerFloor | 버티는 시간 |
-| | scaling.hpGrowth / enemyHpMul / wallDmgGrowth / speedPerFloor / goldGrowth / defEvery | 층 난이도·보상 곡선 (hpGrowth는 floors.json 재생성 필요: `tools/gen_floors.py`) |
+| | scaling.hpGrowth / hpGrowthAfter200(201층부터) / enemyHpMul / wallDmgGrowth / speedPerFloor / goldGrowth / defEvery | 층 난이도·보상 곡선 (hpGrowth는 floors.json 재생성 필요: `tools/gen_floors.py`) |
 | | floorShape.threatBudget / spawnInterval / pack / eliteMul / bossMul(hpMulByFloor 포함) | 처리 속도 벽, 보스 관문 |
 | | economy.clearBonusMul / replayClearMul | 첫 클리어 vs 파밍 |
 | config/enemies.json | 역할 스탯, 보스 면역·약점 | 적 성격 |

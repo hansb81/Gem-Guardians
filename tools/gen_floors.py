@@ -56,7 +56,7 @@ def ramp(spec, f, integer=True):
 def scaling(B, f):
     s = B['scaling']
     return {
-        'hpMul': rdec(s['hpGrowth'] ** (f - 1), 4),
+        'hpMul': rdec(hp_mul_raw(B, f), 4),
         'wallDmgMul': rdec(wall_dmg_raw(B, f), 4),
         'speedMul': rdec(min(s['speedCap'], 1 + s['speedPerFloor'] * (f - 1)), 4),
         'defAdd': (f - 1) // s['defEvery'],
@@ -241,6 +241,15 @@ def gen_floor(B, E, O, f):
         'spawnAt': waves[0]['spawnAt'],
         'obstacles': obs,
     }
+
+
+def hp_mul_raw(B, f):
+    """Enemy HP floor multiplier before rounding (same as floorGen.js hpMulRaw): after 200, scaling.hpGrowthAfter200 per floor (v13-9b)."""
+    g = B['scaling']['hpGrowth']
+    g2 = B['scaling'].get('hpGrowthAfter200', g)
+    if f <= 200 or g2 == g:
+        return g ** (f - 1)
+    return g ** 199 * g2 ** (f - 200)
 
 
 def wall_dmg_raw(B, f):
