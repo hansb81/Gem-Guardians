@@ -73,15 +73,16 @@ export function entryLevels(env, player, floors, baseSeeds) {
       const recs = runs.map((r) => r.retriesByFloor.find((x) => x.floor === f)).filter(Boolean);
       const lv = Math.round(median(recs.map((x) => x.avgLevelAtEntry)) ?? 1);
       let skillLv;
-      if (recs[0]?.skillLvAtEntry) {
+      const sk0 = recs.find((x) => x.skillLvAtEntry)?.skillLvAtEntry;
+      if (sk0) {
         skillLv = {};
-        for (const id of Object.keys(recs[0].skillLvAtEntry)) skillLv[id] = Math.round(median(recs.map((x) => x.skillLvAtEntry[id])));
+        for (const id of Object.keys(sk0)) skillLv[id] = Math.round(median(recs.filter((x) => x.skillLvAtEntry).map((x) => x.skillLvAtEntry[id]))); // 50연패로 멈춘 층 기록은 skillLvAtEntry가 없다(v13-9)
       }
       // --spirits=prog: 그 층 진입 장착은 시드마다 레벨만 다르다(보스 보상은 층 seed) - 공격 환산이 중앙인 시드의 장착을 그대로 쓴다.
       let spirits;
-      if (recs[0]?.spiritsAtEntry !== undefined) {
+      if (recs.some((x) => x.spiritsAtEntry !== undefined)) {
         const colors = env.configs.balance.tower.towers.map((t) => t.color);
-        const byAtk = recs.map((x) => ({ x, a: spiritStats(env.configs.spirits, x.spiritsAtEntry ?? [], colors).atk })).sort((a, b) => a.a - b.a);
+        const byAtk = recs.filter((x) => x.spiritsAtEntry !== undefined).map((x) => ({ x, a: spiritStats(env.configs.spirits, x.spiritsAtEntry ?? [], colors).atk })).sort((a, b) => a.a - b.a);
         spirits = byAtk[Math.floor((byAtk.length - 1) / 2)].x.spiritsAtEntry;
       }
       return [f, { lv, skillLv, reached: recs.length, spirits }];

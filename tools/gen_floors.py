@@ -247,6 +247,9 @@ def wall_dmg_raw(B, f):
     """Wall damage floor multiplier before rounding (same as floorGen.js wallDmgRaw): after 100, wall.dmgGrowthAfter100 per floor."""
     g = B['scaling']['wallDmgGrowth']
     g2 = B['wall'].get('dmgGrowthAfter100', g)
+    g3 = B['wall'].get('dmgGrowthAfter200', g2)  # v13-9: after 200, per floor
+    if f > 200 and g3 != g2:
+        return wall_dmg_raw(B, 200) * g3 ** (f - 200)
     if f <= 100 or g2 == g:
         return g ** (f - 1)
     return g ** 99 * g2 ** (f - 100)
@@ -260,7 +263,8 @@ def boss_hp_mul_at(B, f):
         return t.get(str(f), 1) + m.get('softWallAdd', {}).get(str(f), 0)
     if str(f) in t:
         return t[str(f)]
-    return t.get(str((f - 1) % 100 + 1), 1) * m.get('cycleMul', 1)
+    band = str((f - 1) // 100 * 100 + 1)  # v13-9 cycleMulByBand: key = band start floor
+    return t.get(str((f - 1) % 100 + 1), 1) * m.get('cycleMulByBand', {}).get(band, m.get('cycleMul', 1))
 
 
 def unit_stats(B, E, floor, spawn):
