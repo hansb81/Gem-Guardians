@@ -8,7 +8,7 @@ Effective date: 2026-11-28
 
 **2. Operator.** Hankan Studio, Representative Seungbeom Han, Business Reg. No. 752-08-03477, Mail-order Business Reg. No. 제2026-안양동안-1574호, 303, 715-4, Gyeongsu-daero, Dongan-gu, Anyang-si, Gyeonggi-do, Contact hankan.studio81@gmail.com.
 
-**3. Definitions.** "Member": anyone using the Service, including guest accounts and accounts linked to Google<!-- 마켓 보류: /Apple -->. "Store": Google Play<!-- 마켓 보류: , ONE store, Apple App Store --><!-- 토스 보류: , Toss -->. "Paid content": diamonds, packs, passes, ad removal bought with money. "Free content": items received from attendance, events, ads, coupons, mail or gameplay.
+**3. Definitions.** "Member": anyone using the Service, including guest accounts and accounts linked to Google<!-- 마켓 보류: /Apple -->. "Store": Google Play, ONE store<!-- 마켓 보류: , Apple App Store --><!-- 토스 보류: , Toss -->. "Paid content": diamonds, packs, passes, ad removal bought with money. "Free content": items received from attendance, events, ads, coupons, mail or gameplay.
 
 **4. Changes.** We post these Terms in-game and at https://hansb81.github.io/Gem-Guardians/terms.html. We announce changes, with the effective date, the content and the reason, 7 days in advance. If a change is unfavorable or material, we announce it 30 days in advance, show a before/after comparison and notify you individually (by in-game mail, and by email for linked accounts). Continuing to use the Service after the effective date means you accept the changes; otherwise you may stop using it and delete your account.
 
