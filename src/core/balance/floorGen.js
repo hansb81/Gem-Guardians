@@ -27,7 +27,7 @@ function ramp(spec, f) {
 function scaling(B, f) {
   const s = B.scaling;
   return {
-    hpMul: rdec(s.hpGrowth ** (f - 1), 4),
+    hpMul: rdec(hpMulRaw(B, f), 4),
     wallDmgMul: rdec(wallDmgRaw(B, f), 4),
     speedMul: rdec(Math.min(s.speedCap, 1 + s.speedPerFloor * (f - 1)), 4),
     defAdd: Math.floor((f - 1) / s.defEvery),
@@ -35,10 +35,21 @@ function scaling(B, f) {
   };
 }
 
+// 적 HP 층 배율(반올림 전, 일반·엘리트·보스 공통). 200층까지 hpGrowth^(f-1), 201층부터는 200층 누적에 scaling.hpGrowthAfter200(없으면 hpGrowth)을 층마다 곱한다(v13-9b).
+export function hpMulRaw(B, f) {
+  const g = B.scaling.hpGrowth;
+  const g2 = B.scaling.hpGrowthAfter200 ?? g;
+  if (f <= 2 * BOSS_CYCLE_FLOORS || g2 === g) return g ** (f - 1); // 같으면 예전 식 그대로(부동소수 차이 없게)
+  return g ** (2 * BOSS_CYCLE_FLOORS - 1) * g2 ** (f - 2 * BOSS_CYCLE_FLOORS);
+}
+
 // 적 성벽 피해 층 배율(반올림 전). 100층까지 wallDmgGrowth^(f-1), 101층부터는 100층 누적에 wall.dmgGrowthAfter100(없으면 wallDmgGrowth)을 층마다 곱한다(v13-5).
+// 201층부터는 200층 누적에 wall.dmgGrowthAfter200(없으면 dmgGrowthAfter100)을 곱한다(v13-9). 1~200층은 이 키와 무관.
 export function wallDmgRaw(B, f) {
   const g = B.scaling.wallDmgGrowth;
   const g2 = B.wall.dmgGrowthAfter100 ?? g;
+  const g3 = B.wall.dmgGrowthAfter200 ?? g2;
+  if (f > 2 * BOSS_CYCLE_FLOORS && g3 !== g2) return wallDmgRaw(B, 2 * BOSS_CYCLE_FLOORS) * g3 ** (f - 2 * BOSS_CYCLE_FLOORS);
   if (f <= BOSS_CYCLE_FLOORS || g2 === g) return g ** (f - 1); // 같으면 예전 식 그대로(부동소수 차이 없게)
   return g ** (BOSS_CYCLE_FLOORS - 1) * g2 ** (f - BOSS_CYCLE_FLOORS);
 }
@@ -61,13 +72,15 @@ function pickWeighted(rng, items) {
 // 보스 HP 층 배율(floorShape.bossMul). 그 층 키가 있으면 그 값. 101층부터 키가 없으면 보스 순서가 10층마다 같은 자리로
 // 다시 돌므로 1~100층의 같은 자리 값(((f-1) % 100) + 1) x cycleMul, 그 키도 없으면 1.0 x cycleMul. 1~100층에서 키가 없으면 1.0.
 // softWallAdd(v13-sw 소프트 벽)는 1~100층에서만 더한다 - 101층 이후 같은 자리 규칙은 hpMulByFloor만 쓴다.
+// cycleMulByBand(v13-9): 키 = 100층 구간 시작 층(201·301·...), 그 구간은 cycleMul 대신 이 값. 키가 없는 구간은 cycleMul.
 const BOSS_CYCLE_FLOORS = 100; // floors.json 범위 = 보스 10종 x 10층 한 바퀴
 export function bossHpMulAt(B, f) {
   const m = B.floorShape.bossMul;
   const t = m.hpMulByFloor ?? {};
   if (f <= BOSS_CYCLE_FLOORS) return (t[f] ?? 1) + (m.softWallAdd?.[f] ?? 0);
   if (t[f] != null) return t[f];
-  return (t[((f - 1) % BOSS_CYCLE_FLOORS) + 1] ?? 1) * (m.cycleMul ?? 1);
+  const band = Math.floor((f - 1) / BOSS_CYCLE_FLOORS) * BOSS_CYCLE_FLOORS + 1;
+  return (t[((f - 1) % BOSS_CYCLE_FLOORS) + 1] ?? 1) * (m.cycleMulByBand?.[band] ?? m.cycleMul ?? 1);
 }
 
 // 몬스터 id -> 역할 스탯 + 몬스터 자체 덮어쓰기(hp/def/travelTime/wallDmg/gold/threat/weight/unlockFloor).
