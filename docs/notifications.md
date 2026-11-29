@@ -210,6 +210,7 @@ Claude Code 프롬프트: `plan/push/prompt-claude-code-push.md`
 - **동의 저장**: 기기 저장 키 `push`(`src/platform/storage.js` KEYS, 클라우드 세이브 아님). 철회하면 `adAt = null`. 안내 팝업에서 시스템 권한을 거부하면 체크박스를 켰어도 광고성 동의는 저장하지 않는다(정보성도 안 켬, 다시 묻지 않음).
 - **첫 안내 시점**: "튜토리얼 끝 + 오늘 출석 받음 + 메뉴에 다른 팝업·획득 팝업 없음"일 때 1번. 다른 기기에서 이미 받은 날이면 출석 팝업 없이 바로 뜬다. X·뒤로가기 = [나중에].
 - **2년 재확인**: X·뒤로가기 = [유지](lastRecheckAt 갱신). 기준 = max(adAt, lastRecheckAt).
+- **설정 화면(1.0.3)**: 알림 줄은 설정 > 알림 하위 팝업(`notify`)으로 옮겼다(설정은 묶음별 2열). 권한을 아직 안 물어봤으면 보상 알림은 "꺼짐"으로 보이고 누르면 권한을 묻는다. 휴대폰에서 꺼졌으면 "켜짐(기기 꺼짐)".
 - **설정 줄 모양**: 진동 줄과 같은 `btn_secondary` 버튼 + "보상 알림: 켜짐" 글자(별도 토글 그림 없음). 경고 줄은 권한이 `denied`일 때만(아직 안 물어본 `prompt`면 안 보임).
 - **앱 알림 설정 화면**: local-notifications 플러그인에 없어서 자체 플러그인 `NotifySettingsPlugin.java`(MainActivity에서 등록) - `Settings.ACTION_APP_NOTIFICATION_SETTINGS`.
 - **정확 알람**: 알림마다 `isExactNotification:false` + `allowWhileIdle:false` → 플러그인이 `AlarmManager.set(RTC)`(느슨한 알람)으로 예약. 매니페스트에서 `SCHEDULE_EXACT_ALARM`·`USE_EXACT_ALARM` `tools:node="remove"`(main = play·onestore 공통). 플러그인 코드(`LocalNotificationManager.setExactIfPossible`)는 정확 알람 권한이 없거나 isExact=false면 `set`/`setAndAllowWhileIdle`로 간다 - 권한을 빼도 예약은 동작. RTC(깨우지 않음)라 화면이 꺼져 있으면 다음에 깨어날 때 뜬다.

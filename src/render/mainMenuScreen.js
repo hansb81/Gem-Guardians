@@ -87,7 +87,7 @@ const BAR_BOX_H = 28;
 
 const POPUP_SIZES = {
   mode: [400, 330],
-  settings: [400, 552],
+  settings: [400, 552], // 실제 높이 = _settingsLayout
   help: [480, 820],
   about: [480, 820],
   attendance: [400, 180], // 서버가 켜져 있으면 ATT 높이(_popupCardBasis)
@@ -104,6 +104,7 @@ const POPUP_SIZES = {
   pushAsk: [460, 380],
   pushRecheck: [420, 270],
   pushAdConfirm: [420, 270],
+  notify: [400, 236], // 권한이 꺼져 있으면 PUSH.warnH 더
 };
 // 이벤트 팝업 광고 칸(docs/ads.md 3장): 안내 문구 아래 "광고" 라벨 + 테두리 칸. 칸 = 320x50dp 배너가 들어갈 basis 크기 + 여백 pad.
 // 칸 양옆·바로 위에는 버튼을 두지 않는다(AdMob: 버튼 옆 배너 금지) - 닫기 버튼(오른쪽 위)과는 100 이상 떨어져 있다.
@@ -116,13 +117,6 @@ const EVENT_ROW = { w: 472, h: 110, title: [52, 36], period: [52, 78], stamp: [3
 // 상세 팝업(카드 왼쪽 위 기준, 가운데 정렬). 보상 칸 아이콘: 14px 아이템 4배, 16px 다이아·골드·정령석 3배.
 const EVENT_DETAIL = { bannerY: 84, bodyY: 226, bodyLineH: 24, bodyW: 440, rewardY: 296, box: [314, 472, 128], iconY: 46, qtyY: 99,
   periodY: 476, onceY: 500, msgY: 528, btn: [240, 60], btnBottom: 104 };
-// 진동 토글 줄(진동을 지원하는 기기에서만 설정 팝업 맨 아래에 붙는다 - 팝업도 그만큼 길어진다).
-const HAPTICS_BUTTON = { id: 'haptics', rect: [40, 524, 320, 46] };
-const HAPTICS_EXTRA_H = 56;
-// 계정 줄(docs/auth.md §5 - 서버 켜짐 + caps.login이 있을 때만). 진동 줄보다 위, 있으면 진동 줄을 한 칸 내린다.
-const ACCOUNT_BUTTON = { id: 'account', labelKey: 'menu.settings.account', rect: [40, 524, 320, 46] };
-const ACCOUNT_EXTRA_H = 56;
-const RATE_EXTRA_H = 56; // 리뷰 남기기(스토어 페이지, docs/in-app-review.md) - 진동 줄 다음, 알림 줄 앞. Play 빌드만.
 // 계정 팝업(카드 왼쪽 위 기준). google = Google 브랜드 버튼(흰 바탕·G 로고 - 픽셀 아트로 다시 그리지 않음, assets/ui/auth/CREDITS.md).
 const ACCOUNT = {
   line1Y: 100, noteY: [132, 152], msgY: 250, code: [40, 264, 220, 40], copy: [270, 264, 90, 40], // code·copy = 게임 정보 회원 번호 줄과 같은 동작
@@ -143,10 +137,10 @@ const WEB_NOTE_H = PLATFORM_ID === 'web' ? 30 : 0;
 const COUPON_BTN = [14, 12, 100, 36];
 const COUPON = { hintY: 100, input: [40, 124, 320, 56], msgY: 206, cancel: [40, 236, 150, 46], ok: [210, 236, 150, 46], maxLength: 24 };
 export const COUPON_REASONS = ['notFound', 'already', 'expired', 'notStarted', 'soldOut', 'platform', 'tooMany', 'badCode', 'offline', 'banned'];
-// 도움말·게임 정보·쿠폰은 X·뒤로가기로 설정에 돌아간다.
-const BACK_TO_SETTINGS = new Set(['help', 'about', 'coupon', 'account', 'pushAdConfirm']);
-// 알림 줄(docs/notifications.md §6, caps.notifications일 때만): 진동 줄 아래. 보상 토글 / 광고성 토글 + 작은 글씨 / (권한 꺼짐) 경고 + [설정 열기].
-const PUSH = { rowH: 56, noteH: 24, warnH: 52, openBtn: [250, 0, 110, 40] };
+// 도움말·게임 정보·쿠폰·계정·알림은 X·뒤로가기로 설정에 돌아간다.
+const BACK_TO_SETTINGS = new Set(['help', 'about', 'coupon', 'account', 'notify']);
+// 알림 팝업(설정 > 알림, docs/notifications.md §6, 카드 왼쪽 위 기준): 보상 토글 / 광고성 토글 + 작은 글씨 / (권한 꺼짐) 경고 + [설정 열기].
+const PUSH = { info: [40, 88, 320, 46], ad: [40, 144, 320, 46], noteY: 206, warnY: 248, openBtn: [250, 228, 110, 40], warnH: 52 };
 // 알림 안내 팝업(§4): 본문, 체크박스 줄, 작은 글씨 2줄, [나중에][알림 받기]. 재확인·광고성 동의 = 본문 1~2줄(+ 작은 글씨) + 버튼 2개.
 const PUSH_ASK = { bodyY: 104, check: [40, 140, 380, 48], box: 28, noteY: [218, 240], later: [40, 290, 180, 50], ok: [240, 290, 180, 50] };
 const PUSH_TWO = { bodyY: [104, 132], subY: 166, cancel: [40, 194, 160, 50], ok: [220, 194, 160, 50] };
@@ -163,13 +157,14 @@ const SETTINGS = {
   trackX: 40,
   trackW: 280,
   valueX: 360,
-  buttons: [
-    { id: 'mute', labelKey: 'menu.settings.mute', rect: [40, 244, 320, 46] },
-    { id: 'help', labelKey: 'menu.settings.help', rect: [40, 300, 320, 46] },
-    { id: 'about', labelKey: 'menu.settings.about', rect: [40, 356, 320, 46] },
-    { id: 'language', labelKey: 'menu.settings.language', rect: [40, 412, 320, 46] },
-    { id: 'guardianFx', labelKey: 'menu.settings.guardianFxOn', rect: [40, 468, 320, 46] },
-  ],
+  // 음소거 아래 = 묶음별 2열(홀수면 마지막 칸이 한 줄 다). 높이는 _settingsLayout이 센다.
+  mute: [40, 244, 320, 46],
+  groupsY: 300,
+  labelH: 28,
+  rowH: 56,
+  col: [40, 206, 154],
+  btnH: 46,
+  bottom: 14,
 };
 // 도움말 팝업(카드 왼쪽 위 기준, 카드 480x820). 본문은 locale의 menu.help.pages(쪽마다 { title, image?, body: [문단] }).
 // image = assets/ui/help/<이름>.png(tools/make_help_images.py로 만든 설명 그림, 원본 1px = 화면 2px).
@@ -663,7 +658,8 @@ export class MainMenuScreen {
   // 팝업 카드(basis 540x960 가운데 정렬) - 종류별로 크기가 다르다.
   _popupCardBasis() {
     const [w, h0] = POPUP_SIZES[this.popup] ?? [400, 200];
-    let h = this.popup === 'settings' ? h0 + WEB_NOTE_H + (platform.caps.haptics ? HAPTICS_EXTRA_H : 0) + (this._accountOn() ? ACCOUNT_EXTRA_H : 0) + (this._rateOn() ? RATE_EXTRA_H : 0) + this._pushExtraH() : h0;
+    let h = this.popup === 'settings' ? this._settingsLayout().h + WEB_NOTE_H : h0;
+    if (this.popup === 'notify' && notify.perm === 'denied') h += PUSH.warnH;
     if (this.popup === 'saveConflict' && this.conflict?.cancel) h += CONFLICT_CANCEL_H;
     if (this.server?.att && this.popup === 'attendance') h = ATT.claim[1] + ATT.claim[3] + 32;
     if (this.server?.mail && this.popup === 'mail') h = MAIL.y + MAIL.rows * MAIL.rowH + 24;
@@ -697,6 +693,7 @@ export class MainMenuScreen {
 
     if (this.popup === 'mode') this._drawModePopup(ctx, card);
     else if (this.popup === 'settings') this._drawSettingsPopup(ctx, card);
+    else if (this.popup === 'notify') this._drawNotifyPopup(ctx, card);
     else if (this.popup === 'help') this._drawHelpPopup(ctx, card);
     else if (this.popup === 'about') this._drawAboutPopup(ctx, card);
     else if (this.popup === 'exit') this._drawExitPopup(ctx, card);
@@ -1189,18 +1186,30 @@ export class MainMenuScreen {
       this._text(ctx, String(Math.round(value * 100)), cx + SETTINGS.valueX, g.y, { size: 13, align: 'right' });
     }
 
-    for (const btn of this._settingsButtons()) {
-      const [bx, by, bw, bh] = btn.rect;
-      const down = this._pressed === btn.id;
-      const rect = [cx + bx, cy + by, bw, bh];
-      if (!this._nine(ctx, `buttons/btn_secondary${down ? '_pressed' : ''}.png`, rect)) this._panel(ctx, rect, COLORS.bg2, COLORS.bg3);
-      const label = btn.id === 'mute' && audio.muted ? 'menu.settings.unmute' : btn.id === 'haptics' ? (haptics.enabled() ? 'menu.settings.hapticsOn' : 'menu.settings.hapticsOff') : btn.id === 'guardianFx' ? (guardianFxSetting.enabled() ? 'menu.settings.guardianFxOn' : 'menu.settings.guardianFxOff') : btn.labelKey;
-      const text = btn.pushLabel ? btn.pushLabel() : t(label);
-      this._text(ctx, text, cx + bx + bw / 2, cy + by + bh / 2 + (down ? 2 : 0), { size: btn.id === 'pushSettings' ? 13 : 15, align: 'center' });
-    }
-    if (notify.on) this._drawPushNotes(ctx, card);
+    const { buttons, labels } = this._settingsLayout();
+    for (const l of labels) this._text(ctx, t(l.key), cx + SETTINGS.trackX, cy + l.y, { size: 13, color: COLORS.dim });
+    for (const btn of buttons) this._drawRowButton(ctx, card, btn);
     if (this.server?.coupon) this._drawCouponButton(ctx, card);
     if (WEB_NOTE_H) this._text(ctx, t('menu.settings.webDataNote'), cx + card[2] / 2, cy + card[3] - 24, { size: 11, align: 'center', color: COLORS.dim });
+  }
+
+  _drawRowButton(ctx, [cx, cy], btn) {
+    const [bx, by, bw, bh] = btn.rect;
+    const down = this._pressed === btn.id;
+    const rect = [cx + bx, cy + by, bw, bh];
+    if (!this._nine(ctx, `buttons/btn_secondary${down ? '_pressed' : ''}.png`, rect)) this._panel(ctx, rect, COLORS.bg2, COLORS.bg3);
+    this._text(ctx, btn.label(), cx + bx + bw / 2, cy + by + bh / 2 + (down ? 2 : 0), { size: btn.size ?? 15, align: 'center' });
+  }
+
+  // 누른 버튼(소리·눌림 처리까지) | null.
+  _hitButton(x, y, card, buttons) {
+    for (const btn of buttons) {
+      const [bx, by, bw, bh] = btn.rect;
+      if (!pressButton(x, y, this._toScreen([card[0] + bx, card[1] + by, bw, bh]))) continue;
+      this._pressed = btn.id;
+      return btn;
+    }
+    return null;
   }
 
   _drawCouponButton(ctx, [cx, cy]) {
@@ -1303,46 +1312,64 @@ export class MainMenuScreen {
     return (platform.caps.login?.length ?? 0) > 0;
   }
 
+  // 설정 버튼 - 이 빌드에 있는 것만. nav = 다른 화면으로 가는 버튼(글자 뒤 ›).
   _settingsButtons() {
-    const out = [...SETTINGS.buttons];
-    if (this._accountOn()) out.push(ACCOUNT_BUTTON);
-    if (platform.caps.haptics) {
-      const r = HAPTICS_BUTTON.rect;
-      out.push(this._accountOn() ? { ...HAPTICS_BUTTON, rect: [r[0], r[1] + ACCOUNT_EXTRA_H, r[2], r[3]] } : HAPTICS_BUTTON);
+    return this._settingsLayout().buttons;
+  }
+
+  _settingsLayout() {
+    const s = (key) => () => t(`menu.settings.${key}`);
+    const nav = (id) => ({ id, label: () => `${t(`menu.settings.${id}`)} ›` });
+    const game = [
+      platform.caps.haptics && { id: 'haptics', label: () => t(haptics.enabled() ? 'menu.settings.hapticsOn' : 'menu.settings.hapticsOff') },
+      { id: 'guardianFx', label: () => t(guardianFxSetting.enabled() ? 'menu.settings.guardianFxOn' : 'menu.settings.guardianFxOff') },
+      { id: 'language', label: s('language') },
+      notify.on && nav('notify'),
+    ];
+    const info = [nav('help'), nav('about'), this._accountOn() && nav('account'), this._rateOn() && { id: 'rate', label: s('rate') }];
+    const buttons = [{ id: 'mute', rect: SETTINGS.mute, label: () => t(audio.muted ? 'menu.settings.unmute' : 'menu.settings.mute') }];
+    const labels = [];
+    const [x0, x1, w] = SETTINGS.col;
+    let y = SETTINGS.groupsY;
+    for (const [key, all] of [['menu.settings.groupGame', game], ['menu.settings.groupInfo', info]]) {
+      labels.push({ key, y: y + SETTINGS.labelH / 2 - 2 });
+      y += SETTINGS.labelH;
+      const list = all.filter(Boolean);
+      list.forEach((b, i) => {
+        const wide = i % 2 === 0 && i === list.length - 1;
+        buttons.push({ ...b, rect: [i % 2 ? x1 : x0, y + Math.floor(i / 2) * SETTINGS.rowH, wide ? x1 + w - x0 : w, SETTINGS.btnH] });
+      });
+      y += Math.ceil(list.length / 2) * SETTINGS.rowH;
     }
-    if (this._rateOn()) out.push({ id: 'rate', labelKey: 'menu.settings.rate', rect: [40, this._pushY0() - RATE_EXTRA_H, 320, 46] });
-    if (notify.on) {
-      const y = this._pushY0();
-      const onOff = (v) => t(v ? 'notify.on' : 'notify.off');
-      out.push({ id: 'pushInfo', rect: [40, y, 320, 46], pushLabel: () => t('notify.info', { v: onOff(notify.prefs.info) }) });
-      out.push({ id: 'pushAd', rect: [40, y + PUSH.rowH, 320, 46], pushLabel: () => t('notify.ad', { v: onOff(notify.prefs.ad) }) });
-      if (notify.perm === 'denied') {
-        const b = PUSH.openBtn;
-        out.push({ id: 'pushSettings', rect: [b[0], y + 2 * PUSH.rowH + PUSH.noteH + 4, b[2], b[3]], pushLabel: () => t('notify.openSettings') });
-      }
-    }
-    return out;
+    return { buttons, labels, h: y + SETTINGS.bottom };
   }
 
   _rateOn() {
     return platform.caps.storeLinks === 'play';
   }
 
-  // 알림 줄 시작 y(카드 기준) = 진동·계정·리뷰 줄 다음.
-  _pushY0() {
-    return HAPTICS_BUTTON.rect[1] + (this._accountOn() ? ACCOUNT_EXTRA_H : 0) + (platform.caps.haptics ? HAPTICS_EXTRA_H : 0) + (this._rateOn() ? RATE_EXTRA_H : 0);
+  // 아직 권한을 안 물어봤으면(prompt) 기본값이 켜짐이어도 알림은 안 온다 - 꺼짐으로 보이고 누르면 권한을 묻는다.
+  _pushInfoOn() {
+    return notify.prefs.info && notify.perm !== 'prompt';
   }
 
-  _pushExtraH() {
-    return notify.on ? 2 * PUSH.rowH + PUSH.noteH + (notify.perm === 'denied' ? PUSH.warnH : 0) : 0;
+  _notifyButtons() {
+    const denied = notify.perm === 'denied';
+    const state = (on) => t(!on ? 'notify.off' : denied ? 'notify.onBlocked' : 'notify.on');
+    const out = [
+      { id: 'pushInfo', rect: PUSH.info, label: () => t('notify.info', { v: state(this._pushInfoOn()) }) },
+      { id: 'pushAd', rect: PUSH.ad, label: () => t('notify.ad', { v: state(notify.prefs.ad) }) },
+    ];
+    if (denied) out.push({ id: 'pushSettings', rect: PUSH.openBtn, size: 13, label: () => t('notify.openSettings') });
+    return out;
   }
 
-  // 광고성 토글 아래 작은 글씨 + 권한 꺼짐 경고 한 줄.
-  _drawPushNotes(ctx, [cx, cy, cw]) {
-    const y = cy + this._pushY0() + 2 * PUSH.rowH - 2;
+  _drawNotifyPopup(ctx, card) {
+    const [cx, cy, cw] = card;
+    for (const btn of this._notifyButtons()) this._drawRowButton(ctx, card, btn);
     const at = notify.prefs.ad && notify.prefs.adAt ? Date.parse(notify.prefs.adAt) : null;
-    this._text(ctx, at ? t('notify.adNote', { date: dateText(at) }) : t('notify.adNoteOff'), cx + cw / 2, y, { size: 11, align: 'center', color: COLORS.dim });
-    if (notify.perm === 'denied') this._text(ctx, t('notify.permOff'), cx + 40, y + PUSH.noteH + 26, { size: 11, color: COLORS.redLight });
+    this._text(ctx, at ? t('notify.adNote', { date: dateText(at) }) : t('notify.adNoteOff'), cx + cw / 2, cy + PUSH.noteY, { size: 11, align: 'center', color: COLORS.dim });
+    if (notify.perm === 'denied') this._text(ctx, t('notify.permOff'), cx + 40, cy + PUSH.warnY, { size: 11, color: COLORS.redLight });
   }
 
   // 알림 안내 팝업(첫 출석 뒤·첫 패스 구매 뒤). 체크박스 기본 해제(광고성은 명시적 동의) - 체크 칸은 새 그림 없이 패널 + ✓.
@@ -1413,6 +1440,7 @@ export class MainMenuScreen {
   _backOf(popup) {
     if (popup === 'deleteAccount') return 'account';
     if (popup === 'eventDetail') return 'event';
+    if (popup === 'pushAdConfirm') return 'notify';
     return BACK_TO_SETTINGS.has(popup) ? 'settings' : null;
   }
 
@@ -2058,6 +2086,21 @@ export class MainMenuScreen {
       }
     }
 
+    if (this.popup === 'notify') {
+      const btn = this._hitButton(x, y, card, this._notifyButtons());
+      if (btn?.id === 'pushInfo') {
+        const on = !this._pushInfoOn();
+        notify.setInfo(on);
+        if (on) notify.ensurePermission();
+      }
+      if (btn?.id === 'pushAd') {
+        if (notify.prefs.ad) notify.setAd(false);
+        else this.popup = 'pushAdConfirm'; // 켤 때는 동의 문구를 한 번 보여 주고 확인
+      }
+      if (btn?.id === 'pushSettings') platform.notifications.openSettings();
+      return null;
+    }
+
     if (this.popup === 'settings') {
       if (this.server?.coupon && pressButton(x, y, this._toScreen(this._couponRect(card, COUPON_BTN)))) {
         this._pressed = 'coupon';
@@ -2072,44 +2115,44 @@ export class MainMenuScreen {
         audio.play('gem_select');
         return null;
       }
-      for (const btn of this._settingsButtons()) {
-        const rect = [card[0] + btn.rect[0], card[1] + btn.rect[1], btn.rect[2], btn.rect[3]];
-        if (pressButton(x, y, this._toScreen(rect))) {
-          this._pressed = btn.id;
-          if (btn.id === 'mute') audio.toggleMute();
-          if (btn.id === 'haptics') haptics.setEnabled(!haptics.enabled());
-          if (btn.id === 'guardianFx') guardianFxSetting.setEnabled(!guardianFxSetting.enabled());
-          if (btn.id === 'pushInfo') {
-            notify.setInfo(!notify.prefs.info);
-            if (notify.prefs.info) notify.ensurePermission();
-          }
-          if (btn.id === 'pushAd') {
-            if (notify.prefs.ad) notify.setAd(false);
-            else this.popup = 'pushAdConfirm'; // 켤 때는 동의 문구를 한 번 보여 주고 확인
-          }
-          if (btn.id === 'rate') platform.links.openStore(); // 인앱 리뷰 API는 버튼에서 부르지 않는다(창이 안 뜰 수 있음)
-          if (btn.id === 'pushSettings') platform.notifications.openSettings();
-          if (btn.id === 'language') {
-            const next = LOCALE_IDS[(LOCALE_IDS.indexOf(getLocale()) + 1) % LOCALE_IDS.length];
-            setLocale(next);
-            storage.save('locale', next);
-          }
-          if (btn.id === 'about') {
-            this.popup = 'about';
-            this._aboutScroll = 0;
-          }
-          if (btn.id === 'help') {
-            this.popup = 'help';
-            this._helpPage = 0;
-          }
-          if (btn.id === 'account') {
-            this.popup = 'account';
-            this.account.msg = null;
-            this.account.confirm = false;
-          }
-          return null;
+      const btn = this._hitButton(x, y, card, this._settingsButtons());
+      switch (btn?.id) {
+        case 'mute':
+          audio.toggleMute();
+          break;
+        case 'haptics':
+          haptics.setEnabled(!haptics.enabled());
+          break;
+        case 'guardianFx':
+          guardianFxSetting.setEnabled(!guardianFxSetting.enabled());
+          break;
+        case 'rate':
+          platform.links.openStore(); // 인앱 리뷰 API는 버튼에서 부르지 않는다(창이 안 뜰 수 있음)
+          break;
+        case 'language': {
+          const next = LOCALE_IDS[(LOCALE_IDS.indexOf(getLocale()) + 1) % LOCALE_IDS.length];
+          setLocale(next);
+          storage.save('locale', next);
+          break;
         }
+        case 'notify':
+          this.popup = 'notify';
+          break;
+        case 'about':
+          this.popup = 'about';
+          this._aboutScroll = 0;
+          break;
+        case 'help':
+          this.popup = 'help';
+          this._helpPage = 0;
+          break;
+        case 'account':
+          this.popup = 'account';
+          this.account.msg = null;
+          this.account.confirm = false;
+          break;
       }
+      if (btn) return null;
     }
 
     if (this.popup === 'exit') {
@@ -2155,11 +2198,11 @@ export class MainMenuScreen {
       const recheck = this.popup === 'pushRecheck';
       if (pressButton(x, y, hit(PUSH_TWO.cancel), 'cancel')) {
         this._pressed = 'pushCancel';
-        this.popup = recheck ? null : 'settings';
+        this.popup = recheck ? null : 'notify';
         if (recheck) notify.answerRecheck(false);
       } else if (pressButton(x, y, hit(PUSH_TWO.ok))) {
         this._pressed = 'pushOk';
-        this.popup = recheck ? null : 'settings';
+        this.popup = recheck ? null : 'notify';
         if (recheck) notify.answerRecheck(true);
         else {
           notify.setAd(true);
