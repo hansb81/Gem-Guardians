@@ -20,7 +20,7 @@ export const ko = {
     ranking: '랭킹',
     icon: { attendance: '출석', event: '이벤트', mail: '우편', settings: '설정', shop: '상점', mine: '광산' },
     mode: { title: '모드 선택', normal: '일반 모드', competitive: '경쟁 모드', locked: '20층 도달 시 해금' },
-    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '수호자 이펙트: 켜짐', guardianFxOff: '수호자 이펙트: 꺼짐', language: '언어: 한국어', rate: '리뷰 남기기', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요' },
+    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어: 한국어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요' },
     coupon: {
       title: '쿠폰 입력', button: '쿠폰', hint: '받은 쿠폰 코드를 입력하세요', ok: '받기', busy: '확인 중…', cancel: '취소',
       err: {
@@ -30,6 +30,7 @@ export const ko = {
         banned: '잠시 후 다시 시도해 주세요', error: '잠시 후 다시 시도해 주세요',
       },
     },
+    notify: { title: '알림' },
     pushAsk: {
       title: '알림', body: '내일 출석 보상을 알려 드릴까요?', passBody: '패스 보상을 받을 수 있을 때 알려 드릴까요?',
       check: '혜택·이벤트 알림(광고성 정보) 받기', note: '출석·이벤트 소식을 낮 시간(08~21시)에만 보내요.', note2: '설정 > 알림에서 언제든 끌 수 있어요.',
@@ -665,6 +666,7 @@ export const ko = {
     info: '보상 알림: {v}',
     ad: '혜택·이벤트 알림(광고성): {v}',
     on: '켜짐',
+    onBlocked: '켜짐(기기 꺼짐)',
     off: '꺼짐',
     adNote: '{date} 동의 · 낮 8~21시에만 보내요',
     adNoteOff: '낮 8~21시에만 보내요',

@@ -18,7 +18,7 @@ export const en = {
     ranking: 'Ranking',
     icon: { attendance: 'Attend', event: 'Event', mail: 'Mail', settings: 'Settings', shop: 'Shop', mine: 'Mine' },
     mode: { title: 'Select Mode', normal: 'Normal Mode', competitive: 'Competitive Mode', locked: 'Unlocks at F20' },
-    settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language: English', rate: 'Rate the game', webDataNote: 'Clearing browser data will erase your progress' },
+    settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language: English', rate: 'Rate the game', notify: 'Notifications', groupGame: 'Game', groupInfo: 'Info', webDataNote: 'Clearing browser data will erase your progress' },
     coupon: {
       title: 'Enter Coupon', button: 'Coupon', hint: 'Enter your coupon code', ok: 'Redeem', busy: 'Checking…', cancel: 'Cancel',
       err: {
@@ -28,6 +28,7 @@ export const en = {
         banned: 'Please try again later.', error: 'Please try again later.',
       },
     },
+    notify: { title: 'Notifications' },
     pushAsk: {
       title: 'Notifications', body: "Want a reminder for tomorrow's check-in reward?", passBody: 'Want a reminder when pass rewards are ready?',
       check: 'Also send offers & events (promotional)', note: 'Check-in and event news only between 8am and 9pm.', note2: 'Turn off anytime in Settings > Notifications.',
@@ -678,10 +679,11 @@ export const en = {
     info: 'Reward alerts: {v}',
     ad: 'Offers & events (ads): {v}',
     on: 'On',
+    onBlocked: 'On (blocked)',
     off: 'Off',
     adNote: 'Agreed {date} · sent 8am-9pm only',
     adNoteOff: 'Sent 8am-9pm only',
-    permOff: 'Notifications are off in phone settings',
+    permOff: 'Blocked in phone settings',
     openSettings: 'Open settings',
     test: 'Test notifications (from 1 min)',
   },

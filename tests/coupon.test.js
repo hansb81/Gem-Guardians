@@ -77,7 +77,7 @@ test('CouponService: badCode면 서버를 안 부름, 받는 중 두 번째 호�
   assert.equal(api.calls.length, 1);
 });
 
-// 설정 카드 [70,204,400,552] -> 쿠폰 버튼 [84,216,100,36]. 쿠폰 카드 [70,324,400,312] -> X (440,354), 취소 (180,580), 받기 (350,580).
+// 설정 카드 왼쪽 위 + (60, 26) = 쿠폰 버튼 안. 쿠폰 카드 [70,324,400,312] -> X (440,354), 취소 (180,580), 받기 (350,580).
 function menu(server) {
   const m = new MainMenuScreen();
   m._transform = { offsetX: 0, offsetY: 0, k: 1 };
@@ -85,7 +85,10 @@ function menu(server) {
   m.popup = 'settings';
   return m;
 }
-const COUPON_BTN_TAP = [130, 230];
+const couponTap = (m) => {
+  const [x, y] = m._popupCardBasis();
+  return [x + 60, y + 26];
+};
 
 test('메뉴: 서버 쿠폰이 없으면 버튼이 안 그려지고 안 눌린다', () => {
   const m = menu({ att: null, mail: null, coupon: null, playerCode: () => null });
@@ -96,7 +99,7 @@ test('메뉴: 서버 쿠폰이 없으면 버튼이 안 그려지고 안 눌린�
   m._nine = m._text = m._sprite = m._panel = () => true; // 캔버스 없이 그리기 흐름만
   m._drawSettingsPopup({}, m._popupCardBasis());
   assert.equal(drew, false);
-  m.handlePointerDown(...COUPON_BTN_TAP);
+  m.handlePointerDown(...couponTap(m));
   assert.equal(m.popup, 'settings');
   m.server.coupon = { busy: false }; // 켜지면 그려진다(위 판정이 헛돌지 않았는지)
   m._drawSettingsPopup({}, m._popupCardBasis());
@@ -106,18 +109,18 @@ test('메뉴: 서버 쿠폰이 없으면 버튼이 안 그려지고 안 눌린�
 test('메뉴: 쿠폰 버튼 -> 쿠폰 팝업, X·뒤로가기·취소 -> 설정, 받기 = couponRedeem, 결과 처리', () => {
   const coupon = { busy: false };
   const m = menu({ att: null, mail: null, coupon, playerCode: () => null });
-  m.handlePointerDown(...COUPON_BTN_TAP);
+  m.handlePointerDown(...couponTap(m));
   assert.equal(m.popup, 'coupon');
   m.handlePointerDown(440, 354); // X
   assert.equal(m.popup, 'settings');
-  m.handlePointerDown(...COUPON_BTN_TAP);
+  m.handlePointerDown(...couponTap(m));
   assert.equal(m.closePopup(), true); // 뒤로가기
   assert.equal(m.popup, 'settings');
-  m.handlePointerDown(...COUPON_BTN_TAP);
+  m.handlePointerDown(...couponTap(m));
   m.handlePointerDown(180, 580); // 취소
   assert.equal(m.popup, 'settings');
 
-  m.handlePointerDown(...COUPON_BTN_TAP);
+  m.handlePointerDown(...couponTap(m));
   assert.equal(m.handlePointerDown(350, 580), 'couponRedeem:'); // Node엔 DOM 입력이 없어 빈 값
   coupon.busy = true;
   assert.equal(m.handlePointerDown(350, 580), null, '받는 중엔 누름 무시');
@@ -133,7 +136,7 @@ test('메뉴: 쿠폰 버튼 -> 쿠폰 팝업, X·뒤로가기·취소 -> 설정,
 
 test('메뉴: 카드 바깥 탭으로 닫혀도 DOM 입력 칸이 다음 그리기에서 떨어진다', () => {
   const m = menu({ att: null, mail: null, coupon: { busy: false }, playerCode: () => null });
-  m.handlePointerDown(...COUPON_BTN_TAP);
+  m.handlePointerDown(...couponTap(m));
   let removed = 0;
   m._couponInput = { remove: () => removed++ }; // Node엔 DOM이 없어 가짜 input
   m.handlePointerDown(10, 10); // 카드 [70,324,400,312] 바깥
