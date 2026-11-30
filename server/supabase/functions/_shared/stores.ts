@@ -4,13 +4,17 @@
 export type StoreResult = { status: string; raw?: unknown };
 
 // ---------- 원스토어 (API V7, SDK V21) ----------
-// Secrets: ONESTORE_CLIENT_ID, ONESTORE_CLIENT_SECRET, ONESTORE_ENV = test(sbpp, 검증용) | prod.
+// Secrets: ONESTORE_CLIENT_ID, ONESTORE_CLIENT_SECRET, ONESTORE_ENV = prod(운영만) | 그 밖(테스트 결제도 받음).
+// 환경은 주문마다 고른다: 테스트(샌드박스) 결제의 purchaseToken은 SANDBOX로 시작한다(2026-12-01 테스트 주문 5건 확인).
+// 그래서 검수·출시 때 전환 시점을 맞출 필요가 없다. 출시가 안정되면 prod로 바꿔 테스트 결제를 막는다.
 const ONE_HOST: Record<string, string> = { test: "https://sbpp.onestore.net", prod: "https://iap-apis.onestore.net" };
 const ONE_MARKET = { "x-market-code": "MKT_ONE" };
 const oneTokens: Record<string, { token: string; exp: number }> = {}; // 환경별(테스트/운영 토큰은 따로 발급)
 
-function oneEnv() {
-  const env = Deno.env.get("ONESTORE_ENV") === "prod" ? "prod" : "test";
+const prodOnly = () => Deno.env.get("ONESTORE_ENV") === "prod";
+export const oneEnvOf = (purchaseToken: string, prodOnly: boolean) => !prodOnly && purchaseToken.startsWith("SANDBOX") ? "test" : "prod";
+
+function oneEnv(env: string) {
   const clientId = Deno.env.get("ONESTORE_CLIENT_ID");
   const secret = Deno.env.get("ONESTORE_CLIENT_SECRET");
   if (!clientId || !secret) throw new Error("onestore secrets missing");
@@ -33,8 +37,8 @@ async function oneToken(e: ReturnType<typeof oneEnv>) {
   return j.access_token as string;
 }
 
-async function oneGet(path: string) {
-  const e = oneEnv();
+async function oneGet(env: string, path: string) {
+  const e = oneEnv(env);
   const res = await fetch(`${e.host}/v7/apps/${encodeURIComponent(e.clientId)}${path}`, {
     headers: { ...ONE_MARKET, "Content-Type": "application/json", Authorization: `Bearer ${await oneToken(e)}` },
     signal: AbortSignal.timeout(8000),
@@ -54,7 +58,7 @@ export function onestorePayloadOk(payload: unknown, productKey: string, uid: str
 // GET .../purchases/inapp/products/{productId}/{purchaseToken}: purchaseState 0 = 구매완료, 1 = 취소(환불).
 // 404 NoSuchData = 없는 토큰(또는 테스트/운영 환경 착오) -> invalid.
 export async function verifyOneStore(productId: string, purchaseToken: string): Promise<StoreResult> {
-  const r = await oneGet(`/purchases/inapp/products/${encodeURIComponent(productId)}/${encodeURIComponent(purchaseToken)}`);
+  const r = await oneGet(oneEnvOf(purchaseToken, prodOnly()), `/purchases/inapp/products/${encodeURIComponent(productId)}/${encodeURIComponent(purchaseToken)}`);
   if (r.status === 404 || (r.status === 400 && r.body?.error?.code === "NoSuchData")) return { status: "invalid", raw: r.body };
   if (r.status !== 200 || !r.body) throw new Error(`onestore purchase ${r.status} ${JSON.stringify(r.body)}`);
   return { status: r.body.purchaseState === 0 ? "verified" : r.body.purchaseState === 1 ? "refunded" : "invalid", raw: r.body };
@@ -62,13 +66,27 @@ export async function verifyOneStore(productId: string, purchaseToken: string): 
 
 // 환불(취소) 목록: GET .../voided-purchases?startTime&endTime (최대 과거 1개월), continuationKey로 이어 받기.
 // 돌려주는 값 = purchaseToken 목록(= 우리 purchases.order_id, 원스토어 어댑터가 토큰을 주문 번호로 쓴다).
-export async function onestoreVoided(sinceMs: number, untilMs = Date.now()): Promise<string[]> {
+// 테스트 결제를 받는 동안은 양쪽 환경을 다 본다 - 한쪽이 실패해도 다른 쪽 목록은 돌려주고 실패는 errors로.
+export async function onestoreVoided(sinceMs: number, untilMs = Date.now()) {
+  const tokens: string[] = [];
+  const errors: string[] = [];
+  for (const env of prodOnly() ? ["prod"] : ["prod", "test"]) {
+    try {
+      tokens.push(...await voidedIn(env, sinceMs, untilMs));
+    } catch (e) {
+      errors.push(`${env}: ${e}`);
+    }
+  }
+  return { tokens, errors };
+}
+
+async function voidedIn(env: string, sinceMs: number, untilMs: number): Promise<string[]> {
   const out: string[] = [];
   let key = "";
   for (let page = 0; page < 50; page++) {
     const q = new URLSearchParams({ startTime: String(sinceMs), endTime: String(untilMs), maxResults: "100" });
     if (key) q.set("continuationKey", key);
-    const r = await oneGet(`/voided-purchases?${q}`);
+    const r = await oneGet(env, `/voided-purchases?${q}`);
     if (r.status !== 200 || !r.body) throw new Error(`onestore voided ${r.status} ${JSON.stringify(r.body)}`);
     // 문서 예시 키에 공백이 붙어 있다("voidedPurchaseList ") - 둘 다 받는다.
     const list = r.body.voidedPurchaseList ?? r.body["voidedPurchaseList "] ?? [];

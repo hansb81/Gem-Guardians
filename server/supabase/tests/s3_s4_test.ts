@@ -1,7 +1,7 @@
 // S3·S4 테스트(PGlite, s1/s2와 같은 방식): 원스토어·토스 판정, 환불 표시, 경쟁 랭킹·정산·보상, 광고 보상·SSV 서명.
 import { PGlite } from "npm:@electric-sql/pglite@0.3";
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { onestorePayloadOk, tossStatus } from "../functions/_shared/stores.ts";
+import { oneEnvOf, onestorePayloadOk, onestoreVoided, tossStatus, verifyOneStore } from "../functions/_shared/stores.ts";
 import { derToRaw, importKeys, verifySsv } from "../functions/_shared/ads.ts";
 import { compMaxPoints, compScoreOk, pctOf, RANKING, tierOf } from "../functions/_shared/ranking.ts";
 import FLOOR_GOLD from "../functions/_shared/floor_gold.json" with { type: "json" };
@@ -48,6 +48,40 @@ Deno.test("원스토어 developerPayload: 상품|플레이어 앞 8자, 로그�
   assert(onestorePayloadOk("dia.0", "dia.0", A)); // 예전 형식(상품만) = 상품 칸만 맞으면 통과
   assert(!onestorePayloadOk(null, "dia.0", A));
   assert(new TextEncoder().encode(`pack.adfree|${A.slice(0, 8)}`).length <= 200);
+});
+
+Deno.test("원스토어 환경: SANDBOX 토큰은 검증 서버, 나머지는 운영. prod 전용이면 전부 운영", async () => {
+  assertEquals([oneEnvOf("SANDBOXT0001", false), oneEnvOf("20120100", false), oneEnvOf("SANDBOXT0001", true)], ["test", "prod", "prod"]);
+  Deno.env.set("ONESTORE_CLIENT_ID", "id");
+  Deno.env.set("ONESTORE_CLIENT_SECRET", "s");
+  const realFetch = globalThis.fetch;
+  let prodDown = false;
+  const hosts: string[] = [];
+  globalThis.fetch = ((url: string | URL | Request) => {
+    const u = new URL(String(url));
+    hosts.push(u.host);
+    if (prodDown && u.host === "iap-apis.onestore.net") return Promise.resolve(new Response("{}", { status: 500 }));
+    if (u.pathname.endsWith("/oauth/token")) return Promise.resolve(Response.json({ access_token: "t", expires_in: 3600 }));
+    if (u.pathname.endsWith("/voided-purchases")) return Promise.resolve(Response.json({ voidedPurchaseList: [{ purchaseToken: u.host }] }));
+    return Promise.resolve(Response.json({ purchaseState: 0 }));
+  }) as typeof fetch;
+  try {
+    assertEquals((await verifyOneStore("dia_0", "SANDBOXT0001")).status, "verified");
+    assert(hosts.every((h) => h === "sbpp.onestore.net"));
+    hosts.length = 0;
+    await verifyOneStore("dia_0", "20120100");
+    assert(hosts.every((h) => h === "iap-apis.onestore.net"));
+    assertEquals(await onestoreVoided(0), { tokens: ["iap-apis.onestore.net", "sbpp.onestore.net"], errors: [] });
+    prodDown = true; // 한쪽이 실패해도 다른 쪽 목록은 살린다
+    const r = await onestoreVoided(0);
+    assertEquals([r.tokens, r.errors.length], [["sbpp.onestore.net"], 1]);
+    Deno.env.set("ONESTORE_ENV", "prod");
+    prodDown = false;
+    assertEquals((await onestoreVoided(0)).tokens, ["iap-apis.onestore.net"]);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const k of ["ONESTORE_CLIENT_ID", "ONESTORE_CLIENT_SECRET", "ONESTORE_ENV"]) Deno.env.delete(k);
+  }
 });
 
 Deno.test("토스 주문 상태 -> status, FAIL·ERROR는 던짐(다시 묻기)", () => {

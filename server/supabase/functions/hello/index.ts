@@ -67,10 +67,14 @@ handle("hello", async ({ uid, user, body, db }) => {
   const revokeOrders = live ? [] : refunded.map((p) => ({ productKey: p.product_key, orderId: p.order_id }));
   // 다이아·아이템·패스 회수(§7-1): 환불된 주문을 90일 동안 내려준다 - 한 번만은 기기 save의 reclaim: txId가 지킨다.
   const since = Date.now() - 90 * 86400e3;
-  const mine = must(await db.from("purchases").select("product_key, order_id, status, granted_bundle, reclaim_skip, refunded_at")
+  const mine = must(await db.from("purchases").select("product_key, order_id, status, granted_bundle, reclaim_skip, pass_end, refunded_at")
     .eq("player_id", uid)) ?? [];
   // deno-lint-ignore no-explicit-any
-  const refunds = mine.filter((p: any) => p.status === "refunded" && !p.reclaim_skip && Date.parse(p.refunded_at) > since).map((p: any) => ({
+  const refundDue = (p: any) => p.status === "refunded" && !p.reclaim_skip && Date.parse(p.refunded_at) > since;
+  // pass_end = 패스 해지(관리자 [패스만 종료]): 환불 상태와 상관없이 패스만 끝낸다(해지는 일부 환불이라 마켓이 환불됨으로 안 올릴 수 있다).
+  // deno-lint-ignore no-explicit-any
+  const refunds = mine.filter((p: any) => p.pass_end || refundDue(p)).map((p: any) => ({
+    passOnly: !!p.pass_end,
     productKey: p.product_key, orderId: p.order_id, granted: p.granted_bundle,
     // deno-lint-ignore no-explicit-any
     live: mine.some((o: any) => o.product_key === p.product_key && (o.status === "verified" || o.status === "granted")),

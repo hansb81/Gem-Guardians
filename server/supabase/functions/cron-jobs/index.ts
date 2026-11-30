@@ -14,9 +14,10 @@ const TOSS_BATCH = 100; // 1초 간격 x 100 = 약 100초 - Edge Function 무료
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function onestore() {
-  const tokens = await onestoreVoided(Date.now() - 2 * DAY);
+  const { tokens, errors } = await onestoreVoided(Date.now() - 2 * DAY);
   const { data, error } = await db.rpc("iap_mark_refunded", { p_store: "onestore", p_order_ids: tokens });
   if (error) throw new Error(JSON.stringify(error));
+  if (errors.length) throw new Error(`${errors.join(" / ")} (voided ${tokens.length}, marked ${data})`);
   return { voided: tokens.length, marked: data };
 }
 
