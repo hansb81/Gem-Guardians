@@ -60,8 +60,8 @@ select public.event_set_enabled('launch2026', true);   -- 출시 때 켜기 (끌
 - 판단 순수 함수 `src/game/eventRules.js`(tests/events.test.js): 기간 글자(KST, `Intl` Asia/Seoul), 버튼 상태, 자동 열기 조건, 탭/드래그, 모르는 kind 숨김.
 - 연결: `src/game/serverUi.js`(hello events → `mainMenuScreen.events`, 'open:event' → event-list 새로고침, 'eventClaim:{id}', `autoOpenEvent`), `src/main.js`(출석 자동 팝업 다음 차례).
 - 배너 고르기: `bannerUrl`(원격) → `ui/events/banner_{banner}.png` → `banner_default`. 원격은 `new Image()` + `crossOrigin='anonymous'`로 URL당 한 번만 받아 메모리에 둔다(실패해도 다시 안 조름). 236×55가 아니면 버림. 받는 동안·실패 = 앱 안 그림. 2배·스무딩 없음.
-- 목록 줄 `[x, y, 472, 110]`: 제목 (x+52, y+36) 22 #f2d264, 기간 (x+52, y+78) 13 #a59cb2(왼쪽 정렬·외곽선). 받음 = rgba(13,10,16,0.55) 덮개 + 도장 2배 (x+388, y+22). 받을 수 있음 = menu/badge.png 3배 (x+442, y+6). 목록 끝 안내 "배너를 누르면 자세히 볼 수 있어요"(11, #a59cb2)는 이벤트가 있을 때만.
-- 상세 `eventDetail` 500×660(설정 문장, 제목 "이벤트"): 배너 y+84 → 설명(15, 가운데, 줄 길이 고르게) y+226 → "보상" y+296 → 보상 칸 [가운데, y+314, 472, 128](N칸 균등, 아이템 4배·다이아·골드·정령석 3배, "x100" 15) → 기간 y+476 → "계정당 1번" y+500 → 실패 한 줄 y+528 → 버튼 [가운데, y+ch-104, 240, 60].
+- 목록 줄 `[x, y, 472, 110]`: 제목 (x+52, y+36) 22 #f2d264, 기간 (x+52, y+78) 13 #a59cb2(왼쪽 정렬·외곽선). 받음 = rgba(13,10,16,0.55) 덮개 + 도장 2배 (x+388, y+22). 받을 수 있음 = menu/badge.png 3배 (x+442, y+6). notice = 오른쪽 위 파란 "공지" 표시 [x+396, y+12, 64, 26]. 목록 끝 안내 "배너를 누르면 자세히 볼 수 있어요"(11, #a59cb2)는 이벤트가 있을 때만.
+- 상세 `eventDetail` 500×660(설정 문장, 제목 "이벤트 & 공지"): 배너 y+84 → 설명(15, 가운데, 줄 길이 고르게) y+226 → "보상" y+296 → 보상 칸 [가운데, y+314, 472, 128](N칸 균등, 아이템 4배·다이아·골드·정령석 3배, "x100" 15) → 기간 y+476 → "계정당 1번" y+500 → 실패 한 줄 y+528 → 버튼 [가운데, y+ch-104, 240, 60].
 - 버튼: 받기(btn_gold) / 받는 중…(연타 막음) / 받았어요 / 기간이 끝났어요 / 인터넷 연결이 필요해요(btn_secondary, 못 누름). notice는 보상 칸·버튼 없음.
 - 광고: `syncPopupBanner`가 `popup === 'event'`일 때만 띄워서 상세에서는 안 뜬다.
 - 문구: `menu.event.hint`, `menu.eventDetail.*`(ko/en). 그림: `assets/ui/manifest.json`의 `events/*` 3장.
