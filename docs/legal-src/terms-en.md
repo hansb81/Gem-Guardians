@@ -2,13 +2,13 @@
 
 > Translation for reference. If this and the Korean version differ, the **Korean version prevails**. Not legal advice. `[brackets]` = fill in.
 
-Effective date: 2026-11-28
+Effective date: 2026-12-07 (previous: 2026-11-28)
 
 **1. Purpose.** These Terms govern your use of the game "Gem Guardians" and related services (the "Service") provided by Hankan Studio ("we").
 
 **2. Operator.** Hankan Studio, Representative Seungbeom Han, Business Reg. No. 752-08-03477, Mail-order Business Reg. No. 제2026-안양동안-1574호, 303, 715-4, Gyeongsu-daero, Dongan-gu, Anyang-si, Gyeonggi-do, Contact hankan.studio81@gmail.com.
 
-**3. Definitions.** "Member": anyone using the Service, including guest accounts and accounts linked to Google<!-- 마켓 보류: /Apple -->. "Store": Google Play<!-- 마켓 보류: , ONE store, Apple App Store --><!-- 토스 보류: , Toss -->. "Paid content": diamonds, packs, passes, ad removal bought with money. "Free content": items received from attendance, events, ads, coupons, mail or gameplay.
+**3. Definitions.** "Member": anyone using the Service, including guest accounts and accounts linked to Google<!-- 마켓 보류: /Apple -->. "Store": Google Play, ONE store<!-- 마켓 보류: , Apple App Store --><!-- 토스 보류: , Toss -->. "Paid content": diamonds, packs, passes, ad removal bought with money. "Free content": items received from attendance, events, ads, coupons, mail or gameplay.
 
 **4. Changes.** We post these Terms in-game and at https://hansb81.github.io/Gem-Guardians/terms.html. We announce changes, with the effective date, the content and the reason, 7 days in advance. If a change is unfavorable or material, we announce it 30 days in advance, show a before/after comparison and notify you individually (by in-game mail, and by email for linked accounts). Continuing to use the Service after the effective date means you accept the changes; otherwise you may stop using it and delete your account.
 
@@ -20,7 +20,7 @@ Effective date: 2026-11-28
 
 **8. Prohibited conduct.** Account or payment theft; modifying game data or using cheats, macros or speed hacks; exploiting bugs; trading accounts or items for real money (Game Industry Promotion Act Art. 32); fraudulent refunds; manipulating rankings; disrupting the Service; abusive or impersonating nicknames; copying or commercially using our assets; any illegal act. We may warn, remove from rankings, suspend, ban, or reclaim illegitimately obtained content, normally with prior notice and a chance to appeal at hankan.studio81@gmail.com.
 
-**9. Service.** The Service runs 24/7 except for maintenance, outages, or store/carrier issues. We may adjust balance, items, odds and events. If paid content is changed to your disadvantage, we notify you 30 days in advance and offer a refund under the Refund Policy. Rewarded ads are shown only when you choose to watch them. If we offer randomized paid items, we disclose items and probabilities as required by law.
+**9. Service.** The Service runs 24/7 except for maintenance, outages, or store/carrier issues. We may adjust balance, items, odds and events. If paid content is changed to your disadvantage, we notify you 30 days in advance and offer a refund under the Refund Policy. Rewarded ads are shown only when you choose to watch them. We may send informational notifications, such as rewards from products you bought. Promotional notifications are sent only if you agreed, and you can turn notifications off or withdraw consent at any time in the in-game notification settings or your device settings. If we offer randomized paid items, we disclose items and probabilities as required by law.
 
 **10. Paid content.** Purchases are processed by your Store and also subject to its terms. Each product shows its contents, price, period, limits and whether cancellation is restricted. The web version currently sells nothing. Content with no stated period (diamonds, items, Ad Removal, 4th Slot) is usable until the Service ends. Rewards without a fixed amount, such as the Monthly Pass daily gold, vary with your progress (best floor) on the day you claim them. Cancellation (within 7 days; for divisible content such as diamonds and bundles, the unused part can be cancelled even after partial use), refunds, passes, bundles and first-purchase bonuses follow the **Refund Policy**. On refund, all content from that purchase (including bonuses) is reclaimed; if already used, we may deduct it or restrict the account. Overcharges caused by us are refunded in full.
 
