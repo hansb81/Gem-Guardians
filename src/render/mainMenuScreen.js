@@ -116,7 +116,9 @@ const EVENT_LIST = { viewY: 84, side: 24, gap: 20, rowH: 110, rowGap: 12, hintH:
 const EVENT_ROW = { w: 472, h: 110, title: [52, 36], period: [52, 78], stamp: [388, 22], badge: [442, 6], srcW: 236, srcH: 55 };
 // 상세 팝업(카드 왼쪽 위 기준, 가운데 정렬). 보상 칸 아이콘: 14px 아이템 4배, 16px 다이아·골드·정령석 3배.
 const EVENT_DETAIL = { bannerY: 84, bodyY: 226, bodyLineH: 24, bodyW: 440, rewardY: 296, box: [314, 472, 128], iconY: 46, qtyY: 99,
-  periodY: 476, onceY: 500, msgY: 528, btn: [240, 60], btnBottom: 104 };
+  periodY: 476, onceY: 500, msgY: 528, btn: [240, 60], btnBottom: 104,
+  // notice(안내만): 본문은 view 안에서 스크롤, 기간은 그 아래 고정. view = [y, 아래 여백], bar = [본문 오른쪽 간격, 폭]
+  noticeView: [214, 92], noticePeriodBottom: 60, bar: [6, 4] };
 // 계정 팝업(카드 왼쪽 위 기준). google = Google 브랜드 버튼(흰 바탕·G 로고 - 픽셀 아트로 다시 그리지 않음, assets/ui/auth/CREDITS.md).
 const ACCOUNT = {
   line1Y: 100, noteY: [132, 152], msgY: 250, code: [40, 264, 220, 40], copy: [270, 264, 90, 40], // code·copy = 게임 정보 회원 번호 줄과 같은 동작
@@ -294,6 +296,7 @@ export class MainMenuScreen {
     this._aboutScroll = 0; // 게임 정보 본문 스크롤(basis px).
     this._eventScroll = 0; // 이벤트 목록 스크롤(basis px).
     this._mailScroll = 0; // 우편 목록 스크롤(basis px).
+    this._noticeScroll = 0; // 안내(notice) 상세 본문 스크롤(basis px).
     // 이벤트 목록(docs/events.md) - serverUi가 hello·event-list 결과(EventService.list)로 채운다.
     this.events = [];
     this.eventBadge = () => false; // serverUi: 받을 수 있는 이벤트가 있으면 메뉴 이벤트 버튼 빨간 점
@@ -1026,6 +1029,7 @@ export class MainMenuScreen {
   openEventDetail(e) {
     this._eventDetailId = e.id;
     this._eventMsg = null;
+    this._noticeScroll = 0;
     this.popup = 'eventDetail';
   }
 
@@ -1090,13 +1094,53 @@ export class MainMenuScreen {
     return out;
   }
 
+  _noticeView([cx, cy, cw, ch]) {
+    const [y, bottom] = EVENT_DETAIL.noticeView;
+    return [cx + (cw - EVENT_DETAIL.bodyW) / 2, cy + y, EVENT_DETAIL.bodyW, ch - y - bottom];
+  }
+
+  // 안내 본문: 넘치면 view 안에서 스크롤하고 오른쪽에 스크롤 바.
+  _drawNoticeBody(ctx, card, lines) {
+    const view = this._noticeView(card);
+    const lineH = EVENT_DETAIL.bodyLineH;
+    const max = Math.max(0, lines.length * lineH - view[3]);
+    this._noticeScroll = Math.max(0, Math.min(this._noticeScroll, max));
+    const sv = this._toScreen(view);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(sv.x, sv.y, sv.width, sv.height);
+    ctx.clip();
+    for (let i = 0; i < lines.length; i++) {
+      const y = view[1] + i * lineH - this._noticeScroll;
+      if (y + lineH < view[1] || y > view[1] + view[3]) continue;
+      this._text(ctx, lines[i], view[0] + view[2] / 2, y + lineH / 2, { size: 15, align: 'center' });
+    }
+    ctx.restore();
+    if (max === 0) return;
+    const [gap, w] = EVENT_DETAIL.bar;
+    const h = Math.max(24, (view[3] * view[3]) / (view[3] + max));
+    const bar = this._toScreen([view[0] + view[2] + gap, view[1], w, view[3]]);
+    const thumb = this._toScreen([view[0] + view[2] + gap, view[1] + ((view[3] - h) * this._noticeScroll) / max, w, h]);
+    ctx.fillStyle = COLORS.bg3;
+    ctx.fillRect(Math.round(bar.x), Math.round(bar.y), Math.round(bar.width), Math.round(bar.height));
+    ctx.fillStyle = COLORS.title;
+    ctx.fillRect(Math.round(thumb.x), Math.round(thumb.y), Math.round(thumb.width), Math.round(thumb.height));
+  }
+
   _drawEventDetail(ctx, card) {
     const [cx, cy, cw] = card;
     const e = this._detailEvent();
     if (!e) return;
     const mid = cx + cw / 2;
     this._drawEventRow(ctx, e, cx + (cw - EVENT_ROW.w) / 2, cy + EVENT_DETAIL.bannerY, false);
-    this._eventBodyLines(ctx, e).forEach((line, i) =>
+    const lines = this._eventBodyLines(ctx, e);
+    if (e.kind === 'notice') {
+      this._drawNoticeBody(ctx, card, lines);
+      const period = t('menu.eventDetail.period', { range: this._eventPeriod(e, true) });
+      this._text(ctx, period, mid, cy + card[3] - EVENT_DETAIL.noticePeriodBottom, { size: 13, align: 'center', color: COLORS.dim });
+      return;
+    }
+    lines.forEach((line, i) =>
       this._text(ctx, line, mid, cy + EVENT_DETAIL.bodyY + i * EVENT_DETAIL.bodyLineH, { size: 15, align: 'center' }));
     if (e.kind === 'claim') {
       this._text(ctx, t('menu.eventDetail.reward'), mid, cy + EVENT_DETAIL.rewardY, { size: 15, align: 'center', color: COLORS.title });
@@ -1112,7 +1156,7 @@ export class MainMenuScreen {
       });
     }
     this._text(ctx, t('menu.eventDetail.period', { range: this._eventPeriod(e, true) }), mid, cy + EVENT_DETAIL.periodY, { size: 13, align: 'center', color: COLORS.dim });
-    if (e.kind !== 'claim') return; // notice = 안내만, 버튼 없음
+    if (e.kind !== 'claim') return;
     this._text(ctx, t('menu.eventDetail.once'), mid, cy + EVENT_DETAIL.onceY, { size: 13, align: 'center', color: COLORS.dim });
     if (this._eventMsg) {
       const known = ['notFound', 'notStarted', 'platform', 'banned'].includes(this._eventMsg);
@@ -1873,7 +1917,7 @@ export class MainMenuScreen {
 
   // 게임 정보가 열려 있으면 휠로 스크롤하고 true(main.js가 기본 동작을 막는다).
   handleWheel(deltaY) {
-    const key = { about: '_aboutScroll', event: '_eventScroll', mail: '_mailScroll' }[this.popup];
+    const key = { about: '_aboutScroll', event: '_eventScroll', eventDetail: '_noticeScroll', mail: '_mailScroll' }[this.popup];
     if (!key) return false;
     this[key] += deltaY * 0.5; // 범위는 그릴 때 자른다.
     return true;
@@ -2049,6 +2093,14 @@ export class MainMenuScreen {
 
     if (this.popup === 'eventDetail') {
       const e = this._detailEvent();
+      if (e?.kind === 'notice') {
+        // 본문 + 스크롤 바 자리까지 끌기.
+        const [vx, vy, vw, vh] = this._noticeView(card);
+        if (pointInRect(x, y, this._toScreen([vx, vy, vw + EVENT_DETAIL.bar[0] + EVENT_DETAIL.bar[1], vh]))) {
+          this._drag = { scrollFromY: y, scrollStart: this._noticeScroll, key: '_noticeScroll' };
+          return null;
+        }
+      }
       // 'none' = 누름 소리 없음(받기 결과 소리는 획득 팝업). 받는 중·받음·끝남·오프라인은 못 누름.
       if (e && this._eventBtnState(e) === 'claim' && pressButton(x, y, this._toScreen(this._eventBtnRect(card)), 'none')) {
         this._pressed = 'eventClaim';
