@@ -2,7 +2,7 @@
 
 > Translation for reference. If this and the Korean version differ, the **Korean version prevails**. Not legal advice.
 
-Effective date: 2026-12-07 (previous: 2026-11-28)
+Effective date: 2026-11-28
 
 **1. Scope.** Applies to diamonds, packs, passes and Ad Removal bought with money. Free items are not refundable.
 
@@ -53,7 +53,7 @@ Basis: items sold for gold = gold price (in normal-floor rewards) × 20 (the sho
 
 **5. How to request.**
 - Google Play: within 48 hours, request in Google Play (Payments & subscriptions > Budget & history); after that, email us.
-- ONE store: ONE store purchase history / customer center, or email us.
+<!-- 마켓 보류: - ONE store: ONE store purchase history / customer center, or email us. -->
 <!-- 마켓 보류: - App Store: request directly from Apple at reportaproblem.apple.com. We cannot refund Apple purchases. -->
 <!-- 토스 보류: - Toss: email us. -->
 Include your player ID (Settings > Game Info), store and order number, purchase date, product and reason. We review within 3 business days and cancel through the Store where possible; the money arrives on the Store/card/carrier schedule.
