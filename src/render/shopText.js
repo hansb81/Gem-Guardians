@@ -1,5 +1,6 @@
 // 상점 상품(src/core/shop/shop.js의 데이터) -> 화면 글자. 카드: name/sub/desc(줄 배열)/tag,
 // 가격 버튼: lockText/soldText/label, 팝업: long/info([[라벨, 값]]). 글자는 모두 locales의 shop.* 키.
+import { paidGrant } from '../core/shop/shop.js';
 import { effectInfo } from '../core/spirits/spirits.js';
 import { t } from '../config/i18n.js';
 import { platform } from '../platform/index.js';
@@ -115,7 +116,7 @@ export function productText(p, env) {
           info: [[t('shop.info.instant'), t('shop.grant.dia', { n: pass.now })], [t('shop.info.daily'), t('shop.grant.dia', { n: pass.daily }) + plus], [t('shop.info.period'), t('shop.info.days', { n: pass.days })], ...(minePct ? [[t('shop.pass.mineInfo'), t('shop.pass.mineVal', { pct: minePct })]] : [])],
         };
       }
-      const parts = grantParts(cfg.products[p.id].grant);
+      const parts = grantParts(paidGrant(env, p.id));
       if (pk.offerHours) info.push([t('shop.info.left'), t('shop.info.hours', { n: pk.offerHours })]);
       const TAGS = { boss: ['shop.tag.h24', ''], slot4: ['shop.tag.until20', 'blue'], chapter: ['shop.tag.perChapter', ''], adfree: ['shop.tag.one', ''] };
       const bannerTags = p.pack === 'starter' ? [['shop.tag.once', ''], ['shop.tag.value', 'gold', pk.value]] : [['shop.tag.perBoss', ''], ['shop.tag.value', 'gold', pk.value]];
