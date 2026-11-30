@@ -53,7 +53,7 @@
 | android(play)·onestore | AdMob 보상형 |
 | dev | 가짜 광고(2초 검은 화면 "TEST AD") → 보상. 브라우저 테스트용 |
 | web | 버튼 숨김(caps.rewarded=false) |
-| toss | 지금은 숨김. 토스 보상형(`loadFullScreenAd/showFullScreenAd`)은 사업자등록 후 연결 |
+| toss | 토스 보상형(`loadFullScreenAd/showFullScreenAd`), 위치별 광고 그룹 `platform.toss.json` rewardedBy(상점·이어하기만, 광산 광고 가속은 `features.mineAds:false`로 숨김) |
 
 ## 3. 이벤트 팝업 배너
 
@@ -119,7 +119,7 @@
 | android(play)·onestore | AdMob. AdMob 준비 직후 1개 미리 load, show 뒤 다음 것 load. 결과는 리스너 기준 | AdMob 320x50 `BANNER`, `TOP_CENTER` |
 | dev(`?dev=1`) | 2초 검은 화면 "TEST AD" → 보상. `?adfail=1` 못 띄움(문구), `?adclose=1` 중간 닫기(아무 일 없음) | 칸 위치에 회색 div "TEST BANNER 320x50" |
 | web | 숨김(caps.rewarded=false) | 칸 없이 안내 문구만 |
-| toss | 숨김(`platform.toss.json` rewarded:false - 사업자등록 뒤 켬, 켜면 기존 fullScreen rewarded) | 사용 안 함(팝업 위 광고 금지) |
+| toss | 토스 보상형(`platform.toss.json` rewarded:true, 위치별 rewardedBy) | 사용 안 함(팝업 위 광고 금지) |
 | ios | `platform.ios.json` 그대로(rewarded:true) | popupBanner 없음 → 꺼짐 |
 
 ### 플러그인 사실 (@capacitor-community/admob 8.3.0, Android 소스 확인)

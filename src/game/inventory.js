@@ -164,6 +164,8 @@ export class Inventory {
     const txs = txId == null ? [] : [].concat(txId);
     if (txs.some((tx) => this.data.grantedTx.includes(tx))) return fail('duplicate');
     const d = this._applyBundle(bundle);
+    // 현금 결제(txId iap:…)로 받은 다이아 = 유료. diamonds는 합계, paidDiamonds는 그중 유료로 남은 양.
+    if (d.diamonds && txs.some((tx) => String(tx).startsWith('iap:'))) this.wallet.paidDiamonds = (this.wallet.paidDiamonds ?? 0) + d.diamonds;
     this.data.grantedTx.push(...txs);
     this._commit(src, d, txId);
     return { ...OK, delta: d };
@@ -177,6 +179,36 @@ export class Inventory {
     this.data.grantedTx.push(txId);
     this._commit(src, { revokedFlags: removed }, txId);
     return { ...OK, removed };
+  }
+
+  // 환불 회수: 남은 유료 다이아와 아이템을 0까지만 빼고(무료 다이아는 안 건드림) 플래그를 지운다. 같은 txId는 한 번만.
+  // 결과 delta = { diamonds?: -n, 아이템: -n, revokedFlags?, short?: 이미 써서 못 뺀 양 }.
+  reclaim({ diamonds = 0, items = {}, flags = [] }, { src, txId }) {
+    if (this.data.grantedTx.includes(txId)) return fail('duplicate');
+    const d = {};
+    const note = (key, want, take) => {
+      if (take > 0) d[key] = -take;
+      if (want > take) (d.short ??= {})[key] = want - take;
+    };
+    const dia = Math.min(diamonds, this.wallet.paidDiamonds ?? 0, this.wallet.diamonds);
+    if (dia > 0) {
+      this.wallet.diamonds -= dia;
+      this.wallet.paidDiamonds -= dia;
+    }
+    note('diamonds', diamonds, dia);
+    for (const [id, n] of Object.entries(items)) {
+      const take = Math.min(n, this.count(id));
+      if (take > 0) this.data.items[id] -= take;
+      note(id, n, take);
+    }
+    const removed = flags.filter((f) => this.isUnlocked(f));
+    if (removed.length) {
+      this.data.perm.flags = this.data.perm.flags.filter((f) => !removed.includes(f));
+      d.revokedFlags = removed;
+    }
+    this.data.grantedTx.push(txId);
+    this._commit(src, d, txId);
+    return { ...OK, delta: d };
   }
 
   // 부족하면 하나도 안 뺀다. 사용·예약 소모는 log에 남기지 않는다(log = 지급·구매·마이그레이션만).
@@ -206,6 +238,7 @@ export class Inventory {
     for (const [id, n] of Object.entries(bundle.items ?? {})) if (this.count(id) + n > ITEM_CAP) return fail('cap');
     this.wallet.gold -= gold;
     this.wallet.diamonds -= diamonds;
+    if (this.wallet.paidDiamonds > this.wallet.diamonds) this.wallet.paidDiamonds = this.wallet.diamonds; // 무료부터 쓴다
     const d = this._applyBundle(bundle);
     if (gold) d.gold = (d.gold ?? 0) - gold;
     if (diamonds) d.diamonds = (d.diamonds ?? 0) - diamonds;

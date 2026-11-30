@@ -1,8 +1,10 @@
 // 상점 상품(src/core/shop/shop.js의 데이터) -> 화면 글자. 카드: name/sub/desc(줄 배열)/tag,
 // 가격 버튼: lockText/soldText/label, 팝업: long/info([[라벨, 값]]). 글자는 모두 locales의 shop.* 키.
+import { paidGrant } from '../core/shop/shop.js';
 import { effectInfo } from '../core/spirits/spirits.js';
 import { t } from '../config/i18n.js';
 import { platform } from '../platform/index.js';
+import { formatNum } from './formatNum.js';
 
 export const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const itemName = (id) => t(`item.name.${id}`);
@@ -28,14 +30,14 @@ function grantParts(grant) {
 // 패스 매일 받는 다이아 외의 것(아이템 + 골드) " + 이름 n" 이어 붙이기, k일치.
 function passPlus(pass, dailyGold, k) {
   const items = Object.entries(pass.dailyItems ?? {}).map(([id, n]) => t('shop.pass.plusItem', { name: itemName(id), n: n * k })).join('');
-  return items + (dailyGold ? t('shop.pass.plusGold', { n: fmt(dailyGold * k) }) : '');
+  return items + (dailyGold ? t('shop.pass.plusGold', { n: formatNum(dailyGold * k) }) : '');
 }
 
 // 받은 것(buyProduct 결과 got) -> 한 줄.
 export function gotText(got) {
   const parts = [];
   if (got.diamonds) parts.push(t('shop.grant.dia', { n: fmt(got.diamonds) }));
-  if (got.gold) parts.push(t('shop.grant.gold', { n: fmt(got.gold) }));
+  if (got.gold) parts.push(t('shop.grant.gold', { n: formatNum(got.gold) }));
   for (const [id, n] of Object.entries(got.items ?? {})) parts.push(t('shop.grant.item', { name: itemName(id), n }));
   if (got.spiritStones) parts.push(t('spirit.got.stones', { n: got.spiritStones }));
   if (got.slot4) parts.push(t('shop.grant.slot4'));
@@ -114,7 +116,7 @@ export function productText(p, env) {
           info: [[t('shop.info.instant'), t('shop.grant.dia', { n: pass.now })], [t('shop.info.daily'), t('shop.grant.dia', { n: pass.daily }) + plus], [t('shop.info.period'), t('shop.info.days', { n: pass.days })], ...(minePct ? [[t('shop.pass.mineInfo'), t('shop.pass.mineVal', { pct: minePct })]] : [])],
         };
       }
-      const parts = grantParts(cfg.products[p.id].grant);
+      const parts = grantParts(paidGrant(env, p.id));
       if (pk.offerHours) info.push([t('shop.info.left'), t('shop.info.hours', { n: pk.offerHours })]);
       const TAGS = { boss: ['shop.tag.h24', ''], slot4: ['shop.tag.until20', 'blue'], chapter: ['shop.tag.perChapter', ''], adfree: ['shop.tag.one', ''] };
       const bannerTags = p.pack === 'starter' ? [['shop.tag.once', ''], ['shop.tag.value', 'gold', pk.value]] : [['shop.tag.perBoss', ''], ['shop.tag.value', 'gold', pk.value]];
@@ -144,9 +146,9 @@ export function productText(p, env) {
       };
     case 'goldEx':
       return {
-        name: t(`shop.goldex.${p.exId}`), sub: `+${fmt(p.gold)}`, wide: true, desc: [t('shop.goldex.desc', { n: p.floors }), t('shop.goldex.desc2')],
-        long: t('shop.goldex.long', { dia: p.price, gold: fmt(p.gold), n: p.floors }),
-        info: [[t('shop.info.got'), fmt(p.gold)], [t('shop.goldex.basis'), t('shop.goldex.basisVal', { n: p.floors })]],
+        name: t(`shop.goldex.${p.exId}`), sub: `+${formatNum(p.gold)}`, wide: true, desc: [t('shop.goldex.desc', { n: p.floors }), t('shop.goldex.desc2')],
+        long: t('shop.goldex.long', { dia: p.price, gold: formatNum(p.gold), n: p.floors }),
+        info: [[t('shop.info.got'), formatNum(p.gold)], [t('shop.goldex.basis'), t('shop.goldex.basisVal', { n: p.floors })]],
       };
     default:
       return { name: p.id, desc: [] };

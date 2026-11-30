@@ -225,14 +225,17 @@ server_log (id bigserial, at timestamptz default now(), source text, level text,
 - 서버 확인 방법 2가지, **둘 다 RevenueCat이 스토어 검증을 이미 해 준 결과**를 받는 것:
   - **REST 조회 (기본, 요금제 무관):** `iap/verify`가 RevenueCat REST `GET /v1/subscribers/{app_user_id}` (비밀 API 키)로 `non_subscriptions`에서 해당 거래를 찾음 → 있으면 verified.
   - **웹훅 (보너스):** `NON_RENEWING_PURCHASE`(소모성·비소모성 구매), `CANCELLATION`(환불 포함, `cancel_reason`) 이벤트를 받아 기록. 기기가 verify를 못 보내고 죽어도 서버에 결제가 남습니다. 인증은 대시보드에서 정한 Authorization 헤더 값 비교, 이벤트 `id`로 중복 제거, 60초 안에 200 응답. **웹훅은 RevenueCat Pro 플랜 기능**이라고 문서에 적혀 있어 무료 구간 포함 여부는 가입 때 확인(§13).
-- 환불: 웹훅 `CANCELLATION` 또는 매일 cron 조회 → `purchases.status = refunded`. 기기 회수는 기존 결정대로 **adFree만** (다음 `/hello`에 `revoke:['adFree']`).
+- 환불: 웹훅 `CANCELLATION` 또는 매일 cron 조회 → `purchases.status = refunded`. 광고 제거 플래그는 다음 `/hello`의 `revoke:['adFree']`로 회수.
+  - **2026-12-01 결정 - 다이아·아이템·4번째 슬롯·패스도 회수:** `/hello`의 `refunds`(환불 뒤 90일, `reclaim_skip` 제외)를 기기가 받아 `reclaimPaidProduct`로 한 번만 회수(save의 `reclaim:iap:…` txId). 다이아는 **유료분(`paidDiamonds`)에서 0까지만**, 무료 다이아는 안 건드림. 쓸 때는 **무료 먼저**(`diamonds` = 합계). 첫 구매 보너스는 유료, 패스 매일 보상은 무료. 4번째 슬롯은 그 주문으로만 열렸을 때 닫고, 패스는 남은 기간을 끝냄(이미 받은 매일 보상은 유지). 결과와 못 뺀 양(`short`)은 `POST /iap-reclaimed` -> `purchases.reclaim`.
+  - 일부 환불: 원스토어 환불 목록에 금액·일부 환불 표시가 없다 -> 운영자가 **환불하기 전에** 관리자 결제 표에서 [자동 회수 제외].
+  - 배포 순서: 마이그레이션(`20261201000000_reclaim.sql`) 먼저, 그 다음 `hello`·`iap-reclaimed`·`admin`·`cron-jobs`(hello가 새 열을 읽는다).
 
 ### 7-2. 원스토어
 
 - 서버만 `client_id/client_secret`으로 OAuth 토큰 발급(`POST /v7/oauth/token`, 1시간짜리, 캐시) — **비밀값은 Supabase Secrets에만** (§16 판정 그대로).
 - `iap/verify`: `GET /v7/apps/{clientId}/purchases/inapp/products/{productId}/{purchaseToken}` → `purchaseState == 0`이고 `developerPayload`가 맞으면 verified.
 - 소비/확인(acknowledge)은 **지금처럼 기기 SDK가 지급 후에** 함(3일 내 안 하면 자동 환불). 서버 쪽 acknowledge API도 있으니 나중에 "서버 지급" 모드에서 사용 가능.
-- 환불: 푸시 알림은 문서에서 못 찾음 → **매일 cron이 `GET /v7/apps/{clientId}/voided-purchases`**(최대 1개월 범위)로 환불 목록을 받아 표시. 이걸로 §16-6 "원스토어 환불 회수 없음"이 해결됨.
+- 환불: 푸시 알림은 문서에서 못 찾음 → **매시 cron이 `GET /v7/apps/{clientId}/voided-purchases`**(최대 1개월 범위)로 환불 목록을 받아 표시. 이걸로 §16-6 "원스토어 환불 회수 없음"이 해결됨.
 - 테스트 서버 `sbpp.onestore.net` / 운영 `iap-apis.onestore.net`, 헤더 `x-market-code: MKT_ONE`.
 
 ### 7-3. 토스 미니앱

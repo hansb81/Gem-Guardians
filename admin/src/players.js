@@ -100,7 +100,7 @@ export async function detail(root, { id, query }) {
       return [
         h('div.panel.kv',
           '기기 기준 마지막 업로드', kst(s.updated_at), 'rev', s.rev, '앱 버전', s.app_version ?? '-', '플랫폼', s.platform ?? '-',
-          '골드', num(d.gold), '다이아', num(d.diamonds), '층', d.floor, '최고 층', d.bestFloor,
+          '골드', num(d.gold), '다이아', d.paidDiamonds == null ? num(d.diamonds) : `${num(d.diamonds)} (유료 ${num(d.paidDiamonds)})`, '층', d.floor, '최고 층', d.bestFloor,
           '타워 레벨', h('span', (d.towerLevels ?? []).map((v, i) => `${TOWERS[i] ?? i} Lv ${v}`).join(' · ')),
           '스킬', json(d.skills), '플래그', (d.flags ?? []).join(', ') || '-', '요약(summary)', json(s.summary)),
         h('h2', '아이템'),
@@ -176,7 +176,15 @@ export function purchaseCols(reload, { withPlayer = false } = {}) {
     { key: 'id', label: 'id', num: true }, { key: 'purchased_at', label: '구매', fmt: kst }, { key: 'store', label: '마켓' },
     { key: 'product_key', label: '상품' }, { key: 'price_krw', label: '가격', num: true, fmt: num }, { key: 'status', label: '상태' },
     { key: 'granted_at', label: '기기 지급', fmt: (v) => (v ? kst(v) : h('span.red', '미지급')) },
-    { key: 'refunded_at', label: '환불', fmt: kst }, { key: 'order_id', label: '주문번호' },
+    { key: 'refunded_at', label: '환불', fmt: kst },
+    { key: 'reclaim', label: '회수', fmt: (v, p) => (p.reclaim_skip ? '제외' : v ? json(v) : '') },
+    { key: 'order_id', label: '주문번호' },
+    { key: 'reclaim_skip', label: '', fmt: (v, p) => isOwner() && !p.reclaim && writeButton(v ? '자동 회수 켜기' : '자동 회수 제외', {
+      confirm: { title: v ? '자동 회수 켜기' : '자동 회수 제외', lines: [`${p.product_key} · 주문 ${p.order_id}`, '일부 환불은 환불하기 전에 제외해 주세요(마켓이 일부 환불을 구분해 주지 않아요).'] },
+      send: (reason) => write('purchase.reclaimSkip', { id: p.id, skip: !v }, reason),
+      okText: () => (v ? '자동 회수를 켰어요' : '자동 회수에서 뺐어요'),
+      then: reload,
+    }) },
     ...(withPlayer ? [{ key: 'player_id', label: '플레이어', fmt: (v) => uid(v) }] : []),
     { key: 'tx_id', label: '', fmt: (_, p) => isOwner() && p.status === 'verified' && !p.granted_at && writeButton('복구 지급', {
       confirm: { title: '결제 복구 지급', lines: [`${p.product_key} · 주문 ${p.order_id}`, `원래 tx ${p.tx_id}로 바로 지급(기기가 이미 받았으면 중복 없음)`] },

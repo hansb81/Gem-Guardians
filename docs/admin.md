@@ -123,6 +123,8 @@ PC 브라우저 기준(폭 1200 이상), 휴대폰에서는 한 줄로 쌓이게
 
 ### 4-4. 회수(차감)를 v1에서 안 하는 이유
 
+> 2026-12-01: 환불된 결제는 기기가 자동 회수한다(docs/server.md §7-1). 관리자가 임의로 차감하는 기능은 여전히 없다.
+
 지갑이 기기에 있어서, 서버가 "다이아 -500"을 보내면 이미 써 버린 경우 음수·충돌 처리가 필요하고 클라우드 저장 rev 충돌도 생김. 악용·환불 악용은 v1에선 **정지(banned) + 랭킹 숨김**으로 대응하고, 필요해지면 "음수 번들(0 밑으로는 안 감) + 기기 확인" 을 v2로.
 
 ---
@@ -230,7 +232,7 @@ admin_grants(id bigserial, at, admin_id, mode 'mail'|'direct', bundle jsonb, rea
 | `players.app_version` | 없었음 → A단계에서 칸 추가. `saves.app_version`(save-put이 저장)은 따로 있음 |
 | hello의 appVersion | 기기는 보냄(src/net/api.js `sayHello`) 서버는 **저장 안 했음** → A단계에서 `players.app_version`에 저장(32자 이하) |
 | towerLevels 순서 | `config/balance.json tower.towers` 순서 = 0 빨강(이그니스) · 1 파랑(프로스트) · 2 노랑(볼테르) · 3 초록(실바) · 4 보라(베놈). `levels.towers`도 이 순서 |
-| 타워 최대 레벨 | `config/balance.json tower.maxLevel` = 200 |
+| 타워 최대 레벨 | `config/balance.json tower.maxLevel` = 300(v13-9b, 전에는 200). SQL 사본 = `admin_bundle_ok` tower_max(20261129010000_admin_tower_max.sql) |
 | `inventory.grant()` 번들 키 | `gold`, `diamonds`, `items{id:n}`, `skills{key: 레벨 \| '+1'}`, `flags[]` (src/game/inventory.js `_applyBundle`). 모르는 키(`levels` 포함)는 지금 **조용히 무시** - §4-3 |
 | skills 키 | config/shop.json `skills.color`: red, blue, purple, yellow, green + `skills.special`: spike, lava, soul, ult (9개), 레벨 0~5 |
 | JWT aal 확인 | supabase-js/auth-js 2.119.0(functions deno.lock도 2.119.0)의 `auth.getClaims(jwt)`: 비대칭 키면 JWKS로 서명 확인, HS 키면 getUser로 확인 후 payload → `claims.aal`, `claims.is_anonymous`, `claims.sub` |

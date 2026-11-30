@@ -411,6 +411,26 @@ test('복원·환불: 목록에 없는 1회 팩도 기록이 되살아나고, �
   assert.deepEqual(r.removed, ['adFree']);
   assert.equal(player.inventory.isUnlocked('adFree'), false);
   assert.equal(revokePaidProduct(ctx, 'pack.adfree', 'o2').reason, 'duplicate', '같은 환불은 한 번만');
+  // 환불 뒤 다시 팔고, 새 주문으로 다시 사면 다시 숨긴다(구매 이력은 한 줄). 옛 주문 환불이 또 와도 그대로.
+  const adfreeShown = () => buildRail(ctx, 'packs').some((e) => e.id === 'pack.adfree');
+  assert.ok(adfreeShown(), '환불된 광고 제거는 상점에 다시 보인다');
+  assert.equal(buildRail(ctx, 'packs').find((e) => e.id === 'pack.adfree').rebuy, true, '재구매 안내 표시');
+  const dia = player.diamonds;
+  assert.ok(buyProduct(ctx, 'pack.adfree', 1, 'iap:pack.adfree:o4').ok);
+  assert.equal(player.diamonds, dia, '재구매는 다이아 없음');
+  assert.ok(player.inventory.isUnlocked('adFree'));
+  assert.equal(adfreeShown(), false);
+  assert.equal(player.shop.purchasedOnce.filter((k) => k === 'pack.adfree').length, 1);
+  assert.equal(revokePaidProduct(ctx, 'pack.adfree', 'o2').reason, 'duplicate');
+  assert.ok(player.inventory.isUnlocked('adFree'));
+  // 미지급 복구(grantPaidProduct)로 지급돼도 재구매는 다이아 없음.
+  assert.ok(revokePaidProduct(ctx, 'pack.adfree', 'o4').ok);
+  assert.ok(grantPaidProduct(ctx, 'pack.adfree', 'iap:pack.adfree:o5').ok);
+  assert.equal(player.diamonds, dia);
+  assert.ok(player.inventory.isUnlocked('adFree'));
+  // 이미 가진 채(목록에 없음) 들어온 다른 주문도 마찬가지.
+  assert.ok(grantPaidProduct(ctx, 'pack.adfree', 'iap:pack.adfree:o6').ok);
+  assert.equal(player.diamonds, dia);
   assert.deepEqual(revokePaidProduct(ctx, 'pack.slot4', 'o3').removed, [], 'slot4는 다른 경로로도 얻으므로 회수 안 함');
   assert.ok(player.inventory.isUnlocked('slot4'));
 });

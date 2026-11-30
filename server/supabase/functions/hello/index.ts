@@ -1,4 +1,4 @@
-// POST /hello {platform, appVersion, legacyId, tossKey?} -> players 생성/갱신, 서버 시각·KST 날짜, 받을 것 개수, features,
+// POST /hello {platform, appVersion, legacyId, tossKey?, push?} -> players 생성/갱신, 서버 시각·KST 날짜, 받을 것 개수, features,
 // 시작 정보(docs/auth.md §1-E 1번): save 메타, att(att-status 응답), mail(mail-list 응답), claims(claims-pending 응답),
 // events(event-list 응답, docs/events.md).
 // mail은 예전엔 안 받은 우편 개수(숫자)였다 - 옛 앱은 시작 때 mail-list를 따로 불러 목록으로 덮으므로 배지만 잠깐 늦다.
@@ -6,6 +6,7 @@ import { handle, must } from "../_shared/http.ts";
 import { kstDate } from "../_shared/kst.ts";
 import { startInfo } from "../_shared/start.ts";
 import { ADFREE_KEYS } from "../_shared/iap.ts";
+import { pushOf } from "../_shared/push.ts";
 
 const PLATFORMS = ["web", "toss", "android", "onestore", "ios"];
 // 기본 켜진 기능(배포 없이 끄기: supabase secrets set FEATURES='{"cloudSave":false}').
@@ -22,6 +23,16 @@ handle("hello", async ({ uid, user, body, db }) => {
   if (body.platform === "toss" && typeof body.tossKey === "string" && body.tossKey && body.tossKey.length <= 256) {
     const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.tossKey));
     row.toss_key_hash = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  // 알림 동의(docs/notifications.md §5, 선택 필드 - 옛 앱은 없음 = 무시). 값이 바뀌었을 때만 + push_updated_at.
+  const push = pushOf(body.push);
+  if (push) {
+    const cur = must(await db.from("players").select("push_info, push_ad, push_ad_at").eq("id", uid).maybeSingle()) as
+      | { push_info: boolean | null; push_ad: boolean | null; push_ad_at: string | null }
+      | null;
+    const same = cur && cur.push_info === push.push_info && cur.push_ad === push.push_ad &&
+      (cur.push_ad_at ? Date.parse(cur.push_ad_at) : null) === (push.push_ad_at ? Date.parse(push.push_ad_at) : null);
+    if (!same) Object.assign(row, push, { push_updated_at: new Date().toISOString() });
   }
   must(await db.from("players").upsert(row));
   // 토스 재설치 복구(docs/auth.md §8 T): 새 계정이면 같은 토스 사용자의 옛 계정 기록을 이 계정으로. 실패해도 hello는 계속.
@@ -54,9 +65,19 @@ handle("hello", async ({ uid, user, body, db }) => {
   const refunded = adfree.filter((p) => p.status === "refunded");
   const live = adfree.some((p) => p.status === "verified" || p.status === "granted");
   const revokeOrders = live ? [] : refunded.map((p) => ({ productKey: p.product_key, orderId: p.order_id }));
+  // 다이아·아이템·패스 회수(§7-1): 환불된 주문을 90일 동안 내려준다 - 한 번만은 기기 save의 reclaim: txId가 지킨다.
+  const since = Date.now() - 90 * 86400e3;
+  const mine = must(await db.from("purchases").select("product_key, order_id, status, granted_bundle, reclaim_skip, refunded_at")
+    .eq("player_id", uid)) ?? [];
+  // deno-lint-ignore no-explicit-any
+  const refunds = mine.filter((p: any) => p.status === "refunded" && !p.reclaim_skip && Date.parse(p.refunded_at) > since).map((p: any) => ({
+    productKey: p.product_key, orderId: p.order_id, granted: p.granted_bundle,
+    // deno-lint-ignore no-explicit-any
+    live: mine.some((o: any) => o.product_key === p.product_key && (o.status === "verified" || o.status === "granted")),
+  }));
   const now = Date.now();
   return {
     ok: true, now, today: kstDate(now), pending: start.claims.claims.length, features: { ...FEATURES, ...features },
-    revoke: revokeOrders.length ? ["adFree"] : [], revokeOrders, restored, ...start,
+    revoke: revokeOrders.length ? ["adFree"] : [], revokeOrders, refunds, restored, ...start,
   };
 });

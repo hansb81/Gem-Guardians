@@ -22,6 +22,8 @@
 | 스타터/보스/챕터 팩 | 쓴 구성품은 청약철회할 수 없어요. 쓰지 않은 구성품만큼은 7일 안에 환불돼요. | Used items cannot be cancelled. Unused items in the pack are refundable within 7 days. |
 | 4번째 슬롯 팩 | 구매 즉시 적용돼요. 슬롯을 전투에서 쓰거나 무지개를 쓰면 청약철회할 수 없어요. | Applied instantly. Cannot be cancelled once the slot is used in battle or a rainbow is used. |
 | 광고 제거 | 구매 즉시 적용돼요. 광고 없이 보상을 한 번 받거나 다이아를 쓰면 청약철회할 수 없어요. | Applied instantly. Cannot be cancelled once you claim an ad-free reward or use the diamonds. |
+| 광고 제거 첫 구매(추가 줄) | 환불 후 다시 구매하면 다이아는 지급되지 않아요. | If you buy this again after a refund, the diamonds are not granted. |
+| 광고 제거 재구매(환불 뒤, 위 두 줄 대신) | 다시 구매하는 상품이라 다이아는 지급되지 않아요. 구매 즉시 적용되고, 광고 없이 보상을 한 번 받으면 청약철회할 수 없어요. | No diamonds are granted on a repurchase. Applied instantly; cannot be cancelled once you claim an ad-free reward. |
 | 주간/월간 패스 | 보상을 받기 시작하면 청약철회는 안 되고, 남은 일수만큼 해지 환불(위약금 10%)을 신청할 수 있어요. | Once you start claiming rewards, you can't cancel, but you may terminate for a pro-rated refund of the remaining days (10% fee). |
 | 주간/월간 패스 설명(shop.pass.missed) | 접속하지 못한 날의 보상은 다음에 받을 때 합산됩니다(종료 후 3일까지). | Missed days add up on your next claim (up to 3 days after it ends). |
 

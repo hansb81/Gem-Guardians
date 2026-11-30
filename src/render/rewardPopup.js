@@ -5,6 +5,7 @@ import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady, snap, pr
 import { ditherPattern } from './itemBarRenderer.js';
 import { getFontString } from '../config/fonts.js';
 import { t } from '../config/i18n.js';
+import { formatNum } from './formatNum.js';
 import { HUD_CONFIG } from '../config/hud.js';
 import { screen } from './screenFit.js';
 import { drawSpirit, drawSpiritStone, SPIRIT_GRADE_COLOR } from './spiritSprite.js';
@@ -74,7 +75,7 @@ export class RewardPopup {
       return;
     }
     const cells = [];
-    if (r.gold) cells.push({ icon: 'icons/gold.png', n: r.gold, label: t('reward.gold') });
+    if (r.gold) cells.push({ icon: 'icons/gold.png', n: formatNum(r.gold), label: t('reward.gold') });
     if (r.diamonds) cells.push({ icon: 'icons/diamond.png', n: r.diamonds, label: t('reward.diamonds') });
     for (const [id, n] of Object.entries(r.items)) cells.push({ item: id, n, label: t(`item.name.${id}`) });
     // 정령(보스 첫 처치·소급 지급): 칸마다 이름 + 새로 얻음 / 별 +1 / 정령석 변환, 그 뒤에 정령석 합계.

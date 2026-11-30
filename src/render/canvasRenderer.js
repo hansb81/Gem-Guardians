@@ -23,6 +23,7 @@ import { layoutRankingPopup, drawRankingPopup } from './ui/rankingPopup.js';
 import { DETONATION_CONFIG } from '../config/detonation.js';
 import { TutorialRenderer } from './tutorialRenderer.js';
 import { fmt } from './shopText.js';
+import { formatNum } from './formatNum.js';
 
 const RAINBOW = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6'];
 const DEFAULT_MAX_PARTICLES = 240;
@@ -2614,7 +2615,7 @@ export class CanvasRenderer {
     // 1,000 형식. 값이 바뀔 때만 문자열을 다시 만든다(매 프레임 포맷 호출 방지).
     const cache = (this._currencyText ??= {});
     let cached = cache[iconPath];
-    if (!cached || cached.value !== value) cached = cache[iconPath] = { value, text: fmt(value) };
+    if (!cached || cached.value !== value) cached = cache[iconPath] = { value, text: shape === 'circle' ? formatNum(value) : fmt(value) };
     const text = cached.text;
     const textWidth = ctx.measureText(text).width;
 
@@ -2822,7 +2823,7 @@ export class CanvasRenderer {
     const cardY = (height - cardHeight) / 2;
 
     // 클리어 팝업은 얻은 골드를 본문에 더해 보여준다(docs/balance.md §8).
-    const winDesc = clearReward ? t('popup.win.descGold', { total: fmt(clearReward.total) }) : t('popup.win.desc');
+    const winDesc = clearReward ? t('popup.win.descGold', { total: formatNum(clearReward.total) }) : t('popup.win.desc');
     const TITLES = {
       pause: { text: t('popup.pause.title'), color: cfg.pauseColor, desc: t('popup.pause.desc') },
       win: { text: clearReward ? t('popup.prep.title.floorClear', { n: clearReward.floor }) : t('popup.win.title'), color: cfg.winColor, desc: winDesc },
@@ -2876,7 +2877,7 @@ export class CanvasRenderer {
     if (loseGoldH > 0) {
       ctx.fillStyle = '#f2d264';
       ctx.font = getFontString(Math.max(12, headH * 0.09), true);
-      drawText(ctx, t('popup.win.descGold', { total: fmt(itemUi.floorGold ?? 0) }), cardX + cardWidth / 2, cardY + headH * 0.62);
+      drawText(ctx, t('popup.win.descGold', { total: formatNum(itemUi.floorGold ?? 0) }), cardX + cardWidth / 2, cardY + headH * 0.62);
     }
     if (goldBlockH > 0) this._drawClearGold(clearReward, cardX + 20, cardY + headH * 0.62, cardWidth - 40, goldBlockH, headH);
 
@@ -3111,8 +3112,8 @@ export class CanvasRenderer {
     const max = reward.comboFull ? ' MAX' : '';
     const rows = [
       // 폭은 최종 금액으로 잰다(올라가는 동안 라벨 크기가 흔들리지 않게).
-      [t('popup.win.clearGold'), fmt(clearShown), HUD_CONFIG.text.primary, fmt(clearTotal)],
-      [t('popup.win.comboGold', { max: reward.maxCombo }), `+${fmt(comboShown)}${max}`, HUD_CONFIG.text.title, `+${fmt(reward.comboGold)}${max}`],
+      [t('popup.win.clearGold'), formatNum(clearShown), HUD_CONFIG.text.primary, formatNum(clearTotal)],
+      [t('popup.win.comboGold', { max: reward.maxCombo }), `+${formatNum(comboShown)}${max}`, HUD_CONFIG.text.title, `+${formatNum(reward.comboGold)}${max}`],
     ];
     const lineH = h / rows.length;
     const size = Math.max(11, headH * 0.075);

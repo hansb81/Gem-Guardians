@@ -276,7 +276,7 @@ export class ItemBarRenderer {
   _drawNumber(ctx, assets, text, ax, ay, k, anchor, variant = 'white', bg = false) {
     const font = assets?.uiFont;
     const img = getUiFont(assets, variant);
-    if (font?.chars && uiReady(img)) {
+    if (font?.chars && uiReady(img) && [...text].every((c) => c in font.widths)) { // K·M 같은 단위 글자는 숫자 그림에 없다 -> 일반 글꼴
       let w = 1;
       for (const c of text) w += font.widths[c] - 1;
       const h = font.cellH * k;
@@ -289,11 +289,13 @@ export class ItemBarRenderer {
       drawDamage(ctx, img.img, font, text, cx, top, k);
       return;
     }
-    ctx.font = getFontString(Math.round(11 * k), true);
+    ctx.save(); // 정렬이 뒤에 그리는 글자로 새지 않게
+    ctx.font = getFontString(7 * k, true);
     ctx.textAlign = anchor === 'center' ? 'center' : 'right';
     ctx.textBaseline = anchor === 'center' ? 'middle' : 'bottom';
     ctx.fillStyle = '#ffffff';
     drawText(ctx, text, ax, ay);
+    ctx.restore();
   }
 
   // 조준 중: 보드를 어둡게 + 미리보기 칸만 밝게 + 안내. 대기(pending) 중: 대상 칸 깜빡임.

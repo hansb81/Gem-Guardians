@@ -54,7 +54,7 @@ export function normalizeShopSave(saved, cfg) {
 // 예전 저장 { daysLeft, claimedToday }(받을 때만 줄던 방식)은 마지막으로 상점을 연 날(shop.day) 기준으로 옮긴다.
 function migratePass(p, lastDay) {
   if (!p || typeof p !== 'object') return null;
-  if ('endDay' in p) return { endDay: p.endDay ?? null, claimedDay: p.claimedDay ?? null };
+  if ('endDay' in p) return { endDay: p.endDay ?? null, claimedDay: p.claimedDay ?? null, ...(p.tx ? { tx: p.tx } : {}) };
   if (!(p.daysLeft > 0) || !lastDay) return { endDay: null, claimedDay: null };
   return { endDay: addDays(lastDay, p.daysLeft - (p.claimedToday ? 0 : 1)), claimedDay: p.claimedToday ? lastDay : null };
 }
@@ -208,6 +208,9 @@ function railPacks(ctx) {
     } else if (p.perChapter) {
       const ch = chapterOf(ctx);
       if (!bought(`pack.${id}.${ch}`)) out.push({ ...base, chapter: ch, onceKey: `pack.${id}.${ch}` });
+    } else if (id === 'adfree') {
+      // 환불로 회수되면 구매 이력(purchasedOnce)은 남는다 - 보유 여부로 봐야 다시 살 수 있다.
+      if (!isAdFree(player)) out.push({ ...base, onceKey: bought(base.id) ? null : base.id, rebuy: bought(base.id) });
     } else if (!p.once || !bought(`pack.${id}`)) {
       out.push({ ...base, onceKey: p.once ? `pack.${id}` : null });
     }
@@ -312,16 +315,13 @@ export function buyProduct(ctx, id, qty = 1, txId = null) {
     case 'skillUnlock': bundle.skills = { [p.skill]: '+1' }; break;
     case 'pack': {
       const pk = cfg.packs[p.pack];
-      giveBundle(cfg.products[p.id].grant);
+      giveBundle(paidGrant(ctx, p.id));
       after = () => {
         if (pk.pass) {
           const prev = shop.passes[p.pack];
           // 다시 살 때 이전 패스를 남긴다. 구매일은 따로 저장하지 않아 종료일 - days로 되짚는다(옛 저장에서 옮긴 패스는 어긋날 수 있다).
-          if (prev?.endDay) {
-            const old = { pack: p.pack, boughtDay: addDays(prev.endDay, -pk.pass.days), endDay: prev.endDay, claimedDay: prev.claimedDay };
-            shop.passHistory = [...(shop.passHistory ?? []), old].slice(-PASS_HISTORY_MAX);
-          }
-          shop.passes[p.pack] = { endDay: addDays(today, pk.pass.days), claimedDay: today }; // 매일 받기는 다음 날부터.
+          if (prev?.endDay) keepPassHistory(shop, p.pack, pk.pass.days);
+          shop.passes[p.pack] = { endDay: addDays(today, pk.pass.days), claimedDay: today, ...(tx ? { tx } : {}) }; // 매일 받기는 다음 날부터. tx = 환불 때 이 패스를 찾는 주문.
         }
         if (p.onceKey) shop.purchasedOnce.push(p.onceKey);
       };
@@ -370,6 +370,18 @@ export function buyProduct(ctx, id, qty = 1, txId = null) {
   return { ok: true, product: p, qty: n, total, got, delta: res.delta };
 }
 
+function keepPassHistory(shop, pack, days) {
+  const p = shop.passes[pack];
+  const old = { pack, boughtDay: addDays(p.endDay, -days), endDay: p.endDay, claimedDay: p.claimedDay };
+  shop.passHistory = [...(shop.passHistory ?? []), old].slice(-PASS_HISTORY_MAX);
+}
+
+// 현금 상품 구성. 광고 제거를 다시 사면(환불 뒤 재구매) 다이아는 없다 - 이미 쓴 다이아는 회수할 수 없어 환불·재구매로 쌓을 수 있다.
+export function paidGrant({ cfg, player }, key) {
+  const grant = cfg.products[key]?.grant;
+  return grant?.adFree && player.shop?.purchasedOnce?.includes(key) ? { ...grant, diamonds: 0 } : grant;
+}
+
 // 결제가 끝난 현금 상품 지급(시작 시 미지급 복구·구매 복원). 지금 목록에 있으면 buyProduct 그대로(1회 구매·패스 등 상점 상태 포함),
 // 이미 같은 txId로 받았으면 성공(스토어에 지급 완료를 알려도 됨), 목록에 없으면(기간 끝난 팩 등) 산 것은 줘야 하므로
 // products.json grant만 그대로 준다(상점 상태는 안 바뀜). 결과 { ok, duplicate?, reason? }.
@@ -378,7 +390,7 @@ export function grantPaidProduct(ctx, key, txId) {
   if (res.ok) return res;
   const inv = ctx.player.inventory;
   if (inv.data.grantedTx.includes(txId)) return { ok: true, duplicate: true };
-  const grant = ctx.cfg.products[key]?.grant;
+  const grant = paidGrant(ctx, key);
   if (!grant) return { ok: false, reason: 'unknownProduct' };
   const out = inv.grant(bundleOfGrant(grant), { src: 'iap', txId });
   // 1회 팩 기록도 되살린다(재설치·기기 변경 복원 - 다시 상점에 뜨지 않게).
@@ -395,8 +407,38 @@ function bundleOfGrant(grant) {
   return bundle;
 }
 
-// 결제로만 얻는 플래그 - 환불 때 회수한다. slot4는 다이아·보스 보상으로도 얻으므로 회수하지 않는다(정당하게 얻은 것까지 뺏을 수 있음).
+// 결제로만 얻는 플래그 - 환불 때 회수한다. slot4는 다이아·보스 보상으로도 얻으므로 여기서 빼지 않고 reclaimPaidProduct가 판단한다.
 const IAP_ONLY_FLAGS = ['adFree'];
+
+// 환불된 주문의 다이아·아이템·4번째 슬롯·패스 회수(서버 hello refunds 한 줄). 광고 제거 플래그는 revokePaidProduct가 맡는다.
+// refund = { productKey, orderId, granted: 그때 실제로 준 것(inventory delta 또는 관리자 번들) | null, live: 같은 상품의 살아 있는 주문이 있음 }.
+// 이 저장이 그 주문으로 받았을 때만, 한 번만. 결과 { ok, reason?, delta? }.
+export function reclaimPaidProduct(ctx, { productKey, orderId, granted = null, live = false }) {
+  const { cfg, player } = ctx;
+  const grant = cfg.products[productKey]?.grant;
+  if (!grant) return { ok: false, reason: 'unknownProduct' };
+  const inv = player.inventory;
+  const tx = `iap:${productKey}:${orderId}`;
+  if (!inv.data.grantedTx.includes(tx)) return { ok: false, reason: 'notGranted' };
+  const items = {};
+  for (const [id, n] of Object.entries(grant.items ?? {})) items[id] = granted ? (granted.items?.[id] ?? granted[id] ?? 0) : n;
+  // 4번째 슬롯은 이 주문으로 열렸을 때만 닫는다 - 슬롯을 여는 보스를 깼거나 살아 있는 다른 주문이 있으면 둔다.
+  const closeSlot = grant.slot4 && !live && granted?.flags?.includes('slot4') &&
+    !inv.data.grantedTx.includes(`boss:${ctx.itemsConfig?.slots?.unlock4BossFirstClear}`);
+  const res = inv.reclaim(
+    { diamonds: granted ? (granted.diamonds ?? 0) : (grant.diamonds ?? 0), items, flags: closeSlot ? ['slot4'] : [] },
+    { src: 'refund', txId: `reclaim:${tx}` }
+  );
+  if (!res.ok) return res;
+  const pack = productKey.slice(5);
+  const pass = cfg.packs[pack]?.pass;
+  if (pass && player.shop.passes[pack]?.tx === tx && player.shop.passes[pack].endDay) {
+    keepPassHistory(player.shop, pack, pass.days);
+    player.shop.passes[pack] = { endDay: null, claimedDay: null };
+    res.delta.passEnded = pack;
+  }
+  return res;
+}
 
 // 환불된 비소모성 주문: 결제로만 얻는 플래그를 회수(같은 주문은 한 번만). 결과 { ok, removed? }.
 export function revokePaidProduct(ctx, key, orderId) {

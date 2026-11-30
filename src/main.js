@@ -44,6 +44,9 @@ import { net, call, sayHello, refreshSessionUser, authClient } from './net/api.j
 import { Account } from './net/account.js';
 import { pruneGrantedTx } from './core/inventory/inventory.js';
 import { kstDate } from './core/kst.js';
+import { notify, nowMs as notifyNow } from './notify/notify.js';
+import { review } from './game/reviewPrompt.js';
+import { seasonAt } from './ranking/season.js';
 import { GAME_INFO } from './config/gameInfo.js';
 import { LANE_JITTER } from './render/battleRenderer.js';
 import { GLOW } from './render/guardianFx.js';
@@ -191,8 +194,33 @@ function startExitToMenu() {
     }
     CloudSave.flush('menu');
     nudgeCheck = true; // 15층 첫 클리어 뒤 메뉴 복귀 = 연결 권유 한 번
+    reviewCheck = true;
 
   });
+}
+// 인앱 리뷰(docs/in-app-review.md, 판정은 src/game/reviewPrompt.js). 창을 부르고 끝날 때까지 전투·입력을 멈춘다(reviewHold = 멈춘 시각).
+const REVIEW_DELAY_MS = 500;
+const REVIEW_HOLD_MAX_MS = 8000; // 응답이 끝내 없을 때 - 이 뒤에 화면을 누르면 풀린다(창이 떠 있으면 누를 수 없다).
+let reviewHold = null;
+let reviewCheck = false; // 메뉴로 돌아옴 - 다른 팝업이 없는 채 0.5초 뒤 한 번 판정
+let reviewMenuAt = null;
+function startReview(delayMs) {
+  reviewHold = performance.now();
+  setTimeout(() => platform.requestReview().catch(() => {}).finally(() => (reviewHold = null)), delayMs);
+}
+function reviewBlocked() {
+  if (!playerState.tutorial?.done || tutorialRunning()) return 'tutorial';
+  if (mainMenuScreen.popup || ranking.isOpen || rewardPopup.active || prep || cloudConflict || nudgeCheck || pendingNudge || compBusy) return 'popup';
+  return navigator.onLine === false ? 'offline' : null;
+}
+// 입력 잠금. 너무 오래면 풀되 전투는 일시정지로 - 늦게 뜬 창이 전투를 덮지 않게.
+function reviewLocksInput() {
+  if (reviewHold == null) return false;
+  if (performance.now() - reviewHold > REVIEW_HOLD_MAX_MS) {
+    reviewHold = null;
+    if (scene === 'game') paused = true;
+  }
+  return true;
 }
 // 상점(메뉴 오른쪽 위 아이콘) - 전체 화면 scene. 뒤로 가기(브라우저/안드로이드)로도 닫히도록 history에
 // 한 칸 쌓고, 닫기 버튼·Esc는 history.back()으로 같은 경로(popstate)를 탄다.
@@ -546,7 +574,11 @@ function startCloudSave() {
   inv.grant = (...args) => {
     const r = grant(...args);
     if (r.ok) CloudSave.flush('grant'); // 결제·보상 지급 직후 바로 올림
-    if (r.ok && String(args[1]?.txId ?? '').startsWith('iap:')) pendingNudge = 'firstPurchase'; // 첫 결제 지급 직후 연결 권유
+    if (r.ok && String(args[1]?.txId ?? '').startsWith('iap:')) {
+      pendingNudge = 'firstPurchase'; // 첫 결제 지급 직후 연결 권유
+      review.note('purchase');
+    }
+    if (r.ok && /^iap:pack\.(weekly|monthly):/.test(String(args[1]?.txId ?? ''))) notify.passBought = true; // 첫 패스 구매 뒤 알림 안내(docs/notifications.md §4)
     return r;
   };
   platform.lifecycle.onPause(() => CloudSave.flush('pause'));
@@ -659,6 +691,28 @@ let serverUi = { enabled: false, handleMenuAction: () => false, pointerUp: () =>
 // gameDataReady = 전투·밸런스 데이터 + 서버 설정(계정 줄·서버 연결이 여기서 생긴다) - 타이틀 터치도 이걸 기다린다.
 const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServerConfig()]).then(([battleData, balanceData, serverConfig]) => {
   if (!battleData || !balanceData) return;
+  // 로컬 알림(docs/notifications.md) - 뒤로 갈 때 이 상태로 8일치 예약. caps.notifications=false(웹·토스)면 아무것도 안 함.
+  // setupServer(hello) 전에 - 동의 값(net.push)을 hello에 싣는다.
+  notify.setup({
+    toast: (text) => mainMenuScreen.showToast(text),
+    state: () => {
+      const svc = ranking.service;
+      const season = rankingCfg ? seasonAt(notifyNow(), rankingCfg) : null;
+      const mine = svc?.compMine;
+      return {
+        att: serverUi.att?.status?.ok ? serverUi.att.status : null,
+        passes: playerState.shop?.passes ?? {},
+        graceDays: balanceData.shop?.packs?.passGraceDays ?? 0,
+        events: serverUi.events?.list ?? [],
+        comp: season && {
+          open: !compLock(rankingCfg, playerState.bestFloor, !!svc && 'compLeft' in svc && net.on),
+          hasRecord: !!mine?.me && mine.seasonId === season.id,
+          seasonEnd: season.end,
+        },
+      };
+    },
+  });
+
   serverUi = { ...serverUi, ...setupServer(serverConfig, { menu: mainMenuScreen, rewardPopup, player: playerState, dev: DEV_MODE, beforeStart: accountRedirect }) };
   serverUi.started?.then(() => (titleNetReady = true));
   if (balanceData.spirits) spiritEnv = { cfg: balanceData.spirits, floorReward: () => normalFloorReward(balanceData, playerState.bestFloor) };
@@ -734,7 +788,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       guide: renderer.tutorial, // 강조 틀 그림(hl_frame) 재사용
       adFree: () => playerState.inventory.isUnlocked('adFree'),
       // 광고 가속 = 패배 이어하기와 같은 보상형 광고 흐름(src/game/ads.js), 횟수만 따로(mine.daily.ads). 보상형이 없는 플랫폼은 광고 칸이 숨는다.
-      canAd: () => platform.caps.rewarded,
+      canAd: () => platform.caps.rewarded && platform.caps.mineAds !== false, // mineAds = 광산 광고 가속을 쓰는 마켓(토스는 끔)
       watchAd: () => showRewarded('mine', { loadTimeoutMs: balanceData.items.adContinue.loadTimeoutMs }),
     });
     mainMenuScreen.mine = () => mineMenu;
@@ -756,6 +810,11 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     iapEnv = {
       onGrant: (key, orderId) => shopScreen.grantPaid(key, orderId),
       onRevoke: (key, orderId) => shopScreen.revokePaid(key, orderId),
+      onReclaim: (refund) => {
+        const d = shopScreen.reclaimPaid(refund);
+        if (d) showNotice(d.diamonds ? t('shop.reclaimedDia', { n: -d.diamonds }) : t('shop.reclaimed'));
+        return d;
+      },
       grantedTx: () => playerState.inventory.data.grantedTx,
     };
     // 미지급 주문 복구는 바로(hello 안 기다림), 서버(S2) - RevenueCat logIn, 환불 회수, pendingVerify 재확인 - 는 hello 뒤.
@@ -794,6 +853,13 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       addSpecial: devAddSpecial,
       ranking: ranking.service ? ranking.dev() : null,
       server: serverUi.devToggle,
+      review: {
+        reset: () => review.devReset(),
+        force: () => {
+          review.devForce();
+          reviewCheck = scene === 'menu';
+        },
+      },
       mine: balanceData.mine ? { open: enterMine, cheat: (kind) => mineScreen.dev(kind) } : null,
       cloud: serverUi.enabled
         ? {
@@ -932,6 +998,7 @@ function isBoardUpdateBlocked() {
   return (
     scene !== 'game' ||
     paused ||
+    reviewHold != null ||
     prep != null ||
     tutorial?.popup != null ||
     (controller != null && controller.battleState.status !== 'active')
@@ -1095,6 +1162,8 @@ function handlePrepPointerDown(x, y) {
         keepBoardOnFloorChange = true;
         controller?.advanceFloor();
         CloudSave.flush('floor');
+        // 보스 첫 클리어 결과를 닫은 직후, 새 층이 움직이기 전(소환 연출도 리뷰가 끝난 뒤).
+        if (review.take(reviewBlocked())) startReview(REVIEW_DELAY_MS);
       } else if (hit.action === 'retry') controller?.retryFloor();
       else startExitToMenu(); // 마을로 - 나가기와 같은 길(층을 되감고 메뉴로).
       return;
@@ -1263,7 +1332,7 @@ function processInventoryHold(nowMs) {
 // 일시정지 버튼(재화 바 오른쪽)/팝업 버튼/탑 탭 클릭 판정. 보드 스와이프
 // (PointerInput)와는 별개의 영역이라 겹치지 않는다.
 canvas.addEventListener('pointerdown', (e) => {
-  if (fade || compBusy) return; // 화면 전환 페이드·경쟁 판 시작 응답 대기 중에는 입력을 받지 않는다.
+  if (fade || compBusy || reviewLocksInput()) return; // 화면 전환 페이드·리뷰 창 대기·경쟁 판 시작 응답 대기 중에는 입력을 받지 않는다.
   if (rewardPopup.active) {
     rewardPopup.handlePointerDown(frameX(e), frameY(e));
     return;
@@ -1534,7 +1603,7 @@ canvas.addEventListener(
 // 뒤로가기(안드로이드 버튼·토스 backEvent - platform.lifecycle.onBack). 위에서부터 처음 처리한 핸들러에서 멈춘다:
 // 열린 팝업 닫기 -> 게임 중이면 일시정지 팝업 -> 메뉴면 종료 확인 모달. true = 처리함(앱이 닫히지 않는다).
 const backHandlers = [
-  () => fade != null || compBusy, // 화면 전환·경쟁 판 시작 응답 대기 중엔 무시.
+  () => fade != null || compBusy || reviewLocksInput(), // 화면 전환·리뷰 창 대기·경쟁 판 시작 응답 대기 중엔 무시.
   // 타이틀도 바로 끄지 않고 종료 확인(토스 심사: 종료할 때 확인 모달). 모달이 떠 있으면 닫기.
   // 문 열림 전환 중엔 무시(삼킴).
   () => scene === 'title' && (titleScreen.exiting || mainMenuScreen.closePopup() || (platform.caps.exit && openExitConfirm('app'))),
@@ -1569,6 +1638,24 @@ const backHandlers = [
   () => scene === 'game' && controller?.battleState.status !== 'active' && openExitConfirm('floor'),
   () => scene === 'game' && ((paused = true), true),
 ];
+// 알림 탭(docs/notifications.md §7): N1/N1b 출석, N2/N3 상점 패스, N4 이벤트 상세, N5 랭킹 경쟁 탭, N6 메뉴.
+function routeFromNotification(route) {
+  if (route === 'attendance' && serverUi.att) {
+    mainMenuScreen.popup = 'attendance';
+    serverUi.handleMenuAction('open:attendance');
+  } else if (route === 'shopPass') enterShop('packs');
+  else if (route?.startsWith('event:') && serverUi.events) {
+    const e = serverUi.events.list?.find((x) => x.id === route.slice(6));
+    if (e) mainMenuScreen.openEventDetail(e);
+    else {
+      mainMenuScreen.popup = 'event';
+      serverUi.handleMenuAction('open:event');
+    }
+  } else if (route === 'compRank' && ranking.service) {
+    playerState.ranking.lastTab = 'comp';
+    ranking.open();
+  }
+}
 function openExitConfirm(kind) {
   mainMenuScreen.exitKind = kind;
   mainMenuScreen.popup = 'exit';
@@ -1940,13 +2027,26 @@ function loop(now) {
     // 하루 첫 메뉴 진입: 출석 팝업 자동 1회(저장 충돌·연결 권유가 먼저, 그게 닫힌 뒤에). 그다음 차례 = 새 이벤트 상세 자동 1회(docs/events.md).
     else if (!cloudConflict && !prep && !fade && !ranking.isOpen && !rewardPopup.active) {
       const done = !!playerState.tutorial?.done;
-      autoOpenAttendance(serverUi.att, mainMenuScreen, done) || autoOpenEvent(serverUi, mainMenuScreen, done);
+      // 알림 탭 이동이 먼저(튜토리얼 끝난 뒤 메뉴에서), 그다음 알림 안내·재확인, 그다음 출석·이벤트 자동 팝업.
+      if (done && !mainMenuScreen.popup && notify.route) routeFromNotification(notify.takeRoute());
+      else if (!mainMenuScreen.popup) {
+        const push = notify.nextPopup({ tutorialDone: done, attClaimed: !!serverUi.att?.status?.claimedToday });
+        if (push) mainMenuScreen.openPushPopup(push);
+        else autoOpenAttendance(serverUi.att, mainMenuScreen, done) || autoOpenEvent(serverUi, mainMenuScreen, done);
+      }
     }
     // 소급 지급한 보스 정령(inv.pendingSpiritNotice) - 메뉴에서 다른 팝업이 없을 때 한 번 보여 주고 비운다.
     const spiritNotice = playerState.inventory.data.pendingSpiritNotice;
     if (spiritNotice.length > 0 && spiritEnv && !prep && !mainMenuScreen.popup && !fade && !ranking.isOpen && !rewardPopup.active) {
       rewardPopup.show(withSpirits(null, spiritNotice, t('spirit.noticeTitle')));
       playerState.inventory.clearSpiritNotice();
+    }
+    // 인앱 리뷰 - 위 자동 팝업들이 다 뜬 뒤에 본다. 무언가 떠 있으면 대기로 두고 다음 메뉴 복귀 때.
+    if (fade) reviewMenuAt = null;
+    else if (reviewCheck && now >= (reviewMenuAt ??= now + REVIEW_DELAY_MS)) {
+      reviewCheck = false;
+      reviewMenuAt = null;
+      if (review.take(reviewBlocked())) startReview(0);
     }
     renderer.drawRankingPopup(ranking, now);
     renderer.drawRewardPopup(rewardPopup); // 출석·우편 받기
@@ -1973,8 +2073,10 @@ function loop(now) {
   processUpgradeHold(now);
   processInventoryHold(now);
   // 층 전투 시작(첫 프레임) - 예약 아이템 소모 + 시작 부스터 배치. gameState.update보다 먼저라 입장 셔플이 특수 잼을 같이 옮긴다.
-  controller?.beginFloor();
-  tickTutorialStart();
+  if (reviewHold == null) {
+    controller?.beginFloor();
+    tickTutorialStart();
+  }
 
   if (!isBoardUpdateBlocked()) {
     // 발동/조합 스프라이트가 아직 재생 중이면 중력/리필을 미룬다(GameState.settleHold 주석 참고).
@@ -2002,7 +2104,10 @@ function loop(now) {
   // 보스 처치 순간(호위가 남아도) 600ms에 걸쳐 0.4배. 다음 층이 시작되면(status active) 1배.
   const bs = controller?.battleState;
   // 패배한 순간 한 번 - 리더보드 제출(판 종료).
-  if (bs?.status === 'failed' && lastBattleStatus !== 'failed') submitLeaderboard();
+  if (bs?.status === 'failed' && lastBattleStatus !== 'failed') {
+    submitLeaderboard();
+    review.note('defeat');
+  }
   lastBattleStatus = bs?.status ?? null;
   if (bs) {
     const bossAlive = bs.enemies.some((e) => e.rank === 'boss' && e.state === 'alive');
@@ -2021,7 +2126,7 @@ function loop(now) {
   // 실행된다 - isBlocked() 전체로 막으면 상태가 바뀐 다음 프레임부터 전투 업데이트 자체가
   // 멈춰서 보상이 영원히 계산되지 않는다(이 상태 전환 프레임에는 팝업이 열려 있을 수 없으므로
   // prep 체크를 더해도 이 보상 계산 타이밍에는 영향이 없다).
-  if (!paused && prep == null && controller && !tutorial?.popup) {
+  if (!paused && reviewHold == null && prep == null && controller && !tutorial?.popup) {
     battleBridge.update(gameState);
     // 조준 중엔 전투만 느리게(퍼즐은 정상 속도로 연쇄 마무리).
     controller.update(aim ? dt * controller.itemsConfig.targetingBattleTimeScale : dt);
@@ -2054,6 +2159,7 @@ function loop(now) {
     const clear = controller?.lastClearReward;
     if (clear && clear !== shownClearReward) {
       shownClearReward = clear;
+      if (clear.firstClearMul != null) review.onFirstClear(clear.floor);
       // 보스 첫 처치 정령(새로 얻음 / 별 +1 / 정령석 변환)과 정령석을 아이템 보상과 같은 팝업에.
       const reward = rewardFromDelta(clear.grant);
       rewardPopup.show(clear.spirit ? withSpirits(reward, [clear.spirit]) : reward);
