@@ -810,6 +810,11 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     iapEnv = {
       onGrant: (key, orderId) => shopScreen.grantPaid(key, orderId),
       onRevoke: (key, orderId) => shopScreen.revokePaid(key, orderId),
+      onReclaim: (refund) => {
+        const d = shopScreen.reclaimPaid(refund);
+        if (d) showNotice(d.diamonds ? t('shop.reclaimedDia', { n: -d.diamonds }) : t('shop.reclaimed'));
+        return d;
+      },
       grantedTx: () => playerState.inventory.data.grantedTx,
     };
     // 미지급 주문 복구는 바로(hello 안 기다림), 서버(S2) - RevenueCat logIn, 환불 회수, pendingVerify 재확인 - 는 hello 뒤.

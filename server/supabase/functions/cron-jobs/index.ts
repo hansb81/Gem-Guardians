@@ -1,6 +1,6 @@
 // POST /cron-jobs {job} - pg_cron(public.cron_call)만 부른다. JWT 없음(config.toml verify_jwt=false),
 // 헤더 x-cron-secret == CRON_SECRET 확인. 결과는 server_log(source 'cron-<job>')에 한 줄.
-//   onestore : 지난 2일 원스토어 환불(voided) 목록 -> purchases refunded          (매일 04:00 KST)
+//   onestore : 지난 2일 원스토어 환불(voided) 목록 -> purchases refunded          (매시 7분)
 //   toss     : 최근 30일 토스 주문을 1초 간격으로 다시 조회 -> REFUNDED면 refunded   (매시, 한 번에 100건)
 //   settle   : 끝난 경쟁 시즌 정산 -> season_results                                (일 15:31 UTC)
 import { db } from "../_shared/auth.ts";

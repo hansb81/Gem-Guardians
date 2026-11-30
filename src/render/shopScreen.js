@@ -8,7 +8,7 @@ import { getFontString } from '../config/fonts.js';
 import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton } from './uiKit.js';
 import { t } from '../config/i18n.js';
 import { audio } from '../audio/AudioManager.js';
-import { RAILS, buildRail, buyProduct, grantPaidProduct, revokePaidProduct, hasNewPack, refreshOffers, rolloverDay, walletOf } from '../core/shop/shop.js';
+import { RAILS, buildRail, buyProduct, grantPaidProduct, reclaimPaidProduct, revokePaidProduct, hasNewPack, refreshOffers, rolloverDay, walletOf } from '../core/shop/shop.js';
 import { purchase, restore } from '../shop/iap.js';
 import { platform } from '../platform/index.js';
 import { ITEM_CAP } from '../core/inventory/inventory.js';
@@ -415,6 +415,17 @@ export class ShopScreen {
       this.env.save();
       this._dirty = true;
     }
+  }
+
+  // 환불된 주문 회수 - delta(없으면 null: 이 저장이 받은 적 없거나 이미 회수함).
+  reclaimPaid(refund) {
+    if (!this.env) return null;
+    const res = reclaimPaidProduct(this._ctx(), refund);
+    if (!res.ok) return null;
+    this.env.save(); // 패스 종료는 inventory 저장 뒤에 바뀐다
+    this.changed = true;
+    this._dirty = true;
+    return res.delta;
   }
 
   async _restore() {

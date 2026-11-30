@@ -207,4 +207,8 @@ export const IapService = {
   granted(txId, bundle) {
     return call('iap-granted', { txId, bundle });
   },
+  // 환불 회수 결과(inventory.reclaim delta - 못 뺀 양 short 포함) 기록.
+  reclaimed(txId, result) {
+    return call('iap-reclaimed', { txId, result });
+  },
 };
