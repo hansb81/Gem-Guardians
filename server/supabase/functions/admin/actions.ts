@@ -94,7 +94,7 @@ function savePick(d: Record<string, unknown> | null) {
   const shop = (d.shop ?? {}) as { passes?: unknown; passHistory?: unknown };
   return {
     passes: shop.passes ?? null, passHistory: shop.passHistory ?? null, // 패스 해지 환불의 "받은 일수" 확인용
-    gold: d.gold, diamonds: d.diamonds, floor: d.floor, bestFloor: d.bestFloor, towerLevels: d.towerLevels,
+    gold: d.gold, diamonds: d.diamonds, paidDiamonds: d.paidDiamonds ?? null, floor: d.floor, bestFloor: d.bestFloor, towerLevels: d.towerLevels,
     items: inv.items ?? null, skills: inv.perm?.skills ?? null, flags: inv.perm?.flags ?? null,
   };
 }
@@ -134,7 +134,7 @@ export const ACTIONS: Record<string, Action> = {
       if (!player) return fail("notFound");
       const [save, purchases, claims, mail, best, logs, audit, auth, comp] = await Promise.all([
         db.from("saves").select("data, summary, rev, updated_at, app_version, platform, device_id").eq("player_id", id).maybeSingle(),
-        db.from("purchases").select("id, store, product_key, order_id, price_krw, status, tx_id, purchased_at, verified_at, granted_at, refunded_at, granted_bundle")
+        db.from("purchases").select("id, store, product_key, order_id, price_krw, status, tx_id, purchased_at, verified_at, granted_at, refunded_at, granted_bundle, reclaim, reclaim_skip")
           .eq("player_id", id).order("id", { ascending: false }).limit(100),
         db.from("claims").select("tx_id, kind, bundle, claimed_at, granted_at").eq("player_id", id).order("claimed_at", { ascending: false }).limit(100),
         db.from("mail").select("id, title_ko, title_en, bundle, expires_at, created_at, grant_id, revoked_at").eq("player_id", id)
@@ -257,7 +257,7 @@ export const ACTIONS: Record<string, Action> = {
   "purchase.list": {
     role: "viewer",
     run: async ({ body, db }) => {
-      let q = db.from("purchases").select("id, player_id, store, product_key, order_id, price_krw, status, tx_id, purchased_at, verified_at, granted_at, refunded_at");
+      let q = db.from("purchases").select("id, player_id, store, product_key, order_id, price_krw, status, tx_id, purchased_at, verified_at, granted_at, refunded_at, reclaim, reclaim_skip");
       if (str(body.store, 20)) q = q.eq("store", body.store);
       if (str(body.status, 20)) q = q.eq("status", body.status);
       if (str(body.q, 200)) q = q.eq("order_id", body.q);
@@ -284,6 +284,17 @@ export const ACTIONS: Record<string, Action> = {
         p_admin: uid, p_request: requestId, p_purchase: id, p_bundle: bundle, p_first_extra: firstBuyExtra(p.product_key),
         p_reason: reason, p_ip: ip,
       });
+    },
+  },
+
+  // {id, skip}: 환불돼도 자동 회수 안 함(일부 환불 - 마켓 API가 일부 환불을 구분해 주지 않아 환불하기 전에 운영자가 켠다).
+  "purchase.reclaimSkip": {
+    role: "owner", write: true,
+    run: (ctx) => {
+      const id = Number(ctx.body.id);
+      if (!Number.isSafeInteger(id) || id <= 0 || typeof ctx.body.skip !== "boolean") return Promise.resolve(fail("badRequest"));
+      return auditWrite(ctx, "purchase.reclaimSkip", `purchase:${id}:${ctx.body.skip}`, () =>
+        ctx.db.from("purchases").update({ reclaim_skip: ctx.body.skip }).eq("id", id).select("id"));
     },
   },
 

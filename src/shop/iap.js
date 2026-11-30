@@ -81,9 +81,9 @@ export async function pendingCount() {
 
 // 결제 대기열 비우기(docs/auth.md §5-4): 미지급 주문 복구(서버 확인 끼움) -> 서버 재확인. 계정이 바뀌기 전과 시작 때.
 // -> { ok: 남은 게 0, left }
-export async function flushPendingPurchases({ onGrant, onRevoke, grantedTx }) {
+export async function flushPendingPurchases({ onGrant, onRevoke, onReclaim, grantedTx }) {
   if (platform.caps.iap) await recoverPending(onGrant);
-  await syncServerIap({ onGrant, onRevoke, grantedTx });
+  await syncServerIap({ onGrant, onRevoke, onReclaim, grantedTx });
   const left = await pendingCount();
   return { ok: left === 0, left };
 }
@@ -103,14 +103,20 @@ export function startPendingPurchases(env, ready, { autoRestore = false } = {}) 
 
 // hello 뒤 한 번: RevenueCat logIn(서버 플레이어 id) -> 환불 회수 -> pendingVerify 다시 확인.
 // onGrant는 감싸지 않은 지급 함수(txId라 이미 받은 주문은 duplicate로 ok).
-export async function syncServerIap({ onGrant, onRevoke, grantedTx }) {
+export async function syncServerIap({ onGrant, onRevoke, onReclaim, grantedTx }) {
   if (net.playerId) await platform.iap.logIn?.(net.playerId);
   if (!net.on) return;
-  // 환불 회수는 광고 제거만, 이 기기가 그 주문(iap:{키}:{주문})으로 받은 경우만(shop.js revokePaidProduct가 adFree만 뺀다).
+  // 광고 제거 회수 - 이 기기가 그 주문(iap:{키}:{주문})으로 받은 경우만(shop.js revokePaidProduct가 adFree만 뺀다).
   if (net.hello?.revoke?.includes('adFree')) {
     for (const { productKey, orderId } of net.hello.revokeOrders ?? []) {
       if (grantedTx().includes(`iap:${productKey}:${orderId}`)) onRevoke(productKey, orderId);
     }
+  }
+  // 다이아·아이템·4번째 슬롯·패스 회수. 서버는 회수한 뒤에도 90일 동안 계속 내려준다(클라우드 저장이 회수 전으로 되돌아가도 다시 맞게) -
+  // 한 번만은 save의 reclaim:iap:… txId가 지킨다.
+  for (const r of net.hello?.refunds ?? []) {
+    const delta = onReclaim?.(r);
+    if (delta) IapService.reclaimed(`iap:${r.productKey}:${r.orderId}`, delta);
   }
   for (const p of pendings()) {
     const v = await IapService.verify(p.store, p.productKey, p.orderId, { retryMs: 0 });

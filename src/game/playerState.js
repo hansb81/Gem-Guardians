@@ -86,6 +86,7 @@ class PlayerState {
       saveVersion: SAVE_VERSION,
       gold: this.gold,
       diamonds: this.diamonds,
+      paidDiamonds: this.paidDiamonds,
       floor: this.floor,
       bestFloor: this.bestFloor,
       towerLevels: this.towerLevels,
@@ -106,6 +107,12 @@ class PlayerState {
   // 없는 키만 inventory.perm.skills에 채운다. initItems와 같은 시점에 한 번.
   initShop(shopConfig) {
     this.shop = normalizeShopSave(this.shop, shopConfig);
+    // 유료 다이아를 나누기 전 저장: 결제로 받은 기본 다이아까지만 유료, 나머지는 무료(이 앱 전에 산 사람만 해당).
+    if (!Number.isFinite(this.paidDiamonds)) {
+      const diaOf = (tx) => shopConfig.products?.[/^iap:([^:]+):/.exec(tx)?.[1]]?.grant?.diamonds ?? 0;
+      this.paidDiamonds = this.inventory.data.grantedTx.reduce((n, tx) => n + diaOf(tx), 0);
+    }
+    this.paidDiamonds = Math.max(0, Math.min(this.paidDiamonds, this.diamonds));
     const skills = this.inventory.data.perm.skills;
     for (const [key, lv] of Object.entries(defaultSkillLevels(shopConfig.skills))) skills[key] ??= lv;
     this.save();
