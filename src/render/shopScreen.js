@@ -91,7 +91,8 @@ function inRect(x, y, [rx, ry, rw, rh]) {
 function withdrawLines(p, packs) {
   if (p.kind === 'diaBundle') return p.first ? [['dia', C.redL], ['diaFirst', C.goldL]] : [['dia', C.redL]];
   if (p.kind !== 'pack') return [];
-  const key = packs[p.pack]?.pass ? 'pass' : p.pack === 'slot4' || p.pack === 'adfree' ? p.pack : 'pack';
+  if (p.pack === 'adfree') return p.rebuy ? [['adfreeAgain', C.redL]] : [['adfree', C.redL], ['adfreeFirst', C.goldL]];
+  const key = packs[p.pack]?.pass ? 'pass' : p.pack === 'slot4' ? 'slot4' : 'pack';
   return [[key, C.redL]];
 }
 

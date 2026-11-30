@@ -451,6 +451,8 @@ export const en = {
       pack: 'Used items cannot be cancelled. Unused items in the pack are refundable within 7 days.',
       slot4: 'Applied instantly. Cannot be cancelled once the slot is used in battle or a rainbow is used.',
       adfree: 'Applied instantly. Cannot be cancelled once you claim an ad-free reward or use the diamonds.',
+      adfreeFirst: 'If you buy this again after a refund, the diamonds are not granted.',
+      adfreeAgain: 'No diamonds are granted on a repurchase. Applied instantly; cannot be cancelled once you claim an ad-free reward.',
       pass: "Once you start claiming rewards, you can't cancel, but you may terminate for a pro-rated refund of the remaining days (10% fee).",
     },
     refundPop: {

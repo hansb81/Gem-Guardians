@@ -208,6 +208,9 @@ function railPacks(ctx) {
     } else if (p.perChapter) {
       const ch = chapterOf(ctx);
       if (!bought(`pack.${id}.${ch}`)) out.push({ ...base, chapter: ch, onceKey: `pack.${id}.${ch}` });
+    } else if (id === 'adfree') {
+      // 환불로 회수되면 구매 이력(purchasedOnce)은 남는다 - 보유 여부로 봐야 다시 살 수 있다.
+      if (!isAdFree(player)) out.push({ ...base, onceKey: bought(base.id) ? null : base.id, rebuy: bought(base.id) });
     } else if (!p.once || !bought(`pack.${id}`)) {
       out.push({ ...base, onceKey: p.once ? `pack.${id}` : null });
     }
@@ -312,7 +315,7 @@ export function buyProduct(ctx, id, qty = 1, txId = null) {
     case 'skillUnlock': bundle.skills = { [p.skill]: '+1' }; break;
     case 'pack': {
       const pk = cfg.packs[p.pack];
-      giveBundle(cfg.products[p.id].grant);
+      giveBundle(paidGrant(ctx, p.id));
       after = () => {
         if (pk.pass) {
           const prev = shop.passes[p.pack];
@@ -370,6 +373,12 @@ export function buyProduct(ctx, id, qty = 1, txId = null) {
   return { ok: true, product: p, qty: n, total, got, delta: res.delta };
 }
 
+// 현금 상품 구성. 광고 제거를 다시 사면(환불 뒤 재구매) 다이아는 없다 - 환불 때 다이아는 회수하지 않아 환불·재구매로 쌓을 수 있다.
+export function paidGrant({ cfg, player }, key) {
+  const grant = cfg.products[key]?.grant;
+  return grant?.adFree && player.shop?.purchasedOnce?.includes(key) ? { ...grant, diamonds: 0 } : grant;
+}
+
 // 결제가 끝난 현금 상품 지급(시작 시 미지급 복구·구매 복원). 지금 목록에 있으면 buyProduct 그대로(1회 구매·패스 등 상점 상태 포함),
 // 이미 같은 txId로 받았으면 성공(스토어에 지급 완료를 알려도 됨), 목록에 없으면(기간 끝난 팩 등) 산 것은 줘야 하므로
 // products.json grant만 그대로 준다(상점 상태는 안 바뀜). 결과 { ok, duplicate?, reason? }.
@@ -378,7 +387,7 @@ export function grantPaidProduct(ctx, key, txId) {
   if (res.ok) return res;
   const inv = ctx.player.inventory;
   if (inv.data.grantedTx.includes(txId)) return { ok: true, duplicate: true };
-  const grant = ctx.cfg.products[key]?.grant;
+  const grant = paidGrant(ctx, key);
   if (!grant) return { ok: false, reason: 'unknownProduct' };
   const out = inv.grant(bundleOfGrant(grant), { src: 'iap', txId });
   // 1회 팩 기록도 되살린다(재설치·기기 변경 복원 - 다시 상점에 뜨지 않게).
