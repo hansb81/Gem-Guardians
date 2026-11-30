@@ -177,12 +177,18 @@ export function purchaseCols(reload, { withPlayer = false } = {}) {
     { key: 'product_key', label: '상품' }, { key: 'price_krw', label: '가격', num: true, fmt: num }, { key: 'status', label: '상태' },
     { key: 'granted_at', label: '기기 지급', fmt: (v) => (v ? kst(v) : h('span.red', '미지급')) },
     { key: 'refunded_at', label: '환불', fmt: kst },
-    { key: 'reclaim', label: '회수', fmt: (v, p) => (p.reclaim_skip ? '제외' : v ? json(v) : '') },
+    { key: 'reclaim', label: '회수', fmt: (v, p) => (v ? json(v) : p.pass_end ? '패스 종료 대기' : p.reclaim_skip ? '제외' : '') },
     { key: 'order_id', label: '주문번호' },
-    { key: 'reclaim_skip', label: '', fmt: (v, p) => isOwner() && !p.reclaim && writeButton(v ? '자동 회수 켜기' : '자동 회수 제외', {
+    { key: 'reclaim_skip', label: '', fmt: (v, p) => isOwner() && !p.reclaim && !p.pass_end && writeButton(v ? '자동 회수 켜기' : '자동 회수 제외', {
       confirm: { title: v ? '자동 회수 켜기' : '자동 회수 제외', lines: [`${p.product_key} · 주문 ${p.order_id}`, '일부 환불은 환불하기 전에 제외해 주세요(마켓이 일부 환불을 구분해 주지 않아요).'] },
       send: (reason) => write('purchase.reclaimSkip', { id: p.id, skip: !v }, reason),
       okText: () => (v ? '자동 회수를 켰어요' : '자동 회수에서 뺐어요'),
+      then: reload,
+    }) },
+    { key: 'pass_end', label: '', fmt: (v, p) => isOwner() && !v && !p.reclaim && ['pack.weekly', 'pack.monthly'].includes(p.product_key) && writeButton('패스만 종료', {
+      confirm: { title: '패스만 종료(해지)', lines: [`${p.product_key} · 주문 ${p.order_id}`, '다음 앱 시작 때 이 패스가 끝나요. 다이아는 회수하지 않고, 아직 안 받은 날 보상도 사라져요. 되돌릴 수 없어요.', '해지 환불(일부 환불)은 이 버튼을 먼저 누르고 환불해 주세요.'] },
+      send: (reason) => write('purchase.passEnd', { id: p.id }, reason),
+      okText: () => '패스 종료를 등록했어요',
       then: reload,
     }) },
     ...(withPlayer ? [{ key: 'player_id', label: '플레이어', fmt: (v) => uid(v) }] : []),

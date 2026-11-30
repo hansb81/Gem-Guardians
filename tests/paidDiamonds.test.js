@@ -111,6 +111,23 @@ test('회수: 환불된 그 패스만 끝나고 받은 매일 보상은 남는�
   assert.ok(b.player.shop.passes.weekly.endDay, '옛 주문 환불은 지금 패스를 안 끝낸다');
 });
 
+test('패스만 종료(해지): 패스만 끝나고 다이아는 그대로, 다시 와도 그대로, 다음 전액 환불 회수는 따로', () => {
+  const { player, ctx, pay, refund } = setup();
+  const granted = pay('pack.weekly', 'a').delta;
+  ctx.today = '2026-12-03';
+  assert.deepEqual(refund('pack.weekly', 'a', { passOnly: true }), { ok: true, delta: { passEnded: 'weekly' } });
+  assert.deepEqual(wallet(player), [100, 100]);
+  assert.equal(player.shop.passes.weekly.endDay, null);
+  assert.equal(buyProduct(ctx, 'pass.weekly').ok, false, '남은 일일 보상 없음');
+  assert.equal(refund('pack.weekly', 'a', { passOnly: true }).reason, 'notActive');
+  pay('pack.weekly', 'b');
+  assert.equal(refund('pack.weekly', 'a', { passOnly: true }).ok, false, '새로 산 패스는 안 끝낸다');
+  assert.ok(player.shop.passes.weekly.endDay);
+  assert.equal(refund('dia.0', 'a', { passOnly: true }).reason, 'notGranted');
+  const r = refund('pack.weekly', 'a', { granted });
+  assert.deepEqual(r.delta, { diamonds: -100 });
+});
+
 test('옛 저장: 결제가 없으면 전부 무료, 있으면 기본 다이아까지만 유료(보유량 한도)', () => {
   const init = (diamonds, tx, paid) => {
     Object.assign(playerState, { diamonds, paidDiamonds: paid });

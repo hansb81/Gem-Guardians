@@ -411,15 +411,29 @@ function bundleOfGrant(grant) {
 const IAP_ONLY_FLAGS = ['adFree'];
 
 // 환불된 주문의 다이아·아이템·4번째 슬롯·패스 회수(서버 hello refunds 한 줄). 광고 제거 플래그는 revokePaidProduct가 맡는다.
-// refund = { productKey, orderId, granted: 그때 실제로 준 것(inventory delta 또는 관리자 번들) | null, live: 같은 상품의 살아 있는 주문이 있음 }.
+// refund = { productKey, orderId, granted: 그때 실제로 준 것(inventory delta 또는 관리자 번들) | null, live: 같은 상품의 살아 있는 주문이 있음,
+// passOnly: 패스 해지(일부 환불) - 패스만 끝내고 다이아·아이템은 둔다 }.
 // 이 저장이 그 주문으로 받았을 때만, 한 번만. 결과 { ok, reason?, delta? }.
-export function reclaimPaidProduct(ctx, { productKey, orderId, granted = null, live = false }) {
+export function reclaimPaidProduct(ctx, { productKey, orderId, granted = null, live = false, passOnly = false }) {
   const { cfg, player } = ctx;
   const grant = cfg.products[productKey]?.grant;
   if (!grant) return { ok: false, reason: 'unknownProduct' };
   const inv = player.inventory;
   const tx = `iap:${productKey}:${orderId}`;
   if (!inv.data.grantedTx.includes(tx)) return { ok: false, reason: 'notGranted' };
+  // 이 주문으로 산 패스가 지금 패스면 끝낸다(그 자체로 한 번만).
+  const pack = productKey.slice(5);
+  const endPass = () => {
+    const p = player.shop.passes[pack];
+    if (!cfg.packs[pack]?.pass || p?.tx !== tx || !p.endDay) return null;
+    keepPassHistory(player.shop, pack, cfg.packs[pack].pass.days);
+    player.shop.passes[pack] = { endDay: null, claimedDay: null };
+    return { passEnded: pack };
+  };
+  if (passOnly) {
+    const delta = endPass();
+    return delta ? { ok: true, delta } : { ok: false, reason: 'notActive' };
+  }
   const items = {};
   for (const [id, n] of Object.entries(grant.items ?? {})) items[id] = granted ? (granted.items?.[id] ?? granted[id] ?? 0) : n;
   // 4번째 슬롯은 이 주문으로 열렸을 때만 닫는다 - 슬롯을 여는 보스를 깼거나 살아 있는 다른 주문이 있으면 둔다.
@@ -430,14 +444,7 @@ export function reclaimPaidProduct(ctx, { productKey, orderId, granted = null, l
     { src: 'refund', txId: `reclaim:${tx}` }
   );
   if (!res.ok) return res;
-  const pack = productKey.slice(5);
-  const pass = cfg.packs[pack]?.pass;
-  if (pass && player.shop.passes[pack]?.tx === tx && player.shop.passes[pack].endDay) {
-    keepPassHistory(player.shop, pack, pass.days);
-    player.shop.passes[pack] = { endDay: null, claimedDay: null };
-    res.delta.passEnded = pack;
-  }
-  return res;
+  return { ...res, delta: { ...res.delta, ...endPass() } };
 }
 
 // 환불된 비소모성 주문: 결제로만 얻는 플래그를 회수(같은 주문은 한 번만). 결과 { ok, removed? }.

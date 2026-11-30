@@ -228,7 +228,8 @@ server_log (id bigserial, at timestamptz default now(), source text, level text,
 - 환불: 웹훅 `CANCELLATION` 또는 매일 cron 조회 → `purchases.status = refunded`. 광고 제거 플래그는 다음 `/hello`의 `revoke:['adFree']`로 회수.
   - **2026-12-01 결정 - 다이아·아이템·4번째 슬롯·패스도 회수:** `/hello`의 `refunds`(환불 뒤 90일, `reclaim_skip` 제외)를 기기가 받아 `reclaimPaidProduct`로 한 번만 회수(save의 `reclaim:iap:…` txId). 다이아는 **유료분(`paidDiamonds`)에서 0까지만**, 무료 다이아는 안 건드림. 쓸 때는 **무료 먼저**(`diamonds` = 합계). 첫 구매 보너스는 유료, 패스 매일 보상은 무료. 4번째 슬롯은 그 주문으로만 열렸을 때 닫고, 패스는 남은 기간을 끝냄(이미 받은 매일 보상은 유지). 결과와 못 뺀 양(`short`)은 `POST /iap-reclaimed` -> `purchases.reclaim`.
   - 일부 환불: 원스토어 환불 목록에 금액·일부 환불 표시가 없다 -> 운영자가 **환불하기 전에** 관리자 결제 표에서 [자동 회수 제외].
-  - 배포 순서: 마이그레이션(`20261201000000_reclaim.sql`) 먼저, 그 다음 `hello`·`iap-reclaimed`·`admin`·`cron-jobs`(hello가 새 열을 읽는다).
+  - 패스 해지(일부 환불): 관리자 [패스만 종료](`pass_end`) -> 환불 상태와 상관없이 `refunds`에 `passOnly`로 내려가 패스만 끝냄(다이아는 회수 안 함).
+  - 배포 순서: 마이그레이션(`20261201000000_reclaim.sql`, `20261201010000_pass_end.sql`) 먼저, 그 다음 `hello`·`iap-reclaimed`·`admin`·`cron-jobs`(hello가 새 열을 읽는다).
 
 ### 7-2. 원스토어
 
@@ -269,7 +270,7 @@ Cloudflare Worker 1개(`toss-proxy`)에 토스 인증서를 mTLS 바인딩으로
 |---|---|
 | `CRON_SECRET` | 1단계 값 |
 | `ONESTORE_CLIENT_ID`, `ONESTORE_CLIENT_SECRET` | 원스토어 개발자센터 → 앱 → 라이선스 관리 |
-| `ONESTORE_ENV` | 처음엔 `test`(검증 서버), 출시 때 `prod` |
+| `ONESTORE_ENV` | `test` = 테스트(SANDBOX 토큰)·운영 결제 모두 확인, `prod` = 운영만. 출시가 안정되면 `prod`로 |
 | `TOSS_MTLS_CERT`, `TOSS_MTLS_KEY` | 앱인토스 콘솔 → 개발 → mTLS 인증서 zip의 `_public.crt` / `_private.key` **파일 내용 전체**(`-----BEGIN`부터 `END-----`까지) |
 
 여러 줄짜리 인증서가 대시보드 칸에 잘 안 들어가면 Git Bash에서:

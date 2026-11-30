@@ -19,6 +19,7 @@ export function firstBuyExtra(key: string) {
   return dia - DIA_BONUS[Number(m[1])];
 }
 
+const PASS_KEYS = ["pack.weekly", "pack.monthly"];
 const EVENT_ID = /^[A-Za-z0-9_-]{1,40}$/; // SQL event_create와 같은 규칙
 const EVENT_PLATFORMS = ["web", "toss", "android", "onestore", "ios"]; // players.platform 값(hello PLATFORMS)
 export const BANNER_W = 236, BANNER_H = 55;
@@ -134,7 +135,7 @@ export const ACTIONS: Record<string, Action> = {
       if (!player) return fail("notFound");
       const [save, purchases, claims, mail, best, logs, audit, auth, comp] = await Promise.all([
         db.from("saves").select("data, summary, rev, updated_at, app_version, platform, device_id").eq("player_id", id).maybeSingle(),
-        db.from("purchases").select("id, store, product_key, order_id, price_krw, status, tx_id, purchased_at, verified_at, granted_at, refunded_at, granted_bundle, reclaim, reclaim_skip")
+        db.from("purchases").select("id, store, product_key, order_id, price_krw, status, tx_id, purchased_at, verified_at, granted_at, refunded_at, granted_bundle, reclaim, reclaim_skip, pass_end")
           .eq("player_id", id).order("id", { ascending: false }).limit(100),
         db.from("claims").select("tx_id, kind, bundle, claimed_at, granted_at").eq("player_id", id).order("claimed_at", { ascending: false }).limit(100),
         db.from("mail").select("id, title_ko, title_en, bundle, expires_at, created_at, grant_id, revoked_at").eq("player_id", id)
@@ -257,7 +258,7 @@ export const ACTIONS: Record<string, Action> = {
   "purchase.list": {
     role: "viewer",
     run: async ({ body, db }) => {
-      let q = db.from("purchases").select("id, player_id, store, product_key, order_id, price_krw, status, tx_id, purchased_at, verified_at, granted_at, refunded_at, reclaim, reclaim_skip");
+      let q = db.from("purchases").select("id, player_id, store, product_key, order_id, price_krw, status, tx_id, purchased_at, verified_at, granted_at, refunded_at, reclaim, reclaim_skip, pass_end");
       if (str(body.store, 20)) q = q.eq("store", body.store);
       if (str(body.status, 20)) q = q.eq("status", body.status);
       if (str(body.q, 200)) q = q.eq("order_id", body.q);
@@ -295,6 +296,20 @@ export const ACTIONS: Record<string, Action> = {
       if (!Number.isSafeInteger(id) || id <= 0 || typeof ctx.body.skip !== "boolean") return Promise.resolve(fail("badRequest"));
       return auditWrite(ctx, "purchase.reclaimSkip", `purchase:${id}:${ctx.body.skip}`, () =>
         ctx.db.from("purchases").update({ reclaim_skip: ctx.body.skip }).eq("id", id).select("id"));
+    },
+  },
+
+  // {id}: 패스 해지(일부 환불) - 패스만 끝내고 다이아는 회수하지 않는다. 되돌리지 않는다(끝난 패스는 되살릴 수 없음).
+  "purchase.passEnd": {
+    role: "owner", write: true,
+    run: async (ctx) => {
+      const id = Number(ctx.body.id);
+      if (!Number.isSafeInteger(id) || id <= 0) return fail("badRequest");
+      const p = must(await ctx.db.from("purchases").select("product_key").eq("id", id).maybeSingle()) as { product_key: string } | null;
+      if (!p) return fail("notFound");
+      if (!PASS_KEYS.includes(p.product_key)) return fail("badRequest");
+      return auditWrite(ctx, "purchase.passEnd", `purchase:${id}`, () =>
+        ctx.db.from("purchases").update({ pass_end: true }).eq("id", id).select("id"));
     },
   },
 
