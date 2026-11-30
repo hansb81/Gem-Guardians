@@ -128,6 +128,18 @@ test('패스만 종료(해지): 패스만 끝나고 다이아는 그대로, 다�
   assert.deepEqual(r.delta, { diamonds: -100 });
 });
 
+test('1.0.3 이하에서 산 패스(주문 기록 없음): 마지막 주문의 환불만 끝낸다', () => {
+  const { player, ctx, pay, refund } = setup();
+  pay('pack.weekly', 'a');
+  ctx.today = '2026-12-20';
+  pay('pack.weekly', 'b');
+  delete player.shop.passes.weekly.tx;
+  assert.equal(refund('pack.weekly', 'a').delta.passEnded, undefined);
+  assert.ok(player.shop.passes.weekly.endDay);
+  assert.equal(refund('pack.weekly', 'b').delta.passEnded, 'weekly');
+  assert.equal(player.shop.passes.weekly.endDay, null);
+});
+
 test('옛 저장: 결제가 없으면 전부 무료, 있으면 기본 다이아까지만 유료(보유량 한도)', () => {
   const init = (diamonds, tx, paid) => {
     Object.assign(playerState, { diamonds, paidDiamonds: paid });
