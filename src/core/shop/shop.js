@@ -425,7 +425,9 @@ export function reclaimPaidProduct(ctx, { productKey, orderId, granted = null, l
   const pack = productKey.slice(5);
   const endPass = () => {
     const p = player.shop.passes[pack];
-    if (!cfg.packs[pack]?.pass || p?.tx !== tx || !p.endDay) return null;
+    if (!cfg.packs[pack]?.pass || !p?.endDay) return null;
+    // tx가 없는 패스 = 1.0.3 이하에서 산 것 - 같은 상품의 마지막 주문이 지금 패스다(grantedTx는 받은 순서).
+    if ((p.tx ?? inv.data.grantedTx.filter((x) => x.startsWith(`iap:${productKey}:`)).at(-1)) !== tx) return null;
     keepPassHistory(player.shop, pack, cfg.packs[pack].pass.days);
     player.shop.passes[pack] = { endDay: null, claimedDay: null };
     return { passEnded: pack };

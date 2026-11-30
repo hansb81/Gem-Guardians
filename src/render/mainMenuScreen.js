@@ -113,7 +113,7 @@ const EVENT_AD = { labelGap: 12, pad: 4, bottom: 24, bannerW: 320, bannerH: 50, 
 // 이벤트 목록(배너 줄) - viewY부터 광고 라벨 위 gap까지 보이고 그 안에서 스크롤.
 const EVENT_LIST = { viewY: 84, side: 24, gap: 20, rowH: 110, rowGap: 12, hintH: 40 };
 // 배너 줄(목록·상세 공통, 줄 왼쪽 위 기준): 그림 236x55를 2배, 제목·기간 글자, 받음 도장 2배, 빨간 점 3배.
-const EVENT_ROW = { w: 472, h: 110, title: [52, 36], period: [52, 78], stamp: [388, 22], badge: [442, 6], srcW: 236, srcH: 55 };
+const EVENT_ROW = { w: 472, h: 110, title: [52, 36], period: [52, 78], stamp: [388, 22], badge: [442, 6], notice: [396, 12, 64, 26], srcW: 236, srcH: 55 };
 // 상세 팝업(카드 왼쪽 위 기준, 가운데 정렬). 보상 칸 아이콘: 14px 아이템 4배, 16px 다이아·골드·정령석 3배.
 const EVENT_DETAIL = { bannerY: 84, bodyY: 226, bodyLineH: 24, bodyW: 440, rewardY: 296, box: [314, 472, 128], iconY: 46, qtyY: 99,
   periodY: 476, onceY: 500, msgY: 528, btn: [240, 60], btnBottom: 104,
@@ -998,7 +998,11 @@ export class MainMenuScreen {
     this._text(ctx, e.title?.[loc] || e.title?.ko || '', x + EVENT_ROW.title[0], y + EVENT_ROW.title[1], { size: 22, color: COLORS.title });
     this._text(ctx, this._eventPeriod(e, false), x + EVENT_ROW.period[0], y + EVENT_ROW.period[1], { size: 13, color: COLORS.dim });
     if (!marks) return;
-    if (e.claimed) {
+    if (e.kind === 'notice') {
+      const n = EVENT_ROW.notice;
+      this._panel(ctx, [x + n[0], y + n[1], n[2], n[3]], COLORS.blue, COLORS.outline);
+      this._text(ctx, t('menu.event.notice'), x + n[0] + n[2] / 2, y + n[1] + n[3] / 2, { size: 13, align: 'center' });
+    } else if (e.claimed) {
       const r = this._toScreen(row);
       ctx.fillStyle = 'rgba(13, 10, 16, 0.55)';
       ctx.fillRect(r.x, r.y, r.width, r.height);
