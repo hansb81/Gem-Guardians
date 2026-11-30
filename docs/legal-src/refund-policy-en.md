@@ -2,7 +2,7 @@
 
 > Translation for reference. If this and the Korean version differ, the **Korean version prevails**. Not legal advice.
 
-Effective date: 2026-12-07 (previous: 2026-11-28)
+Effective date: 2026-12-14 (previous: 2026-12-07)
 
 **1. Scope.** Applies to diamonds, packs, passes and Ad Removal bought with money. Free items are not refundable.
 
@@ -16,12 +16,12 @@ Effective date: 2026-12-07 (previous: 2026-11-28)
 | Diamonds (6 tiers, ×2 on first purchase) | 1,200–119,000 | all diamonds incl. bonus unused |
 | Starter Pack / Boss Pack / Chapter Pack | 1,200 / 5,900 / 1,900 | no item in the pack used |
 | 4th Slot Pack | 2,900 | slot never used in battle, rainbows unused |
-| Ad Removal | 6,500 | no ad-free reward claimed, diamonds unused |
+| Ad Removal (one-time; can be bought again after a refund, without diamonds) | 6,500 | no ad-free reward claimed, diamonds unused |
 | Weekly / Monthly Pass | 5,900 / 11,000 | no instant or daily rewards claimed |
 
 The Monthly Pass daily gold has no fixed amount; it varies with your progress (best floor) on the day you claim it.
 
-First-purchase bonus: reclaimed together with the base diamonds on refund, and not granted again on repurchase. If part was used, the refund is calculated on base and bonus together.
+First-purchase bonus: reclaimed together with the base diamonds on refund, and not granted again on repurchase. If part was used, the refund is calculated on base and bonus together. Ad Removal: diamonds are not granted if you buy it again after a refund.
 
 Partial use (diamonds, packs): refund = price × (diamonds left ÷ diamonds received incl. bonus), rounded down to 10 KRW; diamonds left are counted up to the amount received from that purchase. Example: 330-diamond product (5,900 KRW), 130 used, 200 left → 5,900 × 200/330 = 3,570 KRW. For packs, each item is valued in diamonds using the conversion table below and the unused share is refunded (rounded down to 10 KRW); we send the calculation with the result. Example: Starter Pack (1,200 KRW) with 3 repair hammers and 1 feather used → 351 ÷ 419 left → 1,200 × 351/419 = 1,000 KRW. 4th Slot Pack: no cancellation once the slot is used in battle; otherwise the pack rule applies (2 rainbows used → 2,900 × 336/360 = 2,700 KRW). Ad Removal: no cancellation once an ad-free reward is claimed; otherwise the price minus the value of diamonds used (1 diamond = 20 KRW, the smallest diamond product 1,200 KRW ÷ 60), minimum 0 (120 diamonds used → 6,500 − 2,400 = 4,100 KRW). The refunded part is reclaimed.<!-- 마켓 보류:  App Store purchases cannot be partially refunded by us; request a refund from Apple. -->
 
