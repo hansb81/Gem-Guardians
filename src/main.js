@@ -440,6 +440,7 @@ let compCfg = null; // config/ranking.json comp
 let rankingCfg = null; // config/ranking.json(compUnlocked 판정)
 let compBusy = false; // 시작 요청 중(연타 방지)
 let compLeftAsked = false;
+const refundNotes = []; // 환불 회수 안내 줄 - 메뉴가 비었을 때 확인 팝업으로(토스트는 타이틀에서 지나가거나 자동 팝업에 덮인다)
 let compResult = null; // 메뉴로 돌아온 뒤 띄울 경쟁 결과 팝업
 // 메뉴 모드 팝업·랭킹 탭이 보는 상태: unlocked = config compUnlocked + 본편 unlockBestFloor층 도달 + 서버 랭킹 연결, open = 지금 시작 가능.
 function compStatus() {
@@ -823,7 +824,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       onRevoke: (key, orderId) => shopScreen.revokePaid(key, orderId),
       onReclaim: (refund) => {
         const d = shopScreen.reclaimPaid(refund);
-        if (d) showNotice(d.diamonds ? t('shop.reclaimedDia', { n: -d.diamonds }) : t('shop.reclaimed'));
+        if (d) refundNotes.push(d.diamonds ? t('shop.reclaimedDia', { n: -d.diamonds }) : t('shop.reclaimed'));
         return d;
       },
       grantedTx: () => playerState.inventory.data.grantedTx,
@@ -2017,6 +2018,10 @@ function loop(now) {
     if (vaultOpenAt == null && !prep) mainMenuScreen.chestOpenAt = null;
     // 원석: 누름 연출이 끝나면 랭킹 팝업. 새 시즌 소용돌이는 메뉴가 가려지지 않았을 때 한 번.
     const menuFree = !mainMenuScreen.popup && !ranking.isOpen && !rewardPopup.active && !prep && !fade;
+    // shortcut: 안내 줄은 메모리에만 둔다 - 회수 직후 메뉴를 보기 전에 앱이 꺼지면 안내가 빠진다, 문의가 오면 save에 남긴다.
+    if (refundNotes.length > 0 && menuFree) {
+      rewardPopup.show({ title: t('shop.reclaimedTitle'), notes: refundNotes.splice(0), gold: 0, diamonds: 0, items: {}, skills: {}, flags: [] });
+    }
     // 제단 문양: 탭 연출이 끝나면 정비 팝업(뒤로가기·입력은 연출 중 막혀 있다).
     if (mainMenuScreen.altarTapDone(now) && menuFree) openPrep('village');
     if (rankingOpenAt != null && now >= rankingOpenAt) {

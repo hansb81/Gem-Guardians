@@ -462,6 +462,7 @@ export const ko = {
       pass: '보상을 받기 시작하면 청약철회는 안 되고, 남은 일수만큼 해지 환불(위약금 10%)을 신청할 수 있어요.',
     },
     // ③ 환불 안내 팝업. market = 그 빌드 마켓 줄만(platform.id), 원스토어 빌드에 다른 마켓 이름이 나오면 안 된다.
+    reclaimedTitle: '환불 처리 안내',
     reclaimedDia: '환불된 구매의 다이아 {n}개를 회수했어요.',
     reclaimed: '환불된 구매를 정리했어요.',
     refundPop: {

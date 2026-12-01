@@ -456,7 +456,8 @@ export const en = {
       adfreeAgain: 'No diamonds are granted on a repurchase. Applied instantly; cannot be cancelled once you claim an ad-free reward.',
       pass: "Once you start claiming rewards, you can't cancel, but you may terminate for a pro-rated refund of the remaining days (10% fee).",
     },
-    reclaimedDia: '{n} diamonds from a refunded purchase were reclaimed.',
+    reclaimedTitle: 'Refund Processed',
+    reclaimedDia: 'Refund: {n} diamonds were reclaimed.',
     reclaimed: 'A refunded purchase was processed.',
     refundPop: {
       title: 'Refund Policy',
