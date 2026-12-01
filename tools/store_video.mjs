@@ -32,6 +32,7 @@ async function open(query = '', { enter = true } = {}) {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.error('pageerror', e.message));
   await page.clock.install(); // 실시간으로 흐르다가 record()에서 멈추고 한 프레임씩 진행
+  await page.route(/supabase\.co/, (r) => r.abort()); // 운영 서버에 손님 계정을 만들지 않는다
   await page.goto(`${base}?dev=1${query}`);
   await page.waitForFunction(() => window.__gg, null, { timeout: 30000 });
   await page.addStyleTag({ content: 'body > div:not(#banner-slot), body > button { display: none !important; }' }); // 개발 패널·치트 버튼 숨김

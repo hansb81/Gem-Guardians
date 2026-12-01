@@ -39,7 +39,7 @@ import { loadServerConfig, setupServer, autoOpenAttendance, autoOpenEvent } from
 import { titleLoginMode, linkFromTitle } from './game/titleLogin.js';
 import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
-import { CloudSave, saveSummary } from './net/cloudSave.js';
+import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
 import { net, call, sayHello, refreshSessionUser, authClient } from './net/api.js';
 import { Account } from './net/account.js';
 import { pruneGrantedTx } from './core/inventory/inventory.js';
@@ -440,6 +440,7 @@ let compCfg = null; // config/ranking.json comp
 let rankingCfg = null; // config/ranking.json(compUnlocked 판정)
 let compBusy = false; // 시작 요청 중(연타 방지)
 let compLeftAsked = false;
+const refundNotes = []; // 환불 회수 안내 줄 - 메뉴가 비었을 때 확인 팝업으로(토스트는 타이틀에서 지나가거나 자동 팝업에 덮인다)
 let compResult = null; // 메뉴로 돌아온 뒤 띄울 경쟁 결과 팝업
 // 메뉴 모드 팝업·랭킹 탭이 보는 상태: unlocked = config compUnlocked + 본편 unlockBestFloor층 도달 + 서버 랭킹 연결, open = 지금 시작 가능.
 function compStatus() {
@@ -545,6 +546,7 @@ function startCloudSave() {
           server: { ...server.summary, updatedAt: server.updatedAt, platform: server.platform },
           device,
           purchases,
+          lost: lostBy(server),
           cancel: true,
           onPick: resolve,
         };
@@ -594,14 +596,23 @@ function startCloudSave() {
   }).then((r) => {
     if (r?.action !== 'conflict' || !r.server) return;
     const owner = r.kind === 'owner'; // 기기 save 주인 != 지금 계정
-    cloudConflict = {
+    const c = {
       bodyKey: owner ? 'menu.saveConflict.bodyAccount' : 'menu.saveConflict.bodyDevice',
       titles: [t(owner ? 'menu.saveConflict.thisAccount' : 'menu.saveConflict.other'), t('menu.saveConflict.thisDevice')],
       server: { ...r.server.summary, updatedAt: r.server.updatedAt, platform: r.server.platform },
       device: saveSummary(playerState.snapshot()),
+      lost: lostBy(r.server),
+      retry: () => (cloudConflict = { ...c, later: true }), // 고른 것이 실패(연결 등) - 다시 열고 [나중에]를 보인다
     };
+    cloudConflict = c;
   });
 }
+// 충돌에서 keep을 고르면 사라지는(다른 쪽에만 있는) 결제 수.
+const lostBy = (server) => (keep) => {
+  const device = playerState.snapshot();
+  const [from, to] = keep === 'server' ? [device, server.data] : [server.data, device];
+  return lostPurchases(from, to, balanceData.shop?.products);
+};
 
 // 계정 연결(docs/auth.md §5, src/net/account.js).
 let accountResume = null; // 웹 리다이렉트에서 돌아온 결과 { action:'redirect'|'resume', intent? }
@@ -617,7 +628,7 @@ async function accountRedirect() {
   }
   return null;
 }
-const ACCOUNT_FAILS = new Set(['offline', 'unavailable', 'error']);
+const ACCOUNT_FAILS = new Set(['offline', 'unavailable', 'error', 'saveConflict']);
 // 계정 동작 하나: 팝업 "연결 중…"(입력 막음) -> 결과 토스트/실패 문구.
 async function runAccount(fn) {
   const acc = mainMenuScreen.account;
@@ -804,6 +815,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       watchAd: () => showRewarded('shop', { loadTimeoutMs: balanceData.items.adContinue.loadTimeoutMs }), // 오늘의 무료 1개
       itemIcons: () => renderer.itemAssets?.icons,
       serverToday: () => serverUi.att?.status?.today ?? null, // 상점·패스 하루 기준도 광산과 같은 서버 날짜(KST) 우선
+      saveBlocked: () => CloudSave.status().blocked, // 저장 충돌 중 - 산 것이 사라질 수 있어 현금 구매를 막는다
       playerId: () => net.playerId ?? null, // 환불 안내 팝업의 회원 번호(설정 > 게임 정보의 회원 번호와 같은 id)
     });
     // 결제는 됐는데 지급 전에 꺼진 주문(토스 getPendingOrders 등) - 상점 데이터가 준비된 지금 다시 지급한다.
@@ -812,7 +824,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       onRevoke: (key, orderId) => shopScreen.revokePaid(key, orderId),
       onReclaim: (refund) => {
         const d = shopScreen.reclaimPaid(refund);
-        if (d) showNotice(d.diamonds ? t('shop.reclaimedDia', { n: -d.diamonds }) : t('shop.reclaimed'));
+        if (d) refundNotes.push(d.diamonds ? t('shop.reclaimedDia', { n: -d.diamonds }) : t('shop.reclaimed'));
         return d;
       },
       grantedTx: () => playerState.inventory.data.grantedTx,
@@ -2006,6 +2018,10 @@ function loop(now) {
     if (vaultOpenAt == null && !prep) mainMenuScreen.chestOpenAt = null;
     // 원석: 누름 연출이 끝나면 랭킹 팝업. 새 시즌 소용돌이는 메뉴가 가려지지 않았을 때 한 번.
     const menuFree = !mainMenuScreen.popup && !ranking.isOpen && !rewardPopup.active && !prep && !fade;
+    // shortcut: 안내 줄은 메모리에만 둔다 - 회수 직후 메뉴를 보기 전에 앱이 꺼지면 안내가 빠진다, 문의가 오면 save에 남긴다.
+    if (refundNotes.length > 0 && menuFree) {
+      rewardPopup.show({ title: t('shop.reclaimedTitle'), notes: refundNotes.splice(0), gold: 0, diamonds: 0, items: {}, skills: {}, flags: [] });
+    }
     // 제단 문양: 탭 연출이 끝나면 정비 팝업(뒤로가기·입력은 연출 중 막혀 있다).
     if (mainMenuScreen.altarTapDone(now) && menuFree) openPrep('village');
     if (rankingOpenAt != null && now >= rankingOpenAt) {

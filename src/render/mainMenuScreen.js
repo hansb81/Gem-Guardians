@@ -96,7 +96,7 @@ const POPUP_SIZES = {
   mail: [400, 180],
   exit: [400, 240],
   coupon: [400, 312],
-  saveConflict: [480, 470], // [취소]가 있으면(L2) CONFLICT_CANCEL_H 더
+  saveConflict: [480, 470], // [취소](L2)·[나중에]가 있으면 CONFLICT_CANCEL_H 더
   account: [400, 380],
   deleteAccount: [440, 470],
   linkNudge: [400, 250],
@@ -201,6 +201,7 @@ const CONFLICT = {
   pick: [15, 206, 180, 44],
   lostY: 436,
   confirmY: [150, 180, 210],
+  lostPaidY: 240,
   cancel: [40, 270, 190, 46],
   ok: [250, 270, 190, 46],
   close: [140, 466, 200, 46], // L2 [취소]
@@ -663,7 +664,7 @@ export class MainMenuScreen {
     const [w, h0] = POPUP_SIZES[this.popup] ?? [400, 200];
     let h = this.popup === 'settings' ? this._settingsLayout().h + WEB_NOTE_H : h0;
     if (this.popup === 'notify' && notify.perm === 'denied') h += PUSH.warnH;
-    if (this.popup === 'saveConflict' && this.conflict?.cancel) h += CONFLICT_CANCEL_H;
+    if (this.popup === 'saveConflict' && (this.conflict?.cancel || this.conflict?.later)) h += CONFLICT_CANCEL_H;
     if (this.server?.att && this.popup === 'attendance') h = ATT.claim[1] + ATT.claim[3] + 32;
     if (this.server?.mail && this.popup === 'mail') h = MAIL.y + MAIL.rows * MAIL.rowH + 24;
     return [(BASIS_W - w) / 2, (BASIS_H - h) / 2, w, h];
@@ -692,7 +693,7 @@ export class MainMenuScreen {
     this._text(ctx, title, cx + cw / 2, cy + 52, { size: 22, color: COLORS.title, align: 'center' });
 
     const close = this._closeRects(card);
-    this._sprite(ctx, `menu/btn_close${this._pressed === 'close' ? '_pressed' : ''}.png`, close.imgX, close.imgY);
+    if (!this._mustPick()) this._sprite(ctx, `menu/btn_close${this._pressed === 'close' ? '_pressed' : ''}.png`, close.imgX, close.imgY);
 
     if (this.popup === 'mode') this._drawModePopup(ctx, card);
     else if (this.popup === 'settings') this._drawSettingsPopup(ctx, card);
@@ -1478,14 +1479,16 @@ export class MainMenuScreen {
 
   // L1: 같은 계정 두 기기(main.js가 시작 판정 뒤 메뉴에서 연다). L2(Google 계정 충돌)도 titles·bodyKey만 바꿔 쓴다.
   // c = { bodyKey, titles, server, device, purchases?, cancel?, onPick?(keep:'server'|'device'|'cancel') }.
+  // lost(keep) = 그쪽을 고르면 사라지는 결제 수. onPick이 없으면(시작 판정) X 없이 골라야 하고, 실패하면 retry()가 later(= [나중에])로 다시 연다.
   // onPick이 있으면(L2) 고른 결과를 그쪽으로(액션 문자열 대신), X·뒤로가기·[취소] = 'cancel'.
   openSaveConflict(c) {
-    this.conflict = { ...c, confirm: null };
+    this.conflict = { ...c, confirm: null, lostN: 0 };
     this.popup = 'saveConflict';
   }
 
   // X·뒤로가기로 돌아갈 곳.
   _backOf(popup) {
+    if (popup === 'exit' && this.conflict) return 'saveConflict'; // 종료 확인을 취소하면 다시 고르기
     if (popup === 'deleteAccount') return 'account';
     if (popup === 'eventDetail') return 'event';
     if (popup === 'pushAdConfirm') return 'notify';
@@ -1503,11 +1506,22 @@ export class MainMenuScreen {
     const c = this.conflict;
     this.popup = null;
     this.conflict = null;
+    this.conflictRetry = c?.retry ?? null;
     if (c?.onPick) {
       c.onPick(keep);
       return null;
     }
     return keep === 'server' ? 'cloudUseServer' : keep === 'device' ? 'cloudUseDevice' : null;
+  }
+
+  // 꼭 골라야 하는 충돌 팝업(시작 판정) - X가 없다.
+  _mustPick() {
+    return this.popup === 'saveConflict' && !!this.conflict && !this.conflict.onPick;
+  }
+
+  _conflictConfirm(keep) {
+    this.conflict.confirm = keep;
+    this.conflict.lostN = this.conflict.lost?.(keep) ?? 0;
   }
 
   // 추천 = 최고 층이 높은 쪽, 같으면 서버 쪽. 0 = 서버, 1 = 이 기기.
@@ -1527,14 +1541,21 @@ export class MainMenuScreen {
     const at = (r) => [cx + r[0], cy + r[1], r[2], r[3]];
     if (c.confirm) {
       const [y1, y2, y3] = CONFLICT.confirmY;
-      // device = 이 기기로 덮기 확인, server = 이 기기 결제 상품 안내(§4-2, 이 기기에 결제가 있을 때)
-      const lines = c.confirm === 'device'
-        ? [t('menu.saveConflict.confirm1', { name: c.titles[0], n: fmt(c.server.bestFloor) }), t('menu.saveConflict.confirm2'), t('menu.saveConflict.confirm3')]
-        : t('menu.saveConflict.paidConfirm');
+      // 고르지 않은 쪽이 사라진다는 확인. L2의 server만 이 기기 결제 상품 안내(§4-2, 이 기기에 결제가 있을 때).
+      const paid = c.confirm === 'server' && !!c.onPick;
+      const keep = c.confirm === 'device' ? 1 : 0;
+      const lines = paid
+        ? t('menu.saveConflict.paidConfirm')
+        : [
+            t('menu.saveConflict.confirm1', { name: c.titles[1 - keep], n: fmt((keep ? c.server : c.device).bestFloor) }),
+            t('menu.saveConflict.confirm2', { name: c.titles[keep] }),
+            t('menu.saveConflict.confirm3'),
+          ];
+      if (c.lostN > 0) this._text(ctx, t('menu.saveConflict.lostPaid', { n: c.lostN }), cx + cw / 2, cy + CONFLICT.lostPaidY, { size: 13, align: 'center', color: COLORS.redLight });
       lines.forEach((l, i) => this._text(ctx, l, cx + cw / 2, cy + [y1, y2, y3][i], { size: i === 2 ? 13 : 15, align: 'center', color: i === 2 ? COLORS.redLight : COLORS.bone }));
       this._drawButton(ctx, at(CONFLICT.cancel), 'conflictCancel', 'btn_secondary', t('menu.saveConflict.cancel'));
-      this._drawButton(ctx, at(CONFLICT.ok), 'conflictOk', c.confirm === 'device' ? 'btn_danger' : 'btn_primary',
-        t(c.confirm === 'device' ? 'menu.saveConflict.ok' : 'menu.saveConflict.continue'));
+      this._drawButton(ctx, at(CONFLICT.ok), 'conflictOk', paid ? 'btn_primary' : 'btn_danger',
+        t(paid ? 'menu.saveConflict.continue' : 'menu.saveConflict.ok'));
       return;
     }
     const body = t(c.bodyKey);
@@ -1566,7 +1587,7 @@ export class MainMenuScreen {
       this._drawButton(ctx, [r[0] + p[0], r[1] + p[1], p[2], p[3]], `conflict${i}`, i === pick ? 'btn_primary' : 'btn_secondary', t('menu.saveConflict.pick'));
     });
     this._text(ctx, t('menu.saveConflict.lost'), cx + cw / 2, cy + CONFLICT.lostY, { size: 13, align: 'center', color: COLORS.dim });
-    if (c.cancel) this._drawButton(ctx, at(CONFLICT.close), 'conflictClose', 'btn_secondary', t('menu.saveConflict.cancel'));
+    if (c.cancel || c.later) this._drawButton(ctx, at(CONFLICT.close), 'conflictClose', 'btn_secondary', t(`menu.saveConflict.${c.later ? 'later' : 'cancel'}`));
   }
 
   // 'cloudUseServer' | 'cloudUseDevice'(확인 뒤) | null
@@ -1583,7 +1604,7 @@ export class MainMenuScreen {
       }
       return null;
     }
-    if (c.cancel && pressButton(x, y, at(CONFLICT.close), 'cancel')) {
+    if ((c.cancel || c.later) && pressButton(x, y, at(CONFLICT.close), 'cancel')) {
       this._pressed = 'conflictClose';
       return this._conflictDone('cancel');
     }
@@ -1593,11 +1614,11 @@ export class MainMenuScreen {
       if (!pressButton(x, y, at([cr[0] + p[0], cr[1] + p[1], p[2], p[3]]))) continue;
       this._pressed = `conflict${i}`;
       if (i === 1) {
-        c.confirm = 'device'; // 이 기기 = 한 번 더 확인
+        this._conflictConfirm('device'); // 이 기기 = 한 번 더 확인
         return null;
       }
-      if (c.purchases > 0) {
-        c.confirm = 'server'; // 이 기기 결제 상품 안내 한 번
+      if (!c.onPick || c.purchases > 0) {
+        this._conflictConfirm('server'); // 시작 판정 = 한 번 더 확인, L2 = 이 기기 결제 상품 안내 한 번
         return null;
       }
       return this._conflictDone('server');
@@ -2053,6 +2074,13 @@ export class MainMenuScreen {
   closePopup() {
     if (!this.popup) return false;
     if ((this.popup === 'account' || this.popup === 'deleteAccount') && this.account?.busy) return true; // 진행 중에는 닫지 않음
+    if (this._mustPick()) {
+      const c = this.conflict;
+      if (c.confirm) c.confirm = null;
+      else if (c.later) this._conflictDone('cancel');
+      else return false; // 못 닫음 - main.js의 다음 핸들러(종료 확인)로
+      return true;
+    }
     this._onPopupClosed(this.popup);
     this.popup = this._backOf(this.popup);
     this._drag = null;
@@ -2062,7 +2090,7 @@ export class MainMenuScreen {
   _handlePopupPointerDown(x, y) {
     const card = this._popupCardBasis();
     if ((this.popup === 'account' || this.popup === 'deleteAccount') && this.account?.busy) return null; // "연결 중…"·"삭제 중…" - 입력 막음
-    if (pressButton(x, y, this._toScreen(this._closeRects(card).hit), 'cancel')) {
+    if (!this._mustPick() && pressButton(x, y, this._toScreen(this._closeRects(card).hit), 'cancel')) {
       this._pressed = 'close';
       this._onPopupClosed(this.popup);
       this.popup = this._backOf(this.popup); // 도움말·게임 정보·쿠폰·계정 X는 설정으로, 계정 삭제는 계정으로.
@@ -2215,10 +2243,10 @@ export class MainMenuScreen {
       const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
       if (pressButton(x, y, hit(EXIT.cancel), 'cancel')) {
         this._pressed = 'exitCancel';
-        this.popup = null;
+        this.popup = this._backOf('exit');
       } else if (pressButton(x, y, hit(EXIT.ok))) {
         this._pressed = 'exitOk';
-        this.popup = null;
+        this.popup = this._backOf('exit');
         // main.js: 마을로 / me-delete / platform.lifecycle.exit()
         return { floor: 'quitFloor' }[this.exitKind] ?? 'exitApp';
       }
@@ -2281,7 +2309,7 @@ export class MainMenuScreen {
       }
       return null;
     }
-    // 저장 충돌: 둘 중 하나는 골라야 한다(취소 없음). X·뒤로가기 = 다음 실행 때 다시 물음, 바깥 탭은 무시.
+    // 저장 충돌: 둘 중 하나는 골라야 한다(X 없음, 뒤로가기 = 종료 확인). 고른 게 실패했을 때만 [나중에] = 다음 실행 때 다시 물음. 바깥 탭은 무시.
     if (this.popup === 'saveConflict') return this.conflict ? this._conflictPointerDown(x, y, card) : null;
 
     if (this.popup === 'attendance' && this.server?.att) {

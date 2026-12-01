@@ -12,6 +12,7 @@ const browser = await chromium.launch();
 async function open(width, height) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.error('pageerror', e.message));
+  await page.route(/supabase\.co/, (r) => r.abort()); // 운영 서버에 손님 계정을 만들지 않는다
   await page.goto(`${base}?dev=1`);
   await page.waitForFunction(() => window.__gg, null, { timeout: 30000 });
   await page.addStyleTag({ content: 'body > div:not(#banner-slot) { display: none !important; }' }); // 개발 패널 숨김
