@@ -35,6 +35,7 @@ async function open() {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => console.error('pageerror', e.message));
   await page.clock.install();
+  await page.route(/supabase\.co/, (r) => r.abort()); // 운영 서버에 손님 계정을 만들지 않는다
   await page.goto(`${base}?dev=1`);
   await page.waitForFunction(() => window.__gg, null, { timeout: 30000 });
   await page.addStyleTag({ content: 'body > div:not(#banner-slot), body > button { display: none !important; }' });
