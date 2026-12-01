@@ -992,6 +992,14 @@ export class ShopScreen {
     return !!st;
   }
 
+  // 저장 충돌 중(업로드 멈춤)엔 현금 구매를 막는다 - 나중에 다른 쪽을 고르면 산 것이 사라진다. 막았으면 true.
+  _saveGate() {
+    if (!this.env.saveBlocked?.()) return false;
+    audio.play('ui_purchase_fail');
+    this._showToast(t('shop.toast.saveBlocked'));
+    return true;
+  }
+
   _fixStore() {
     this.toast = null;
     platform.iap.fixStoreStatus().then((ok) => (ok ? this._showToast(t('shop.toast.storeOk')) : this._storeNotice()));
@@ -1059,7 +1067,7 @@ export class ShopScreen {
       return this._showToast(t(key));
     }
     if (p.kind === 'passClaim') return this._buy(p, tx, 1);
-    if (p.cur === 'krw' && this._storeGate()) return;
+    if (p.cur === 'krw' && (this._saveGate() || this._storeGate())) return;
     if ((p.cur === 'gold' || p.cur === 'dia') && walletOf(this.env.player, p.cur) < p.price) return this._poorToast(p.cur);
     if (p.qty && this._qtyMax(p) < 1) {
       audio.play('ui_purchase_fail');
@@ -1098,6 +1106,10 @@ export class ShopScreen {
   _confirmBuy() {
     const { p, tx, qty } = this.popup;
     if (p.cur === 'krw') {
+      if (this._saveGate()) {
+        this.popup = null;
+        return;
+      }
       this.popup.step = 'paying';
       this.popup.layout = null;
       const pop = this.popup;

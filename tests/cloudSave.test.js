@@ -3,12 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createCloudSave, saveSummary, UPLOAD_GAP_MS } from '../src/net/cloudSave.js';
+import { createCloudSave, saveSummary, lostPurchases, UPLOAD_GAP_MS } from '../src/net/cloudSave.js';
 import { storage } from '../src/platform/storage.js';
 
 const SERVER_DATA = { saveVersion: 3, gold: 9, diamonds: 1240, floor: 37, bestFloor: 37, towerLevels: [30, 30, 30, 30, 22] };
 
-function setup({ meta = null, on = true, enabled = true, put = null, loadFailed = false } = {}) {
+function setup({ meta = null, on = true, enabled = true, put = null, get = null, loadFailed = false } = {}) {
   const store = new Map();
   if (meta) store.set('cloudMeta', meta);
   const fakeStorage = {
@@ -22,7 +22,7 @@ function setup({ meta = null, on = true, enabled = true, put = null, loadFailed 
   const calls = [];
   const handlers = {
     'save-put': put ?? ((b) => ({ ok: true, rev: b.force ? 99 : b.baseRev + 1 })),
-    'save-get': () => ({ ok: true, save: { rev: 9, data: SERVER_DATA, summary: saveSummary(SERVER_DATA), updatedAt: 1, deviceId: 'other', platform: 'android' } }),
+    'save-get': get ?? (() => ({ ok: true, save: { rev: 9, data: SERVER_DATA, summary: saveSummary(SERVER_DATA), updatedAt: 1, deviceId: 'other', platform: 'android' } })),
   };
   const call = async (name, body) => {
     calls.push({ name, body });
@@ -51,7 +51,9 @@ test('시작 판정: 서버에 save 없음 -> baseRev 0으로 올림, owner·rev
   assert.equal(s.puts().length, 1);
   assert.equal(s.puts()[0].body.baseRev, 0);
   assert.equal(s.puts()[0].body.deviceId, 'dev-1');
-  assert.deepEqual(s.puts()[0].body.data, s.player.snapshot());
+  const { putId, ...data } = s.puts()[0].body.data;
+  assert.ok(putId);
+  assert.deepEqual(data, s.player.snapshot());
   const m = s.store.get('cloudMeta');
   assert.equal(m.owner, 'me');
   assert.equal(m.rev, 1);
@@ -240,6 +242,137 @@ test('업로드 중 conflict -> 그 세션에선 더 put 안 함, offline·rateL
   assert.equal(s.puts().length, 3, '충돌 뒤엔 안 올림');
 });
 
+// ---- 응답을 못 받은 내 업로드(putId) ----
+const serverSave = (rev, putId) => ({ ok: true, save: { rev, data: { ...SERVER_DATA, putId }, summary: saveSummary(SERVER_DATA), updatedAt: 1, deviceId: 'dev-1', platform: 'android' } });
+
+test('putId: 업로드는 됐는데 응답을 못 받고 꺼짐 -> 다음 시작은 묻지 않고 이어서 올림', async () => {
+  const a = setup({ meta: { owner: 'me', rev: 4, dirty: true }, put: () => ({ ok: false, reason: 'offline' }) });
+  await a.cs.syncOnStart({ rev: 4 });
+  const sentId = a.puts()[0].body.data.putId;
+  assert.deepEqual(a.store.get('cloudMeta').sent, [sentId]);
+  const b = setup({ meta: a.store.get('cloudMeta'), get: () => serverSave(5, sentId) });
+  assert.deepEqual(await b.cs.syncOnStart({ rev: 5 }), { action: 'uploaded' });
+  assert.equal(b.puts()[0].body.baseRev, 5);
+  assert.deepEqual(b.store.get('cloudMeta').sent, [], '응답을 받으면 비움');
+  assert.equal(b.cs.status().blocked, false);
+});
+
+test('putId: 첫 업로드 응답 유실(owner 기록 전)도 내 것이면 묻지 않음', async () => {
+  const s = setup({ meta: { sent: ['p1'] }, get: () => serverSave(1, 'p1') });
+  assert.equal((await s.cs.syncOnStart({ rev: 1 })).action, 'uploaded');
+  assert.equal(s.store.get('cloudMeta').owner, 'me');
+});
+
+test('putId: OS 백업으로 되살아난 옛 저장(같은 deviceId, 서버는 그 뒤 업로드) -> 덮지 않고 conflict', async () => {
+  const s = setup({ meta: { owner: 'me', rev: 4, dirty: true, sent: ['old'] }, get: () => serverSave(9, 'newer') });
+  assert.equal((await s.cs.syncOnStart({ rev: 9 })).action, 'conflict');
+  assert.equal(s.puts().length, 0);
+  assert.equal(s.cs.status().blocked, true);
+});
+
+test('putId: 세이브를 못 읽은 기기(loadFailed)는 내 업로드라도 덮지 않고 conflict', async () => {
+  const s = setup({ loadFailed: true, meta: { owner: 'me', rev: 4, sent: ['p1'] }, get: () => serverSave(5, 'p1') });
+  assert.equal((await s.cs.syncOnStart({ rev: 5 })).action, 'conflict');
+  assert.equal(s.puts().length, 0);
+});
+
+test('putId: 올리다 충돌 - 내 것이면 이어서 올리고 안 막힘, 다른 기기 것이면 막힘', async () => {
+  const put = (b) => (b.baseRev === 5 ? { ok: true, rev: 6 } : { ok: false, reason: 'conflict', server: { rev: 5 } });
+  const mine = setup({ meta: { owner: 'me', rev: 4, dirty: true, sent: ['p1'] }, put, get: () => serverSave(5, 'p1') });
+  assert.deepEqual(await mine.cs.syncOnStart({ rev: 4 }), { action: 'uploaded' });
+  assert.equal(mine.puts().length, 2);
+  assert.equal(mine.cs.status().blocked, false);
+  const other = setup({ meta: { owner: 'me', rev: 4, dirty: true, sent: ['p1'] }, put, get: () => serverSave(5, 'theirs') });
+  const r = await other.cs.syncOnStart({ rev: 4 });
+  assert.equal(r.action, 'conflict');
+  assert.equal(r.server.data.putId, 'theirs', '결제 비교용 data까지');
+  assert.equal(other.puts().length, 1);
+  assert.equal(other.cs.status().blocked, true);
+});
+
+test('충돌인데 서버 save를 못 받으면 이번 세션은 막힘(현금 구매 포함)', async () => {
+  const s = setup({ meta: { owner: 'me', rev: 4, dirty: true }, get: () => ({ ok: false, reason: 'offline' }) });
+  assert.equal((await s.cs.syncOnStart({ rev: 9 })).action, 'none');
+  assert.equal(s.cs.status().blocked, true);
+});
+
+test('lostPurchases: from에만 있는 소모성 결제만 셈(비소모성·회수한 환불·같이 있는 것 제외), data 없으면 0', () => {
+  const products = { 'dia.0': { type: 'consumable' }, 'pack.adfree': { type: 'nonConsumable' } };
+  const save = (...grantedTx) => ({ inv: { grantedTx } });
+  const from = save('iap:dia.0:A', 'iap:dia.0:B', 'iap:dia.0:C', 'reclaim:iap:dia.0:C', 'iap:pack.adfree:D', 'att:2026-12-01');
+  assert.equal(lostPurchases(from, save('iap:dia.0:A'), products), 1);
+  assert.equal(lostPurchases(save('iap:dia.0:A'), from, products), 0);
+  assert.equal(lostPurchases(from, undefined, products), 0);
+  assert.equal(lostPurchases({}, {}, products), 0);
+});
+
+test('저장 충돌 팝업: 시작 판정은 X·뒤로가기로 못 닫고, 두 쪽 다 확인을 거치고, 실패 뒤에만 [나중에]', async () => {
+  globalThis.Image ??= class {};
+  const { MainMenuScreen } = await import('../src/render/mainMenuScreen.js');
+  const m = new MainMenuScreen();
+  m._transform = { offsetX: 0, offsetY: 0, k: 1 };
+  let retried = 0;
+  const sum = { bestFloor: 1 };
+  const open = (more) => m.openSaveConflict({ bodyKey: 'menu.saveConflict.bodyDevice', titles: ['a', 'b'], server: sum, device: sum, lost: (k) => (k === 'server' ? 2 : 0), retry: () => retried++, ...more });
+  const X = [480, 275];
+  const SERVER = [159, 619];
+  const DEVICE = [381, 619];
+  const OK = [375, 538];
+  const LATER = [270, 704];
+  open();
+  m.handlePointerDown(...X);
+  assert.equal(m.popup, 'saveConflict');
+  assert.equal(m.closePopup(), false, '뒤로가기는 종료 확인으로 넘김');
+  m.popup = 'exit';
+  assert.equal(m.closePopup(), true);
+  assert.equal(m.popup, 'saveConflict', '종료 확인을 닫으면 다시 고르기');
+  m.handlePointerDown(...SERVER);
+  assert.equal(m.conflict.confirm, 'server');
+  assert.equal(m.conflict.lostN, 2);
+  assert.equal(m.closePopup(), true);
+  assert.equal(m.conflict.confirm, null, '확인에서 뒤로 = 고르기로');
+  m.handlePointerDown(...SERVER);
+  assert.equal(m.handlePointerDown(...OK), 'cloudUseServer');
+  m.conflictRetry();
+  assert.equal(retried, 1);
+  open();
+  m.handlePointerDown(...DEVICE);
+  assert.equal(m.conflict.lostN, 0);
+  assert.equal(m.handlePointerDown(...OK), 'cloudUseDevice');
+  open();
+  m.handlePointerDown(...LATER);
+  assert.equal(m.popup, 'saveConflict', '[나중에] 없음');
+  open({ later: true });
+  m.handlePointerDown(...LATER);
+  assert.equal(m.popup, null);
+  // L2(onPick)는 예전처럼 X = 취소
+  const picks = [];
+  open({ cancel: true, onPick: (k) => picks.push(k) });
+  m.handlePointerDown(480, 245);
+  assert.deepEqual(picks, ['cancel']);
+});
+
+test('상점: 저장 충돌 중이면 현금 구매만 막음(결제 창 단계 포함)', async () => {
+  globalThis.Image ??= class {};
+  const { ShopScreen } = await import('../src/render/shopScreen.js');
+  const s = Object.create(ShopScreen.prototype);
+  const toasts = [];
+  let blocked = true;
+  Object.assign(s, { env: { saveBlocked: () => blocked, player: { gold: 10, diamonds: 10 } }, popup: null, _showToast: (x) => toasts.push(x), _storeGate: () => false });
+  const krw = { id: 'dia.0', cur: 'krw', price: 1200, state: '' };
+  s._tapCard({ e: krw, tx: {} });
+  assert.equal(s.popup, null);
+  assert.equal(toasts.length, 1);
+  s.popup = { p: krw, tx: {}, qty: 1, step: 'confirm' };
+  s._confirmBuy();
+  assert.equal(s.popup, null, '확인 창을 연 뒤 충돌해도 결제 창을 안 연다');
+  s._tapCard({ e: { id: 'x', cur: 'gold', price: 1, state: '' }, tx: {} });
+  assert.equal(s.popup.step, 'confirm', '골드 구매는 그대로');
+  blocked = false;
+  s._tapCard({ e: krw, tx: {} });
+  assert.equal(s.popup.p, krw);
+});
+
 test('서버 꺼짐(net.enabled false)이면 call 0번, cloudMeta도 안 씀', async () => {
   const s = setup({ enabled: false, on: false });
   s.player.save();
@@ -258,7 +391,7 @@ test('오프라인 시작(net.on false): 호출 없이 dirty만 남김 - 다음 
   assert.equal(await s.cs.flush('pause'), null);
   assert.equal(s.calls.length, 0);
   assert.equal(s.store.get('cloudMeta').dirty, true);
-  assert.deepEqual(s.cs.status(), { on: false, offline: true, lastSyncAt: 0, dirty: true });
+  assert.deepEqual(s.cs.status(), { on: false, offline: true, lastSyncAt: 0, dirty: true, blocked: false });
 });
 
 test('adContinue 옛 키 -> save 안(playerState.adContinue)으로 옮겨지고 옛 키 삭제', async () => {

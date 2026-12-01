@@ -96,7 +96,7 @@ export const ko = {
       signOutConfirm: ['로그아웃하면 이 기기는 새 게스트로 시작해요.', '진행은 Google 계정에 저장돼 있어요.', ''],
       delete: '계정 삭제',
       busy: '연결 중…',
-      fail: { offline: '인터넷에 연결한 뒤 다시 해 주세요', unavailable: '이 기기에선 Google 로그인을 쓸 수 없어요', error: '로그인하지 못했어요. 잠시 후 다시 해 주세요', guest: '로그인하지 못했어요. 잠시 후 다시 해 주세요' },
+      fail: { offline: '인터넷에 연결한 뒤 다시 해 주세요', unavailable: '이 기기에선 Google 로그인을 쓸 수 없어요', error: '로그인하지 못했어요. 잠시 후 다시 해 주세요', guest: '로그인하지 못했어요. 잠시 후 다시 해 주세요', saveConflict: '저장을 확인해야 해요. 게임을 다시 시작해 주세요' },
       linkedToast: 'Google 계정에 연결했어요. 이제 다른 기기에서도 이어 할 수 있어요.',
       switchedToast: 'Google 계정의 진행으로 이어 해요',
     },
@@ -121,7 +121,8 @@ export const ko = {
       paidConfirm: ['이 기기에서 산 다이아 등 소모 상품은 옮겨지지 않아요.', '광고 제거·4번째 슬롯·스타터 팩은', '계정으로 옮겨져요.'],
       best: '최고 {n}층', dia: '다이아 {n}', statue: '석상 Lv 합 {n}', savedAt: '{time} 저장', now: '지금',
       pick: '이걸로 계속', lost: '고르지 않은 쪽 진행은 사라져요.',
-      confirm1: '{name}의 최고 {n}층 진행이', confirm2: '이 기기 진행으로 바뀌어요.', confirm3: '되돌릴 수 없어요.', ok: '바꾸기', cancel: '취소',
+      confirm1: '{name}의 최고 {n}층 진행이', confirm2: '{name} 진행으로 바뀌어요.', confirm3: '되돌릴 수 없어요.', ok: '바꾸기', cancel: '취소', later: '나중에',
+      lostPaid: '고르지 않은 쪽의 결제 {n}건이 사라져요.',
       platform: { web: '웹', android: 'Android', onestore: '원스토어', ios: 'iOS', toss: '토스' },
       loaded: '다른 기기의 진행을 불러왔어요',
       line: '클라우드 저장 · {time}', pending: '클라우드 저장 · 저장 대기 중',
@@ -488,7 +489,7 @@ export const ko = {
     toast: {
       poorGold: '골드가 부족해요', poorDia: '다이아가 부족해요', toGoldex: '골드 교환', toDia: '다이아 충전',
       bought: '{name} ×{n} 구매', unlocked: '{name} 배움', levelUp: '{name} Lv {lv}', maxLevel: '이미 최대 레벨이에요', already: '이미 구매했어요',
-      tomorrow: '내일 다시 받을 수 있어요', gone: '지금은 살 수 없는 상품이에요', payFail: '결제가 완료되지 않았어요', verifying: '결제 확인 중이에요. 잠시 후 다시 열어 주세요', restored: '구매 {n}건을 복원했어요', restoreNone: '복원할 구매가 없어요', got: '{what} 받음', passDays: '{n}일치 받음: {what}', cap: '최대 999개까지 가질 수 있어요',
+      tomorrow: '내일 다시 받을 수 있어요', gone: '지금은 살 수 없는 상품이에요', payFail: '결제가 완료되지 않았어요', saveBlocked: '저장을 확인해야 해요. 게임을 다시 시작해 주세요', verifying: '결제 확인 중이에요. 잠시 후 다시 열어 주세요', restored: '구매 {n}건을 복원했어요', restoreNone: '복원할 구매가 없어요', got: '{what} 받음', passDays: '{n}일치 받음: {what}', cap: '최대 999개까지 가질 수 있어요',
       // 원스토어 빌드: 결제 전에 서비스 앱 로그인/설치가 필요할 때(platform.iap.getStoreStatus).
       store_needLogin: '원스토어 앱 로그인이 필요해요', storeBtn_needLogin: '로그인',
       store_needUpdate: '원스토어 앱 설치가 필요해요', storeBtn_needUpdate: '설치',

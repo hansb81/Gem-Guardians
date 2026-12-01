@@ -1,12 +1,15 @@
 // 클라우드 저장 L1(docs/auth.md §3): 기기 save.v2(playerState.snapshot())를 서버에 한 덩어리로 올리고 받는다.
 // 서버가 꺼져 있으면(net.enabled false) 아무것도 안 한다. 오프라인이면 dirty만 남기고 다음 기회에 - 게임은 그대로 진행.
-// 기기 기록 cloudMeta { owner, rev, dirty, syncedAt, lastUploadAt, loadedNotice? } (storage KEYS, 기기 전용 - 올리지 않음).
+// 기기 기록 cloudMeta { owner, rev, dirty, syncedAt, lastUploadAt, sent, loadedNotice? } (storage KEYS, 기기 전용 - 올리지 않음).
+// sent = 응답을 못 받은 업로드들의 putId(save data에 실어 보낸 값) - 서버 save의 putId가 여기 있으면 내 업로드라 충돌이 아니다.
 // 의존성은 init으로 받는다(테스트가 가짜 call·storage·reload를 끼운다).
 
 const SAVE_KEY = 'gemGuardians.save.v2';
 const META_KEY = 'cloudMeta';
 export const UPLOAD_GAP_MS = 5 * 60e3; // 층 클리어·메뉴 복귀 업로드 간격(§1-E 3번)
 const NOW_REASONS = new Set(['grant', 'pause', 'account']); // 간격 없이 바로
+
+const SENT_MAX = 20; // 넘치면 오래된 것부터 잊는다(그 업로드였으면 예전처럼 물어본다)
 
 const int = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 // 충돌 카드용 요약 - 서버 save_summary와 같은 규칙(이 기기 쪽 카드).
@@ -22,6 +25,17 @@ export function saveSummary(d) {
   };
 }
 
+// from을 버리고 to로 갈 때 사라지는 결제 수: from에만 있는 iap: txId. 스토어가 되살리는 비소모성과 이미 회수한 환불은 뺀다.
+export function lostPurchases(from, to, products) {
+  if (!from || !to) return 0;
+  const tx = from.inv?.grantedTx ?? [];
+  const kept = to.inv?.grantedTx ?? [];
+  return tx.filter((x) => {
+    const key = /^iap:([^:]+):/.exec(x)?.[1];
+    return key && products?.[key]?.type !== 'nonConsumable' && !kept.includes(x) && !tx.includes(`reclaim:${x}`);
+  }).length;
+}
+
 export function createCloudSave() {
   let deps = null;
   let meta = null;
@@ -32,6 +46,7 @@ export function createCloudSave() {
   let again = false;
   let gen = 0; // 저장 횟수 - 업로드 중에 또 저장되면 dirty를 남긴다
   let lastTry = 0;
+  let putSeq = 0;
   let rank = null; // 다음 put에 실을 새 최고 층 { bestFloor, reachedAt }
   let held = false; // 계정 전환 중 - 다른 계정 id로 이 기기 save를 올리지 않게(src/net/account.js)
   let conflict = null; // 마지막 충돌의 서버 쪽 { rev, summary, updatedAt, deviceId, platform, data? }
@@ -39,24 +54,39 @@ export function createCloudSave() {
   const on = () => !!meta && deps.net.on && !!deps.net.features?.cloudSave;
   const writeMeta = () => deps.storage.save(META_KEY, meta);
 
+  // 서버 save가 이 기기가 보낸 것(응답만 못 받음)인가. 기기 id는 보지 않는다 - OS 백업으로 옛 저장이 같은 id로 되살아날 수 있다.
+  // 세이브를 못 읽은 기기(기본값으로 시작)는 자기 업로드라도 덮지 않는다.
+  const isMine = (save) => !deps.playerState.loadFailed && !!save?.data?.putId && meta.sent.includes(save.data.putId);
+
   // extra = { reason:'rewind', localRev } 등 body에 더 실을 것(force와 같이).
-  async function put(force = false, extra = null) {
+  async function put(force = false, extra = null, retry = true) {
     const sentGen = gen;
     const sentRank = rank;
     lastTry = deps.now();
-    const body = { baseRev: base, data: deps.playerState.snapshot(), deviceId: (await deps.deviceId) ?? null, appVersion: deps.appVersion };
+    const deviceId = (await deps.deviceId) ?? null;
+    const putId = `${deviceId ?? deps.net.playerId}:${lastTry}:${++putSeq}`;
+    const body = { baseRev: base, data: { ...deps.playerState.snapshot(), putId }, deviceId, appVersion: deps.appVersion };
+    meta = { ...meta, sent: [...meta.sent, putId].slice(-SENT_MAX) };
+    writeMeta();
+    Promise.resolve(deps.storage.flush()).catch(() => {}); // 응답 전에 앱이 꺼져도 남게. 백그라운드 업로드가 늦지 않게 기다리진 않는다
     if (force) Object.assign(body, { force: true }, extra);
     if (sentRank) body.rank = sentRank;
     const res = await deps.call('save-put', body);
     if (res.ok) {
       base = res.rev;
       const t = deps.now();
-      meta = { ...meta, owner: deps.net.playerId, rev: res.rev, dirty: gen !== sentGen, syncedAt: t, lastUploadAt: t };
+      meta = { ...meta, owner: deps.net.playerId, rev: res.rev, dirty: gen !== sentGen, syncedAt: t, lastUploadAt: t, sent: [] };
       writeMeta();
       if (rank === sentRank) rank = null;
     } else if (res.reason === 'conflict') {
+      const got = await deps.call('save-get');
+      if (retry && got.ok && isMine(got.save)) {
+        base = got.save.rev;
+        return put(force, extra, false);
+      }
       blocked = true; // 다음 시작 때 판정에 맡긴다
-      conflict = res.server ?? null;
+      conflict = (got.ok && got.save) || res.server || null;
+      return { ...res, server: conflict };
     }
     // offline·rateLimited·error·tooBig: 조용히 dirty 유지
     return res;
@@ -69,7 +99,7 @@ export function createCloudSave() {
     init({ playerState, storage, net, call, reload, deviceId = null, appVersion = '', now = Date.now }) {
       deps = { playerState, storage, net, call, reload, deviceId, appVersion, now };
       if (!net.enabled) return; // 서버 꺼짐 = 지금 동작 그대로(cloudMeta도 안 씀)
-      meta = { owner: null, rev: 0, dirty: false, syncedAt: 0, lastUploadAt: 0, ...storage.load(META_KEY) };
+      meta = { owner: null, rev: 0, dirty: false, syncedAt: 0, lastUploadAt: 0, sent: [], ...storage.load(META_KEY) };
       // 기기 세이브가 깨져 기본값으로 시작함 - 주인을 모르는 기기로 보고(owner 다름) 서버 save가 있으면 덮지 않고 충돌 확인부터.
       if (playerState.loadFailed) meta.owner = null;
       base = meta.rev;
@@ -98,8 +128,13 @@ export function createCloudSave() {
       const fresh = !d.tutorialDone && d.bestFloor <= 1;
       if (!fresh && (owner || (S > L && meta.dirty))) {
         const got = await deps.call('save-get');
-        if (!got.ok || !got.save) return { action: 'none' }; // 못 받았으면 이번 세션은 올리지 않음(다음 시작 때 다시)
+        if (got.ok && isMine(got.save)) {
+          ready = true;
+          base = got.save.rev;
+          return result(await put());
+        }
         blocked = true;
+        if (!got.ok || !got.save) return { action: 'none' }; // 못 받았으면 이번 세션은 올리지 않음(다음 시작 때 다시)
         conflict = got.save;
         return { action: 'conflict', server: got.save, kind: owner ? 'owner' : 'device' };
       }
@@ -172,7 +207,7 @@ export function createCloudSave() {
       blocked = true;
       deps.playerState.saveBlocked = true; // reload 전 저장이 받은 save를 덮지 않게
       deps.storage.save(SAVE_KEY, save.data);
-      meta = { ...meta, owner: deps.net.playerId, rev: save.rev, dirty: false, syncedAt: deps.now(), loadedNotice: true };
+      meta = { ...meta, owner: deps.net.playerId, rev: save.rev, dirty: false, syncedAt: deps.now(), sent: [], loadedNotice: true };
       writeMeta();
       await deps.storage.flush();
       deps.reload();
@@ -198,9 +233,9 @@ export function createCloudSave() {
       return res;
     },
 
-    // 설정 한 줄용. offline = 서버는 켜져 있는데 연결 안 됨(저장 대기 중).
+    // 설정 한 줄용. offline = 서버는 켜져 있는데 연결 안 됨(저장 대기 중). blocked = 충돌을 고르기 전이라 업로드가 멈춤(현금 구매도 막는다).
     status() {
-      return { on: on(), offline: !!meta && !deps.net.on, lastSyncAt: meta?.syncedAt ?? 0, dirty: !!meta?.dirty };
+      return { on: on(), offline: !!meta && !deps.net.on, lastSyncAt: meta?.syncedAt ?? 0, dirty: !!meta?.dirty, blocked };
     },
 
     // 서버 save를 불러와 다시 뜬 첫 화면 - 토스트 한 번.
@@ -215,7 +250,8 @@ export function createCloudSave() {
     // 개발 패널: rev 충돌 흉내(cloudMeta.rev-1 + dirty) - 다음 시작 때 충돌 팝업.
     devFakeConflict() {
       if (!meta) return;
-      meta = { ...meta, rev: meta.rev - 1, dirty: true };
+      blocked = true; // 새로고침 때의 pause 업로드가 흉내를 지우지 않게
+      meta = { ...meta, rev: meta.rev - 1, dirty: true, sent: [] };
       writeMeta();
     },
   };

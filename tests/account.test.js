@@ -50,6 +50,7 @@ function setup({ device = { bestFloor: 12, diamonds: 85, towerLevels: [8, 8, 8, 
   const cloud = {
     held: [],
     ensureUploaded: async () => uploaded,
+    status: () => ({ blocked: cloud.blocked ?? false }),
     hold: (v) => cloud.held.push(v),
     applyServer: async (s) => log.push(['applyServer', s.rev]),
     forceUpload: async () => (log.push(['forceUpload']), { ok: true, rev: 6 }),
@@ -171,6 +172,9 @@ test('먼저 올리기 실패(또는 결제 대기열 남음)면 Google 창·lin
   const off = setup();
   off.net.on = false;
   assert.equal((await off.acc.link('google')).reason, 'offline');
+  const conflict = setup({ uploaded: false });
+  conflict.cloud.blocked = true; // 저장 충돌로 업로드가 멈춤 - 인터넷 탓이 아니다
+  assert.equal((await conflict.acc.link('google')).reason, 'saveConflict');
 });
 
 test('manual_linking_disabled 등 다른 오류는 error, 게스트 그대로', async () => {

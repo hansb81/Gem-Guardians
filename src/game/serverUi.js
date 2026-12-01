@@ -183,9 +183,11 @@ export function setupServer(config, { menu, rewardPopup, player, dev = false, be
         }, HOLD_MS); // 코드 칸 길게 누르기
       }
     } else if (action === 'cloudUseServer') {
-      CloudSave.applyConflictServer().then((ok) => ok || menu.showToast(t('net.error')));
+      const retry = menu.conflictRetry;
+      CloudSave.applyConflictServer().then((ok) => ok || (menu.showToast(t('net.error')), retry?.()));
     } else if (action === 'cloudUseDevice') {
-      CloudSave.forceUpload().then((res) => res?.ok || menu.showToast(t('net.error')));
+      const retry = menu.conflictRetry;
+      CloudSave.forceUpload().then((res) => res?.ok || (menu.showToast(t('net.error')), retry?.()));
     } else return false;
     return true;
   };

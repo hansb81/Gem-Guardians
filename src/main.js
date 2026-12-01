@@ -39,7 +39,7 @@ import { loadServerConfig, setupServer, autoOpenAttendance, autoOpenEvent } from
 import { titleLoginMode, linkFromTitle } from './game/titleLogin.js';
 import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
-import { CloudSave, saveSummary } from './net/cloudSave.js';
+import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
 import { net, call, sayHello, refreshSessionUser, authClient } from './net/api.js';
 import { Account } from './net/account.js';
 import { pruneGrantedTx } from './core/inventory/inventory.js';
@@ -545,6 +545,7 @@ function startCloudSave() {
           server: { ...server.summary, updatedAt: server.updatedAt, platform: server.platform },
           device,
           purchases,
+          lost: lostBy(server),
           cancel: true,
           onPick: resolve,
         };
@@ -594,14 +595,23 @@ function startCloudSave() {
   }).then((r) => {
     if (r?.action !== 'conflict' || !r.server) return;
     const owner = r.kind === 'owner'; // 기기 save 주인 != 지금 계정
-    cloudConflict = {
+    const c = {
       bodyKey: owner ? 'menu.saveConflict.bodyAccount' : 'menu.saveConflict.bodyDevice',
       titles: [t(owner ? 'menu.saveConflict.thisAccount' : 'menu.saveConflict.other'), t('menu.saveConflict.thisDevice')],
       server: { ...r.server.summary, updatedAt: r.server.updatedAt, platform: r.server.platform },
       device: saveSummary(playerState.snapshot()),
+      lost: lostBy(r.server),
+      retry: () => (cloudConflict = { ...c, later: true }), // 고른 것이 실패(연결 등) - 다시 열고 [나중에]를 보인다
     };
+    cloudConflict = c;
   });
 }
+// 충돌에서 keep을 고르면 사라지는(다른 쪽에만 있는) 결제 수.
+const lostBy = (server) => (keep) => {
+  const device = playerState.snapshot();
+  const [from, to] = keep === 'server' ? [device, server.data] : [server.data, device];
+  return lostPurchases(from, to, balanceData.shop?.products);
+};
 
 // 계정 연결(docs/auth.md §5, src/net/account.js).
 let accountResume = null; // 웹 리다이렉트에서 돌아온 결과 { action:'redirect'|'resume', intent? }
@@ -617,7 +627,7 @@ async function accountRedirect() {
   }
   return null;
 }
-const ACCOUNT_FAILS = new Set(['offline', 'unavailable', 'error']);
+const ACCOUNT_FAILS = new Set(['offline', 'unavailable', 'error', 'saveConflict']);
 // 계정 동작 하나: 팝업 "연결 중…"(입력 막음) -> 결과 토스트/실패 문구.
 async function runAccount(fn) {
   const acc = mainMenuScreen.account;
@@ -804,6 +814,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       watchAd: () => showRewarded('shop', { loadTimeoutMs: balanceData.items.adContinue.loadTimeoutMs }), // 오늘의 무료 1개
       itemIcons: () => renderer.itemAssets?.icons,
       serverToday: () => serverUi.att?.status?.today ?? null, // 상점·패스 하루 기준도 광산과 같은 서버 날짜(KST) 우선
+      saveBlocked: () => CloudSave.status().blocked, // 저장 충돌 중 - 산 것이 사라질 수 있어 현금 구매를 막는다
       playerId: () => net.playerId ?? null, // 환불 안내 팝업의 회원 번호(설정 > 게임 정보의 회원 번호와 같은 id)
     });
     // 결제는 됐는데 지급 전에 꺼진 주문(토스 getPendingOrders 등) - 상점 데이터가 준비된 지금 다시 지급한다.

@@ -44,11 +44,11 @@ export function createAccount() {
     return s ? { access_token: s.access_token, refresh_token: s.refresh_token, id: s.user?.id ?? null } : null;
   }
 
-  // §5-1 2번: 기기 save 먼저 올리기 + 결제 대기열 비우기. 둘 다 돼야 진행.
+  // §5-1 2번: 기기 save 먼저 올리기 + 결제 대기열 비우기. 둘 다 돼야 진행. 막히면 그 이유, 되면 null.
   async function prepare() {
-    if (!d.net.on) return false;
-    if (!(await d.cloud.ensureUploaded())) return false;
-    return !!(await d.flushPurchases())?.ok;
+    if (!d.net.on) return 'offline';
+    if (!(await d.cloud.ensureUploaded())) return d.cloud.status().blocked ? 'saveConflict' : 'offline';
+    return (await d.flushPurchases())?.ok ? null : 'offline';
   }
 
   async function restoreA(a) {
@@ -112,7 +112,8 @@ export function createAccount() {
     // §5-1. -> { ok:true, kind:'linked', switched? } | { ok:true, redirect:true }(웹) | { ok:false, reason:'offline'|'cancel'|'unavailable'|'error' }
     async link(provider) {
       if (!d.net.on || !client()) return fail('offline');
-      if (!(await prepare())) return fail('offline');
+      const bad = await prepare();
+      if (bad) return fail(bad);
       const auth = d.platformAuth;
 
       if (auth.redirect) {
@@ -248,7 +249,8 @@ export function createAccount() {
     // §5-3. 연결된 계정만. 올리기 + 결제 대기열 비우기가 둘 다 돼야 진행.
     async signOut() {
       if (api.state().kind !== 'linked') return fail('guest');
-      if (!(await prepare())) return fail('offline');
+      const bad = await prepare();
+      if (bad) return fail(bad);
       d.playerState.saveBlocked = true; // 지우는 사이 저장이 다시 쓰지 않게
       d.cloud.hold(true);
       for (const k of SIGNOUT_KEYS) d.storage.remove(k);
