@@ -2,7 +2,7 @@
 
 > Translation for reference. If this and the Korean version differ, the **Korean version prevails**. Not legal advice.
 
-Effective date: 2026-12-02 (previous: 2026-11-28)
+Effective date: 2026-12-01 (previous: 2026-11-28)
 
 **1. Scope.** Applies to diamonds, packs, passes and Ad Removal bought with money. Free items are not refundable.
 
