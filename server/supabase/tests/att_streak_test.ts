@@ -131,7 +131,7 @@ Deno.test("연속 6: 되채우기 - claims의 연속 날짜 -> streak·best_stre
 
 Deno.test("연속 7: attStatus - 그저께 이전이면 streak 0 + streakBroken, 어제·오늘이면 저장값", async () => {
   const st = (a: Record<string, unknown> | null) =>
-    attStatus({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: a, error: null }) }) }) }) }, A);
+    attStatus({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: a, error: null }) }) }) }) }, A, 0);
   const broken = await st({ days: 3, last_date: ago(2), streak: 3 });
   assertEquals([broken.streak, broken.streakBroken, broken.days, broken.claimedToday], [0, true, 3, false]);
   assertEquals([broken.streakGoal, broken.streakBonus], [ATTENDANCE_STREAK.goal, BONUS]);

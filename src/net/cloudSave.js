@@ -65,7 +65,7 @@ export function createCloudSave() {
     lastTry = deps.now();
     const deviceId = (await deps.deviceId) ?? null;
     const putId = `${deviceId ?? deps.net.playerId}:${lastTry}:${++putSeq}`;
-    const body = { baseRev: base, data: { ...deps.playerState.snapshot(), putId }, deviceId, appVersion: deps.appVersion };
+    const body = { baseRev: base, data: { ...deps.playerState.snapshot(), putId }, deviceId, appVersion: deps.appVersion, appBuild: deps.appBuild };
     meta = { ...meta, sent: [...meta.sent, putId].slice(-SENT_MAX) };
     writeMeta();
     Promise.resolve(deps.storage.flush()).catch(() => {}); // 응답 전에 앱이 꺼져도 남게. 백그라운드 업로드가 늦지 않게 기다리진 않는다
@@ -96,8 +96,9 @@ export function createCloudSave() {
     res.ok ? { action: 'uploaded' } : res.reason === 'conflict' ? { action: 'conflict', server: res.server ?? null, kind: 'device' } : { action: 'none' };
 
   const api = {
-    init({ playerState, storage, net, call, reload, deviceId = null, appVersion = '', now = Date.now }) {
-      deps = { playerState, storage, net, call, reload, deviceId, appVersion, now };
+    // appBuild = 이 앱 빌드(save-put에 싣고, 더 새 빌드가 올린 세이브는 안 불러옴 - docs/app-update.md §5-4). onNewerSave(build) = 그때 알림.
+    init({ playerState, storage, net, call, reload, deviceId = null, appVersion = '', appBuild = Number.MAX_SAFE_INTEGER, onNewerSave = null, now = Date.now }) {
+      deps = { playerState, storage, net, call, reload, deviceId, appVersion, appBuild, onNewerSave, now };
       if (!net.enabled) return; // 서버 꺼짐 = 지금 동작 그대로(cloudMeta도 안 씀)
       meta = { owner: null, rev: 0, dirty: false, syncedAt: 0, lastUploadAt: 0, sent: [], ...storage.load(META_KEY) };
       // 기기 세이브가 깨져 기본값으로 시작함 - 주인을 모르는 기기로 보고(owner 다름) 서버 save가 있으면 덮지 않고 충돌 확인부터.
@@ -141,8 +142,7 @@ export function createCloudSave() {
       if (S > L || (fresh && (owner || S !== L))) {
         const got = await deps.call('save-get');
         if (!got.ok || !got.save) return { action: 'none' };
-        await api.applyServer(got.save);
-        return { action: 'applied' };
+        return (await api.applyServer(got.save)) === 'newer' ? { action: 'newer' } : { action: 'applied' };
       }
       ready = true;
       base = S;
@@ -202,23 +202,28 @@ export function createCloudSave() {
       return true;
     },
 
-    // 서버 data로 save.v2를 바꾸고 다시 불러오기(실행 중에 playerState를 갈아끼우지 않는다).
+    // 서버 data로 save.v2를 바꾸고 다시 불러오기(실행 중에 playerState를 갈아끼우지 않는다). true | 'newer'.
+    // 'newer' = 이 앱보다 새 빌드가 올린 세이브 - 불러오지 않고 업로드도 멈춘다(옛 앱이 새 필드를 지운 채 다시 올리는 사고 방지, §5-4).
     async applyServer(save) {
       blocked = true;
+      if ((save.appBuild ?? 0) > deps.appBuild) {
+        deps.onNewerSave?.(save.appBuild);
+        return 'newer';
+      }
       deps.playerState.saveBlocked = true; // reload 전 저장이 받은 save를 덮지 않게
       deps.storage.save(SAVE_KEY, save.data);
       meta = { ...meta, owner: deps.net.playerId, rev: save.rev, dirty: false, syncedAt: deps.now(), sent: [], loadedNotice: true };
       writeMeta();
       await deps.storage.flush();
       deps.reload();
+      return true;
     },
 
     // 충돌에서 서버 쪽을 고름 - 충돌 응답에 data가 없으면(업로드 중 충돌) 받아서 적용.
     async applyConflictServer() {
       const s = conflict?.data ? conflict : (await deps.call('save-get')).save;
       if (!s) return false;
-      await api.applyServer(s);
-      return true;
+      return !!(await api.applyServer(s)); // 'newer'도 처리됨(업데이트 팝업이 뜬다)
     },
 
     // 충돌에서 '이 기기'를 고름: force put(서버는 이전 것을 save_backups(overwrite)로 남김).

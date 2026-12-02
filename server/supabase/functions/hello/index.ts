@@ -55,7 +55,7 @@ handle("hello", async ({ uid, user, body, db }) => {
       await db.from("server_log").insert({ source: "toss-restore", level: "error", body: { to: uid, error: String(e) } });
     }
   }
-  const start = await startInfo(db, uid);
+  const start = await startInfo(db, uid, row.app_build as number); // 이 요청의 appBuild(players.app_build는 통계용)
   const update = await updateOf(db, row.platform, row.app_build as number);
   let features = {};
   try {

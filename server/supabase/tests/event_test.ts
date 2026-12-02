@@ -126,7 +126,7 @@ Deno.test("운영 함수는 service_role에 없음, 판정·목록은 있음", a
   const db = await setup();
   const can = async (fn: string) =>
     (await db.query<{ v: boolean }>("select has_function_privilege('service_role', $1, 'execute') v", [fn])).rows[0].v;
-  assertEquals(await can("public.event_claim(uuid, text)"), true);
-  assertEquals(await can("public.event_list(uuid)"), true);
+  assertEquals(await can("public.event_claim(uuid, text, int)"), true);
+  assertEquals(await can("public.event_list(uuid, int)"), true);
   assertEquals(await can("public.event_set_enabled(text, boolean)"), false);
 });

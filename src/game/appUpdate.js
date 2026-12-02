@@ -38,12 +38,14 @@ export const appUpdate = {
   ready: false, // Play flexible 다운로드 끝 - [다시 시작]
   judgedAt: 0,
   recDue: false, // 이번 판정에서 recommend 팝업을 띄울 차례(main.js가 메뉴 자동 팝업 뒤에 연다)
+  saveBuild: 0, // 내려받으려던 클라우드 세이브를 올린 빌드(§5-4) - 이 앱보다 높으면 force(다시 판정해도 유지)
   checking: false, // Play check 응답 대기(인앱 리뷰는 이동안 대기)
 
   // update = hello 응답 update | null(오프라인). dev = 개발 패널 강제(제한·웹 무시).
   async apply(update, now = Date.now(), dev = false) {
     const saved = storage.load(KEY) ?? {};
-    const s = judgeUpdate(update, { build: GAME_INFO.build, saved: num(saved.minBuild), platformId: dev ? 'dev' : PLATFORM_ID });
+    let s = judgeUpdate(update, { build: GAME_INFO.build, saved: num(saved.minBuild), platformId: dev ? 'dev' : PLATFORM_ID });
+    if (this.saveBuild > GAME_INFO.build) s = { ...s, level: 'force', minBuild: Math.max(s.minBuild ?? 0, this.saveBuild) };
     if (!dev && num(update?.minBuild) != null && update.minBuild !== saved.minBuild) storage.save(KEY, { ...saved, minBuild: update.minBuild });
     this.state = s;
     this.judgedAt = now;
@@ -73,6 +75,13 @@ export const appUpdate = {
   // false = 이 마켓은 열 곳이 없음(원스토어 상품ID 없음 등) - 호출부가 안내 토스트.
   start() {
     return platform.update.start(this.state.level === 'force' ? 'immediate' : 'flexible');
+  },
+
+  // 다른 기기의 새 버전이 올린 세이브를 불러오려 함(src/net/cloudSave.js onNewerSave) - force와 같은 팝업. 저장 안 함:
+  // 다음 시작 때 세이브 판정이 다시 본다.
+  forceBySave(build) {
+    this.saveBuild = Math.max(this.saveBuild, build);
+    return this.apply(null);
   },
 
   // 개발 패널: level 강제(none/recommend/force).

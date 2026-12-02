@@ -2,5 +2,6 @@
 // 새 앱은 시작 때 hello의 claims를 쓴다 - 옛 앱 버전·지급 재시도용으로 남김.
 import { handle } from "../_shared/http.ts";
 import { claimsPending } from "../_shared/start.ts";
+import { appBuildOf } from "../_shared/app_update.ts";
 
-handle("claims-pending", ({ uid, db }) => claimsPending(db, uid));
+handle("claims-pending", ({ uid, body, db }) => claimsPending(db, uid, appBuildOf(body.appBuild)));

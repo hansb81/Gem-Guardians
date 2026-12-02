@@ -1,7 +1,7 @@
 // 이벤트(docs/events.md): 목록(상태·받은 사람 수) + 만들기·고치기 폼 + 켜기/끄기 + 배너 그림 업로드(미리보기).
 // 보상 입력은 보상 지급 폼 재사용(coupon + stones = event_bundle_ok 범위). SQL event_create/event_set_enabled도 그대로 쓸 수 있다.
 import { call, isOwner, write } from './api.js';
-import { bundleForm, bundleText } from './bundle.js';
+import { bundleForm, bundleText, minBuildField } from './bundle.js';
 import { confirmWrite, h, kst, kstDate, num, reasonText, table, toast, writeButton } from './ui.js';
 import { eventPeriodText } from '../../src/game/eventRules.js';
 import stampUrl from '../../assets/ui/events/stamp_claimed.png?url';
@@ -41,6 +41,7 @@ export async function render(root) {
       { key: 'sort', label: '순서', num: true }, { key: 'platforms', label: '마켓', fmt: (v) => v?.join(', ') ?? '전부' },
       { key: 'bundle', label: '보상', fmt: (v) => bundleText(v) },
       { key: 'claimed_count', label: '받은 사람', num: true, fmt: num },
+      { key: 'min_build', label: '최소 빌드', num: true },
       { key: 'banner_url', label: '배너', fmt: (v, e) => h('img', { src: v || localBanner(e.banner), width: BW, height: BH, style: 'image-rendering:pixelated' }) },
       { key: 'id', label: '', fmt: (_, e) => isOwner() && h('span.row',
         h('button', { onclick: () => edit(e) }, '고치기'),
@@ -73,7 +74,11 @@ function editor(e, reload) {
   const enabled = h('input', { type: 'checkbox', checked: !!e?.enabled });
   const bundle = bundleForm({ coupon: true, stones: true });
   bundle.set(e?.bundle ?? {});
-  const bundleBox = h('div', bundle.el);
+  const minBuild = minBuildField();
+  minBuild.set(e?.min_build ?? null);
+  bundle.el.addEventListener('input', () => minBuild.show(bundle.get()));
+  minBuild.show(e?.bundle ?? {});
+  const bundleBox = h('div', bundle.el, minBuild.el);
   const syncKind = () => (bundleBox.style.display = kind.value === 'claim' ? '' : 'none');
   kind.onchange = syncKind;
   syncKind();
@@ -84,6 +89,8 @@ function editor(e, reload) {
     confirm: () => {
       const b = kind.value === 'claim' ? bundle.get() : null;
       if (b?.error) return void toast(b.error, false);
+      const mb = kind.value === 'claim' ? minBuild.get() : null;
+      if (mb?.error) return void toast(mb.error, false);
       if (!id.value.trim() || !titleKo.value.trim() || !titleEn.value.trim()) return void toast('id·제목(ko/en)을 적어 주세요', false);
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(id.value.trim())) return void toast('id는 영문·숫자·_·- 만, 40자까지 (띄어쓰기·한글·점 안 됨. 예 launch2026)', false);
       if (!start.value || !end.value || end.value < start.value) return void toast('기간을 확인해 주세요', false);
@@ -92,12 +99,13 @@ function editor(e, reload) {
         id: id.value.trim(), isNew, kind: kind.value, title: { ko: titleKo.value.trim(), en: titleEn.value.trim() },
         body: { ko: bodyKo.value.trim(), en: bodyEn.value.trim() }, bundle: b, banner: banner.value || null,
         startsAt: `${start.value}T00:00:00+09:00`, endsAt: `${end.value}T23:59:59+09:00`, // 끝 = 그날 23:59:59 KST
-        platforms: platforms.length ? platforms : null, sort: Number(sort.value) || 0, enabled: enabled.checked,
+        platforms: platforms.length ? platforms : null, sort: Number(sort.value) || 0, enabled: enabled.checked, minBuild: mb,
       };
       return {
         title: isNew ? '이벤트 만들기' : `이벤트 ${body.id} 고치기`,
         lines: [`${body.title.ko} · ${body.kind} · ${b ? bundleText(b) : '보상 없음'}`,
-          `${start.value} 00:00 ~ ${end.value} 23:59:59 (KST) · 마켓 ${platforms.join(', ') || '전부'} · ${body.enabled ? '켜짐' : '꺼짐'}`],
+          `${start.value} 00:00 ~ ${end.value} 23:59:59 (KST) · 마켓 ${platforms.join(', ') || '전부'} · ${body.enabled ? '켜짐' : '꺼짐'}`,
+          `최소 빌드: ${mb ?? '자동'}`],
       };
     },
     // 이미 받은 사람이 있는 이벤트의 보상을 바꾸면 한 번 더 묻는다(받은 사람은 그대로).

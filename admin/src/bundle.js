@@ -6,6 +6,7 @@ import shop from '../../config/shop.json';
 import balance from '../../config/balance.json';
 import { ko } from '../../src/config/locales/ko.js';
 import { h, num } from './ui.js';
+import { minBuildFor } from '../../server/supabase/functions/_shared/app_keys.ts';
 
 const ICONS = import.meta.glob('../../assets/items/*.png', { eager: true, query: '?url', import: 'default' });
 export const ITEM_IDS = Object.keys(items.items);
@@ -111,4 +112,29 @@ export function bundleDanger(b) {
   if (b?.flags?.length) d.push(`영구 플래그 지급: ${b.flags.join(', ')} (회수 불가)`);
   if (b?.levels) d.push('레벨 지급 - 내릴 수 없고, 옛 앱 버전은 받지 못함');
   return d;
+}
+
+// 최소 빌드 입력(docs/app-update.md §4-3): 이 빌드보다 낮은 앱에는 목록에서 빠지고 업데이트 뒤에 받는다.
+// 비우면 번들 키로 정한 자동값(서버 _shared/app_keys.ts, 서버도 같은 값으로 다시 채운다). -> { el, get(bundle): n|null|{error} }
+export function minBuildField() {
+  const input = h('input', { type: 'number', min: 0, max: 1000000, step: 1, placeholder: '자동', style: 'width:90px' });
+  const hint = h('span.muted');
+  return {
+    el: h('div.row', h('label', '최소 빌드 ', input), hint),
+    // 자동값 안내(번들이 바뀔 때 부른다)
+    show(bundle) {
+      if (bundle?.error) return;
+      const { minBuild, unsupported } = minBuildFor(bundle);
+      hint.textContent = [minBuild ? `자동 ${minBuild}` : '자동 없음(모든 앱이 받는 보상)',
+        unsupported.length ? `⚠ 아직 받을 수 있는 앱이 없는 키: ${unsupported.join(', ')}` : ''].filter(Boolean).join(' · ');
+    },
+    get() {
+      if (input.value.trim() === '') return null;
+      const v = Number(input.value);
+      return Number.isInteger(v) && v >= 0 && v <= 1000000 ? v : { error: '최소 빌드는 0~1000000 정수' };
+    },
+    set(v) {
+      input.value = v == null ? '' : String(v);
+    },
+  };
 }

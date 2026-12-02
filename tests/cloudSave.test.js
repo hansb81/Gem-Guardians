@@ -8,7 +8,7 @@ import { storage } from '../src/platform/storage.js';
 
 const SERVER_DATA = { saveVersion: 3, gold: 9, diamonds: 1240, floor: 37, bestFloor: 37, towerLevels: [30, 30, 30, 30, 22] };
 
-function setup({ meta = null, on = true, enabled = true, put = null, get = null, loadFailed = false } = {}) {
+function setup({ meta = null, on = true, enabled = true, put = null, get = null, loadFailed = false, appBuild = undefined, onNewerSave = null } = {}) {
   const store = new Map();
   if (meta) store.set('cloudMeta', meta);
   const fakeStorage = {
@@ -41,7 +41,7 @@ function setup({ meta = null, on = true, enabled = true, put = null, get = null,
   let t = 1_700_000_000_000;
   const reloads = [];
   const cs = createCloudSave();
-  cs.init({ playerState: player, storage: fakeStorage, net, call, reload: () => reloads.push(1), deviceId: Promise.resolve('dev-1'), appVersion: '0.1.0', now: () => t });
+  cs.init({ playerState: player, storage: fakeStorage, net, call, reload: () => reloads.push(1), deviceId: Promise.resolve('dev-1'), appVersion: '0.1.0', appBuild, onNewerSave, now: () => t });
   return { cs, calls, store, storage: fakeStorage, player, net, reloads, advance: (ms) => (t += ms), puts: () => calls.filter((c) => c.name === 'save-put') };
 }
 
@@ -462,4 +462,22 @@ test('시작: hello 한 번으로 출석·우편·claims가 채워지고 att-sta
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test('새 빌드가 올린 세이브(§5-4): 내 빌드보다 높으면 안 불러오고 업로드 멈춤 + 알림, 같거나 낮으면 불러옴, put에 appBuild', async () => {
+  const seen = [];
+  const newer = () => ({ ok: true, save: { rev: 9, data: SERVER_DATA, summary: saveSummary(SERVER_DATA), updatedAt: 1, deviceId: 'other', platform: 'android', appBuild: 18 } });
+  const s = setup({ meta: { owner: 'me', rev: 3, dirty: false }, get: newer, appBuild: 17, onNewerSave: (b) => seen.push(b) });
+  assert.deepEqual(await s.cs.syncOnStart({ rev: 9, updatedAt: 1, deviceId: 'other' }), { action: 'newer' });
+  assert.deepEqual([s.reloads.length, seen, s.store.has('gemGuardians.save.v2')], [0, [18], false]);
+  s.player.save();
+  assert.equal(await s.cs.flush('grant'), null, '업로드 멈춤');
+  assert.equal(await s.cs.applyConflictServer(), true, '충돌에서 서버 쪽을 골라도 같은 처리(실패 토스트 없음)');
+  assert.equal(s.reloads.length, 0);
+
+  const same = setup({ meta: { owner: 'me', rev: 3, dirty: false }, appBuild: 18, get: newer });
+  assert.deepEqual(await same.cs.syncOnStart({ rev: 9, updatedAt: 1, deviceId: 'other' }), { action: 'applied' });
+  const old = setup({ appBuild: 17 }); // 서버 save에 appBuild 없음(옛 서버·옛 앱) = 0
+  assert.equal((await old.cs.syncOnStart(null)).action, 'uploaded');
+  assert.equal(old.puts()[0].body.appBuild, 17);
 });
