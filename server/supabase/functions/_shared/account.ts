@@ -24,7 +24,8 @@ export async function deleteAccount(db: Db, uid: string, { rcSecret = "", fetchF
   const { error } = await db.auth.admin.deleteUser(uid);
   await db.from("server_log").insert({
     source: "me-delete", level: error || (revenuecat !== "ok" && revenuecat !== "skip") ? "warn" : "info",
-    body: { uid, revenuecat, deleteError: error ? String(error.message ?? error) : null },
+    // ID는 삭제가 실패해 계정이 남아 있을 때만(다시 시도하면 me_delete가 이 줄의 ID도 지운다). 성공이면 ID 없이.
+    body: { ...(error ? { uid } : {}), revenuecat, deleteError: error ? String(error.message ?? error) : null },
   });
   // 사용자 삭제가 실패하면 기기는 데이터를 남긴 채 다시 시도한다(me_delete는 여러 번 해도 같음).
   return error ? fail("error") : { ok: true };

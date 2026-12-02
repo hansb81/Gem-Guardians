@@ -64,7 +64,11 @@ function fakeDb(pg: PGlite, { deleteFails = false } = {}) {
 
 Deno.test("계정 삭제: 기록·사용자 삭제, purchases 줄은 남고 player_id null, 같은 토큰으로 hello -> auth 실패", async () => {
   const pg = await setup();
-  await pg.query(`insert into public.purchases (player_id, store, product_key, order_id, status, tx_id) values ($1, 'play', 'dia.3', 'GPA.1', 'granted', 'iap:dia.3:GPA.1')`, [A]);
+  await pg.query(`insert into public.purchases (player_id, store, product_key, order_id, status, tx_id, raw) values ($1, 'play', 'dia.3', 'GPA.1', 'granted', 'iap:dia.3:GPA.1', $2)`,
+    [A, { event: { app_user_id: A, aliases: [A, "$RCAnonymousID:x"] } }]);
+  await pg.query(`insert into public.purchases (player_id, store, product_key, order_id, status, tx_id, raw) values ($1, 'play', 'dia.3', 'GPA.2', 'granted', 'iap:dia.3:GPA.2', $2)`,
+    [B, { event: { app_user_id: B } }]);
+  await pg.query("insert into public.server_log (source, level, body) values ('iap-verify', 'warn', $1), ('iap-verify', 'warn', $2)", [{ uid: A, orderId: "GPA.1" }, { uid: B }]);
   await pg.query(`insert into public.saves (player_id, data, save_version, rev, summary) values ($1, '{}', 3, 1, '{}')`, [A]);
   await pg.query("insert into public.coupon_tries (player_id, ok) values ($1, false)", [A]);
   await pg.query("select public.merge_ticket_new($1)", [A]);
@@ -79,6 +83,10 @@ Deno.test("계정 삭제: 기록·사용자 삭제, purchases 줄은 남고 play
   const p = await rows(pg, "select player_id from public.purchases where order_id = 'GPA.1'");
   assertEquals(p.length, 1, "결제 기록 5년 보관");
   assertEquals(p[0].player_id, null);
+  // 처리방침 3번: 결제 원본·서버 로그에도 ID가 남지 않는다(주문번호는 남음). 다른 플레이어 기록은 그대로.
+  const dump = JSON.stringify(await rows(pg, "select raw from public.purchases")) + JSON.stringify(await rows(pg, "select body from public.server_log"));
+  assert(!dump.includes(A), "삭제한 ID가 남음");
+  assert(dump.includes(B) && dump.includes("GPA.1"));
   for (const t of ["players"]) assertEquals((await rows(pg, `select 1 from public.${t} where id = $1`, [A])).length, 0);
   for (const t of ["saves", "coupon_tries"]) assertEquals((await rows(pg, `select 1 from public.${t} where player_id = $1`, [A])).length, 0, t);
   assertEquals((await rows(pg, "select 1 from public.merge_tickets where from_player = $1", [A])).length, 0);
