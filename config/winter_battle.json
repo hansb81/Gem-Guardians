@@ -1,0 +1,57 @@
+{
+ "_doc": "전투 겨울 꾸밈(가디언 산타 모자 + 몬스터 랜덤). 기간은 메인화면 눈과 같은 겨울 기간 판정을 따른다. 몬스터 위치 확인: python tools/winter_hats.py [몬스터...]",
+ "guardianHats": {
+  "_doc": "가디언 산타 모자(B안). 색별 26x30 한 장, 시트 프레임 원점 기준 (offsetX, offsetY)에 겹쳐 그리고 가디언과 같이 반전·확대. idle/attack/등급 g2-g4 모든 프레임 공통(모자 부분은 안 움직임).",
+  "file": "assets/winter/guardian_santa_{color}.png",
+  "offsetX": -3,
+  "offsetY": -4,
+  "w": 26,
+  "h": 30
+ },
+ "monsterHats": {
+  "_doc": "몬스터 겨울 꾸밈. 스폰 때 한 번 santa/plain/dust 중 하나(게임 RNG 말고 해시). 앵커 = assets/winter/hats.json, 사람이 고치는 값 = adjust.",
+  "weights": {
+   "santa": 1,
+   "plain": 1,
+   "dust": 1
+  },
+  "adjust": {
+   "bear": {
+    "dx": 9,
+    "dy": 4
+   },
+   "wolf": {
+    "idle": {
+     "dx": 7,
+     "dy": 1
+    }
+   },
+   "ranger": {
+    "dx": 9,
+    "dy": 3,
+    "idle": {
+     "frames": {
+      "2": {
+       "dx": -4,
+       "dy": -1
+      }
+     }
+    }
+   },
+   "troll": {
+    "walk": {
+     "frames": {
+      "1": {
+       "dx": -13,
+       "dy": 6
+      },
+      "3": {
+       "dx": -13,
+       "dy": 3
+      }
+     }
+    }
+   }
+  }
+ }
+}

@@ -6,6 +6,7 @@
 // 입자 공식의 상수는 manifest의 rule 문자열을 코드로 옮긴 것이다(문자열을 평가하지 않는다).
 import { loadImage } from './assetLoader.js';
 import { FRAME_NATIVE_W, FRAME_NATIVE_H, snapPx } from './screenFit.js';
+import { createRng } from '../core/rng.js';
 
 const TAU = Math.PI * 2;
 
@@ -57,6 +58,28 @@ export class LayeredBg {
     this.dir = dir;
     this.background = null;
     this.images = new Map(); // 파일명 -> loadImage 상태 | null(로딩 중)
+    this.winter = null; // setWinter: { snow, sheet, size, flakes } | null(겨울 아님)
+  }
+
+  // config/seasonal.json winterMenu(기간 판정은 호출부). 쌓인 눈·눈송이 시트를 로드하고 눈송이를 한 번만 만든다.
+  setWinter(cfg) {
+    const f = cfg.flakes;
+    const rng = createRng(0x5e0f1a4e);
+    const lerp = ([a, b], r) => a + (b - a) * r;
+    const total = f.kindWeights.reduce((a, b) => a + b, 0);
+    const flakes = [];
+    for (let i = 0; i < f.count; i++) {
+      let r = rng() * total;
+      let kind = 0;
+      while (kind < f.kindWeights.length - 1 && r >= f.kindWeights[kind]) r -= f.kindWeights[kind++];
+      // 큰 눈송이(2)는 속도 상한 쪽 - 앞쪽 느낌.
+      const speed = lerp(f.speed, kind === 2 ? 0.7 + 0.3 * rng() : rng());
+      flakes.push({ kind, speed, x0: -60 + rng() * 300, y0: rng() * 448, drift: lerp(f.drift, rng()), period: lerp(f.driftPeriodMs, rng()), phase: rng() * TAU });
+    }
+    const w = { snow: null, sheet: null, size: f.size, flakes };
+    loadImage(cfg.snowOverlay).then((s) => (w.snow = s));
+    loadImage(f.sheet).then((s) => (w.sheet = s));
+    this.winter = w;
   }
 
   // manifest.background를 받는 시점에 base/조각 시트를 로드한다(파일 목록이 여기 있다).
@@ -115,6 +138,9 @@ export class LayeredBg {
       const { sx, sy } = pieceSrcPos(piece, now, frameMs, bg.loopFrames ?? piece.frames);
       ctx.drawImage(sheet.img, sx, sy, piece.w, piece.h, ...place(piece.x, piece.y, piece.w, piece.h));
     }
+    const winter = this.winter;
+    // 쌓인 눈: bleed와 같은 크기·정렬(300x448, base 원점 = (60,64)).
+    if (ready(winter?.snow)) ctx.drawImage(winter.snow.img, ...place(-60, -64, 300, 448));
     mid?.(place);
 
     for (const group of bg.particles ?? []) {
@@ -136,6 +162,15 @@ export class LayeredBg {
           pixel(item.x, y, rule.colors?.top);
           pixel(item.x, y + 1, rule.colors?.bottom);
         }
+      }
+    }
+    // 내리는 눈: bleed 전체(-60..240 x -64..384)를 돈다. 알파 블렌딩 없음.
+    if (ready(winter?.sheet)) {
+      const sz = winter.size;
+      for (const fl of winter.flakes) {
+        const y = Math.round(mod(fl.y0 + (fl.speed * now) / 1000, 448) - 64);
+        const x = Math.round(fl.x0 + fl.drift * Math.sin((TAU * now) / fl.period + fl.phase));
+        ctx.drawImage(winter.sheet.img, fl.kind * sz, 0, sz, sz, ...place(x - 2, y - 2, sz, sz));
       }
     }
     return baseDrawn;

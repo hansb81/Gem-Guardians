@@ -11,6 +11,7 @@ import { pickSummonFrame } from '../battle/summon.js';
 import { ditherPattern, drawItemIconFallback } from './itemBarRenderer.js';
 import { SkillFx } from './skillFx.js';
 import { MonsterFx, isBigMonster } from './monsterFx.js';
+import { WinterBattle } from './winterBattle.js';
 import { createRng } from '../core/rng.js';
 import { audio } from '../audio/AudioManager.js';
 import { FX_SLOT_STAGGER_MS, fxTier, lookGrade, lookAnimKey, GuardianAttackFx, atkCfg, atkFrame, drawAtkSprite, quantizeAngle, drawGuardianFxBack, drawGuardianFxBehind, drawGuardianFxFront, drawGuardianOutline, outlineMask } from './guardianFx.js';
@@ -168,6 +169,7 @@ export class BattleRenderer {
     // volley: [{ event, fallbackPos }] }(이번 공격 동작에 쏠 발들). draw()가 매 프레임 갱신한다(렌더 전용 상태,
     // battleState는 발사 "시점"만 이벤트로 알려줄 뿐 애니메이션 진행은 모른다).
     this._towerAnimStates = new Map();
+    this._winter = new WinterBattle(); // 겨울 꾸밈 - 기간 밖이면 아무것도 안 받고 안 그린다.
     // towerAttack 이벤트(객체 참조) 단위 처리 여부 - CanvasRenderer._seenEffects와 같은
     // 패턴(WeakSet이라 이벤트가 battleState.events에서 빠지면 자동으로 사라짐).
     this._seenTowerAttacks = new WeakSet();
@@ -883,6 +885,7 @@ export class BattleRenderer {
             drawW,
             drawH
           );
+          if (animData.drawScale) this._drawGuardianHat(ctx, tower.color, -drawW / 2, foot.y - drawH, drawW / animData.frameW);
           ctx.restore();
           if (tier) drawGuardianFxFront(ctx, assets, tower.color, tier, x0, foot.y, s, fxT);
         } else {
@@ -947,6 +950,7 @@ export class BattleRenderer {
         const w = own.frameW * own.drawScale;
         const h = own.frameH * own.drawScale;
         drawImageSnapped(ctx, own.state.img, 0, 0, own.frameW, own.frameH, -w / 2, foot.y - h, w, h);
+        this._drawGuardianHat(ctx, color, -w / 2, foot.y - h, own.drawScale);
       }
     } else {
       this._drawSummonFrame(ctx, assets.summonAnims.get(`statue_summon_${color}`), frame, statueLocalX, statueLocalY, frameW, frameH);
@@ -954,6 +958,14 @@ export class BattleRenderer {
     this._drawSummonFrame(ctx, assets.summonAnims.get(`pillar_front_${color}`), frame, pillarLocalX, pillarLocalY, pillarW, pillarH);
 
     ctx.restore();
+  }
+
+  // 겨울 산타 모자 - 가디언 몸과 같은 (반전된) 변환 안에서, 시트 프레임 왼쪽 위 (x, y)·배율 s 기준.
+  _drawGuardianHat(ctx, color, x, y, s) {
+    const img = this._winter.guardianHat(color);
+    if (!img) return;
+    const g = this._winter.cfg.guardianHats;
+    drawImageSnapped(ctx, img, x + g.offsetX * s, y + g.offsetY * s, g.w * s, g.h * s);
   }
 
   _drawSummonFrame(ctx, animEntry, frame, x, y, w, h) {
@@ -1384,7 +1396,9 @@ export class BattleRenderer {
       if (enemy.effects?.stun.time > 1e-9) fxState.stunNow ??= now;
       else fxState.stunNow = null;
       const walkNow = battleState?.isEnemyFrozen?.(enemy) ? this._freezeNow : fxState.stunNow ?? now;
-      const frame = loadedFrames && loadedFrames.length > 0 ? loadedFrames[Math.floor((walkNow + hashOffset(String(enemy.id))) / walkFrameMs) % loadedFrames.length] : null;
+      const frameIndex = loadedFrames?.length ? Math.floor((walkNow + hashOffset(String(enemy.id))) / walkFrameMs) % loadedFrames.length : 0;
+      const frame = loadedFrames?.length ? loadedFrames[frameIndex] : null;
+      const winterKind = frame ? this._winter.kind(enemy) : 'plain';
 
       let visualHeight;
       let drawX = baseDrawX;
@@ -1405,6 +1419,8 @@ export class BattleRenderer {
         const pack = enemy.anim?.pack ?? 'other';
         const facing = rules.facing?.[pack] ?? rules.facing?.other ?? 'right';
         const flip = facing === 'right'; // 원본이 오른쪽을 보면 왼쪽으로 걷는 적은 반전해야 함.
+        // 겨울 눈가루 = 몸+눈가루를 구운 그림으로 바꿔 그린다(번쩍임·사망 디졸브도 같은 그림이라 같이 움직인다).
+        const bodyImg = winterKind === 'dust' ? this._winter.dusted(frame.img) : frame.img;
         // 성벽에 닿는 지점은 화면상 왼쪽(걸어오는 방향의 앞쪽) - 원본 이미지 좌우 폭이 아니라
         // 실제로 그려지는(투명 아닌) 앞쪽 가장자리가 벽면에 닿도록 중심을 뒤로 밀어준다.
         const frontTrim = (flip ? frame.rightTrim : frame.leftTrim) ?? 0;
@@ -1419,7 +1435,7 @@ export class BattleRenderer {
           // 마지막 프레임 그대로(반전 포함) 재 흩어짐 - 위치는 밀림을 뺀 자리.
           const restX = drawX - shiftX + knockX;
           this._monsterFx.die(enemy, {
-            id: enemy.id, img: frame.img, flip, scale, sx: Math.round(restX - w / 2), sy: Math.round(pos.y - h),
+            id: enemy.id, img: bodyImg, flip, scale, sx: Math.round(restX - w / 2), sy: Math.round(pos.y - h),
             footX: uiCenterX + knockX, footY: pos.y, bodyY: pos.y - visualHeight / 2, big: isBigMonster(frameW, frameH, enemy.rank),
           }, now, assets);
         } else {
@@ -1429,8 +1445,11 @@ export class BattleRenderer {
           // 엘리트·보스 외곽선: 프레임별로 구워 둔 1px 윤곽을 몸 뒤에(shadowBlur 없이 - 31행).
           if (outline) drawImageSnapped(ctx, rankOutline(frame.img, outline), -w / 2 - scale, -h - scale, w + 2 * scale, h + 2 * scale);
           // 맞은 직후 flashMs 동안 번쩍 버전(flashMap, 프레임별 캐시).
-          const img = (hitEvent && hitEvent.elapsedMs < flashMs) || fxState.flashUntil > now ? this._monsterFx.flashImage(frame.img, assets) : frame.img;
+          const img = (hitEvent && hitEvent.elapsedMs < flashMs) || fxState.flashUntil > now ? this._monsterFx.flashImage(bodyImg, assets) : bodyImg;
           drawImageSnapped(ctx, img, -w / 2, -h, w, h); // anchor: feet(아래 가운데) - pos.y가 발 위치.
+          // 겨울 산타 모자 - 원본 좌표 그대로, 몸과 같은 반전·배율. 번쩍임은 몸만(모자는 그대로). 체력바는 아래에서 그 위에.
+          const hat = winterKind === 'santa' ? this._winter.monsterHat(enemy.type, frameIndex) : null;
+          if (hat) drawImageSnapped(ctx, hat.img, -w / 2 + hat.x * scale, -h + hat.y * scale, hat.w * scale, hat.h * scale);
           // 서리 고래 빙결 - 이 적 한 마리에만 모래시계와 같은 회색 체커 디더(빙결 시간 동안).
           if (enemy.spiritFreeze > 0) {
             ctx.fillStyle = ditherPattern(ctx, '#6a6672');

@@ -12,6 +12,7 @@
 import { loadImage } from './assetLoader.js';
 import { formatNum } from './formatNum.js';
 import { LayeredBg, bobAt } from './layeredBg.js';
+import { loadWinter } from './winter.js';
 import { getFontString } from '../config/fonts.js';
 import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton, drawGoogleButton } from './uiKit.js';
 import { t, getLocale, setLocale, localized, localeName, LOCALE_IDS } from '../config/i18n.js';
@@ -331,6 +332,8 @@ export class MainMenuScreen {
     this.compStatus = null; // main.js compStatus() - 경쟁 모드 버튼(열림·남은 입장·잠김 이유)
     this.compLaunch = null; // config/ranking.json launch - 출시 기념 안내 팝업 글자(main.js)
 
+    // 겨울 연출(winter.js 기간 판정) - 기간 밖·꺼짐이면 이미지도 안 받는다.
+    loadWinter().then((w) => w && this.bgLayers.setWinter(w));
     fetchJson('assets/menu/manifest.json').then((m) => {
       this.manifest = m;
       // 받침대 반복 조각은 배경 조각과 같은 시계·규칙이라 pieces 끝에 붙인다(배경 조각 다음, sparks 전).
