@@ -11,3 +11,6 @@ export const GAME_INFO = {
     refund: 'https://hansb81.github.io/Gem-Guardians/refund.html',
   },
 };
+
+// 문서마다 <article id="ko|en|ja">가 있다 - 한국어가 아니면 그 언어 부분으로 연다(한국어는 맨 위 = 원문).
+export const legalUrl = (key, locale) => GAME_INFO.links[key] + (locale === 'ko' ? '' : `#${locale}`);

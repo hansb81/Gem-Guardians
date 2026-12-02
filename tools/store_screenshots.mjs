@@ -8,22 +8,30 @@ import { join } from 'node:path';
 
 // --toss = 앱인토스 미리보기 636x1048(캡션 띠·글씨는 같은 비율로 줄임).
 const toss = process.argv.includes('--toss');
-// --en = 영어 화면·캡션 5장(랭킹은 가짜 순위표라 뺌). -> store/screenshots/play_en_1080x1920/
-const en = process.argv.includes('--en');
+// --en / --ja = 영어·일본어 화면·캡션 5장(랭킹은 가짜 순위표라 뺌). -> store/screenshots/play_en_1080x1920/, play_ja_…
+const lang = process.argv.includes('--en') ? 'en' : process.argv.includes('--ja') ? 'ja' : 'ko';
+const en = lang !== 'ko'; // 외국어 = 랭킹 장 빼기
 const base = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'http://localhost:5199/';
 const [OW, OH] = toss ? [636, 1048] : [1080, 1920];
-const RAW = join(tmpdir(), `gg-store-raw${toss ? '-toss' : ''}${en ? '-en' : ''}`);
-const OUT = `store/screenshots/${toss ? 'toss' : 'play'}${en ? '_en' : ''}_${OW}x${OH}`;
+const RAW = join(tmpdir(), `gg-store-raw${toss ? '-toss' : ''}${en ? `-${lang}` : ''}`);
+const OUT = `store/screenshots/${toss ? 'toss' : 'play'}${en ? `_${lang}` : ''}_${OW}x${OH}`;
 mkdirSync(RAW, { recursive: true });
 mkdirSync(OUT, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 캡션 띠 높이(1080 기준 240px). 게임 화면은 그 아래 OW x (OH - BAND).
 const BAND = Math.round((240 * OW) / 1080 / 2) * 2;
-const FONT = Math.round(((en ? 55 : 66) * OW) / 1080); // 영어 캡션은 글자 수가 많아 한 단계 작게(11px x5)
+const FONT = Math.round(((lang === 'en' ? 55 : 66) * OW) / 1080); // 영어 캡션은 글자 수가 많아 한 단계 작게(11px x5)
 const W = OW / 2, H = (OH - BAND) / 2; // CSS px, dpr 2
 
-const SHOTS = en ? [
+const SHOTS = lang === 'ja' ? [
+  // shortcut: 일본어 캡션은 원어민 감수 전 초안(docs/ja-review.md)
+  ['01_menu', '忘却の地下神殿を守れ'],
+  ['02_battle', 'ジェムをそろえて魔法を放て！'],
+  ['03_combo', '特殊ジェムのコンボで一掃！'],
+  ['04_boss', '10階ごとに待ち受けるボス'],
+  ['05_spirit', '精霊と共にもっと強く'],
+] : en ? [
   ['01_menu', 'Guard the Forgotten Shrine'],
   ['02_battle', 'Match gems, unleash magic!'],
   ['03_combo', 'Combine gems, wipe them out!'],
@@ -46,7 +54,7 @@ async function open(query = '') {
   await page.route(/supabase\.co/, (r) => r.abort()); // 운영 서버에 손님 계정을 만들지 않는다
   await page.goto(`${base}?dev=1${query}`);
   await page.waitForFunction(() => window.__gg, null, { timeout: 30000 });
-  if (en) await page.evaluate(async () => (await import('/src/config/i18n.js')).setLocale('en'));
+  if (en) await page.evaluate(async (l) => (await import('/src/config/i18n.js')).setLocale(l), lang);
   await page.addStyleTag({ content: 'body > div:not(#banner-slot), body > button { display: none !important; }' }); // 개발 패널·치트 버튼 숨김
   await page.waitForFunction(() => window.__gg.titleScreen.tapReady, null, { timeout: 60000 });
   await wait(1500);
@@ -58,6 +66,7 @@ async function open(query = '') {
     g.playerState.gold = 128450;
     g.playerState.diamonds = 1250;
     g.playerState.ranking.profile.nickname ||= '수호자';
+    for (let f = 10; f <= 100; f += 10) g.playerState.story.seen.push(`boss${f}`); // 스토리 보스 대사가 보스 장면을 덮지 않게
   });
   return page;
 }

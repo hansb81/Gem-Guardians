@@ -18,7 +18,7 @@ import { t, getLocale, setLocale, localized, localeName, LOCALE_IDS } from '../c
 import { storage } from '../platform/storage.js';
 import { audio } from '../audio/AudioManager.js';
 import { HUD_CONFIG } from '../config/hud.js';
-import { GAME_INFO } from '../config/gameInfo.js';
+import { GAME_INFO, legalUrl } from '../config/gameInfo.js';
 import { platform, PLATFORM_ID } from '../platform/index.js';
 import { haptics } from '../platform/haptics.js';
 import { guardianFxSetting } from './guardianFx.js';
@@ -1941,7 +1941,7 @@ export class MainMenuScreen {
     for (const item of Array.isArray(body) ? body : []) {
       if (typeof item === 'object') {
         // 외부 링크가 없는 마켓(토스) - 버튼 대신 주소를 글자로.
-        lines.push(item.link && !platform.caps.externalLinks ? { text: GAME_INFO.links[item.link] } : item);
+        lines.push(item.link && !platform.caps.externalLinks ? { text: legalUrl(item.link, getLocale()) } : item);
         continue;
       }
       const wrapped = wrapText(item.replace('{versionLine}', versionLine), ABOUT.bodyW, (s) => this._measure(ctx, s, ABOUT.textSize));
@@ -1956,7 +1956,7 @@ export class MainMenuScreen {
     const by = (screenY - this._transform.offsetY) / this._transform.k;
     for (const l of this._aboutWrap?.lines ?? []) {
       const h = aboutLineH(l);
-      if (l.link && by >= y && by < y + h && platform.links.open(GAME_INFO.links[l.link])) audio.play('ui_click');
+      if (l.link && by >= y && by < y + h && platform.links.open(legalUrl(l.link, getLocale()))) audio.play('ui_click');
       y += h;
     }
   }

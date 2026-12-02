@@ -6,7 +6,7 @@
 // 현금 상품은 src/shop/iap.js purchase()가 성공한 뒤에만 buyProduct를 부른다.
 import { getFontString } from '../config/fonts.js';
 import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton } from './uiKit.js';
-import { t } from '../config/i18n.js';
+import { t, getLocale } from '../config/i18n.js';
 import { audio } from '../audio/AudioManager.js';
 import { RAILS, buildRail, buyProduct, grantPaidProduct, reclaimPaidProduct, revokePaidProduct, hasNewPack, refreshOffers, rolloverDay, walletOf } from '../core/shop/shop.js';
 import { purchase, restore } from '../shop/iap.js';
@@ -16,7 +16,7 @@ import { productText, gotText, fmt } from './shopText.js';
 import { formatNum } from './formatNum.js';
 import { rewardFromDelta } from './rewardPopup.js';
 import { drawImageSnapped, screen } from './screenFit.js';
-import { GAME_INFO } from '../config/gameInfo.js';
+import { GAME_INFO, legalUrl } from '../config/gameInfo.js';
 import { kstDate } from '../core/kst.js';
 import { wrapText } from './wrapText.js';
 
@@ -865,7 +865,7 @@ export class ShopScreen {
       src.push(...t('shop.refundPop.lines'), ...(m[platform.id] ? [m[platform.id]] : Object.values(m)));
       src.push(t('shop.refundPop.ask'), t('shop.refundPop.contact', { email: GAME_INFO.contactEmail || t('shop.refundPop.noEmail') }));
     } else src.push(t('shop.termsPop.body'));
-    if (!ext) src.push(t('shop.refundPop.url', { url: GAME_INFO.links[pop.kind] }));
+    if (!ext) src.push(t('shop.refundPop.url', { url: legalUrl(pop.kind, getLocale()) }));
     const lines = src.flatMap((str, i) => {
       const indent = str.startsWith('  ') ? 18 : 0;
       const url = !ext && i === src.length - 1;
@@ -936,7 +936,7 @@ export class ShopScreen {
     } else if (hit(b.full)) {
       this._pressed = 'lfull';
       audio.play('ui_click');
-      platform.links.open(GAME_INFO.links[this.legalPop.kind]);
+      platform.links.open(legalUrl(this.legalPop.kind, getLocale()));
     } else if (hit(b.x.hit) || !inRect(bx, by, [POP.x, L.top, POP.w, L.h])) {
       this._pressed = hit(b.x.hit) ? 'px' : null;
       audio.play('ui_cancel');
@@ -1259,7 +1259,7 @@ export class ShopScreen {
       audio.play('ui_click');
       if (parts[i] === 'restore') this._restore();
       else if (parts[i] === 'refund') this._openLegalPop('refund'); // 웹으로 바로 가지 않고 게임 안 짧은 안내부터
-      else if (!platform.links.open(GAME_INFO.links.terms)) this._openLegalPop('terms'); // 외부 링크가 없는 마켓(토스)
+      else if (!platform.links.open(legalUrl('terms', getLocale()))) this._openLegalPop('terms'); // 외부 링크가 없는 마켓(토스)
       return;
     }
     if (drag.bx < CARD.x || drag.bx >= CARD.x + CARD.w) return;
