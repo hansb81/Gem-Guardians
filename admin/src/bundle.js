@@ -101,7 +101,7 @@ export function bundleText(b) {
   for (const f of b.flags ?? []) out.push(f === 'slot4' ? '4번째 슬롯' : f === 'adFree' ? '광고 제거' : f);
   (b.levels?.towers ?? []).forEach((v, i) => v && out.push(`${TOWERS[i]} 최소 Lv ${v}`));
   if (b.levels?.floor) out.push(`최소 ${b.levels.floor}층`);
-  return out.join(', ');
+  return out.join(', ') || '공지(보상 없음)';
 }
 
 // 확인창 빨간 줄(§4-1): 다이아 10,000 이상·플래그·레벨.
