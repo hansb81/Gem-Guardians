@@ -11,6 +11,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { NOTIFY_ID_MIN, NOTIFY_ID_MAX } from '../../notify/plan.js';
 import { t } from '../../config/i18n.js';
 import web from '../web/index.js';
+import { readPlayUpdate } from './playUpdate.js';
 import androidCfg from '../../../config/platform.android.json';
 import iosCfg from '../../../config/platform.ios.json';
 
@@ -27,6 +28,23 @@ const isOneStore = __PLATFORM__ === 'onestore';
 const isPlay = __PLATFORM__ === 'android';
 const PLAY_ID = 'com.teamsdb.gemguardians';
 const iapModule = isOneStore ? import('./iap/onestore.js') : import('./iap/play.js');
+// 새 버전 안내(docs/app-update.md §3). Play 인앱 업데이트는 Play 빌드만, 원스토어 상품ID는 원스토어 빌드만 번들에 들어간다.
+const appUpdateModule = isPlay ? import('@capawesome/capacitor-app-update') : null;
+const onestoreId = isOneStore ? import('../../../config/platform.onestore.json').then((m) => m.default.onestore?.productId ?? '') : Promise.resolve('');
+let updateReadyCb = null;
+let updateListening = false;
+
+// 마켓 앱 주소를 열고, 1.5초 안에 화면이 안 넘어가면(마켓 앱 없음 - Capacitor가 실패를 삼킨다) 웹 주소로.
+function openWithFallback(appUrl, webUrl) {
+  let left = false;
+  const onHide = () => (left ||= document.hidden);
+  document.addEventListener('visibilitychange', onHide);
+  web.links.open(appUrl);
+  setTimeout(() => {
+    document.removeEventListener('visibilitychange', onHide);
+    if (!left && !document.hidden) web.links.open(webUrl);
+  }, 1500);
+}
 
 // 적응형 배너(앵커) 높이 추정 - 폭/6.4, 50~90 그리고 화면 높이 15% 이하(Google 적응형 배너 규칙).
 // shortcut: 실제 높이는 SizeChanged로 오지만, 자리(배율)는 이 추정으로 미리 고정한다 - 차이가 크면 실기기에서 보정.
@@ -329,17 +347,70 @@ const platform = {
 
   links: {
     ...web.links,
-    // Play 앱(market:)을 열고, 1.5초 안에 화면이 안 넘어가면(Play 앱 없음 - Capacitor가 실패를 삼킨다) 웹 주소로.
+    // 자기 마켓 상품 페이지. Play = market:, 원스토어 = onestore: (상품ID가 비어 있으면 아무것도 안 함). iOS는 아직 없음.
     openStore() {
+      if (isPlay) openWithFallback(`market://details?id=${PLAY_ID}`, `https://play.google.com/store/apps/details?id=${PLAY_ID}`);
+      else if (isOneStore) {
+        onestoreId.then((id) => id && openWithFallback(`onestore://common/product/${id}`, `https://m.onesto.re/${id}`));
+      }
+    },
+  },
+
+  // 새 버전 안내(docs/app-update.md §3). Play = 인앱 업데이트(단계 출시 중·Play 밖 설치면 받을 수 없음 -> 스토어 페이지),
+  // 원스토어 = 상품 페이지(인앱 업데이트 API 없음), iOS = 아직 없음(서버 숫자 0 = 판정이 늘 none).
+  update: {
+    async check() {
+      if (!isPlay) return { available: isOneStore };
+      try {
+        const mod = await appUpdateModule;
+        const { available, downloaded } = readPlayUpdate(await mod.AppUpdate.getAppUpdateInfo(), mod);
+        if (downloaded) updateReadyCb?.(); // 지난 실행에 다 받아 두고 [다시 시작]을 안 누름 - 메뉴에서 다시 묻는다
+        return { available };
+      } catch (e) {
+        warn('update check', e);
+        return { available: false };
+      }
+    },
+    async start(mode) {
+      if (isOneStore) {
+        if (!(await onestoreId)) return false;
+        platform.links.openStore();
+        return true;
+      }
+      if (!isPlay) return false;
+      try {
+        const { AppUpdate, AppUpdateAvailability, FlexibleUpdateInstallStatus } = await appUpdateModule;
+        const info = await AppUpdate.getAppUpdateInfo(); // start 전에 꼭 불러야 한다(플러그인 규칙)
+        const can = info.updateAvailability === AppUpdateAvailability.UPDATE_AVAILABLE ||
+          info.updateAvailability === AppUpdateAvailability.UPDATE_IN_PROGRESS;
+        if (can && mode === 'immediate' && info.immediateUpdateAllowed) {
+          await AppUpdate.performImmediateUpdate();
+          return true;
+        }
+        if (can && mode === 'flexible' && info.flexibleUpdateAllowed) {
+          if (!updateListening) {
+            updateListening = true;
+            await AppUpdate.addListener('onFlexibleUpdateStateChange', (st) => {
+              if (st.installStatus === FlexibleUpdateInstallStatus.DOWNLOADED) updateReadyCb?.();
+            });
+          }
+          await AppUpdate.startFlexibleUpdate();
+          return true;
+        }
+      } catch (e) {
+        warn('update start', e);
+      }
+      platform.links.openStore();
+      return true;
+    },
+    onReady: (cb) => (updateReadyCb = cb),
+    async complete() {
       if (!isPlay) return;
-      let left = false;
-      const onHide = () => (left ||= document.hidden);
-      document.addEventListener('visibilitychange', onHide);
-      web.links.open(`market://details?id=${PLAY_ID}`);
-      setTimeout(() => {
-        document.removeEventListener('visibilitychange', onHide);
-        if (!left && !document.hidden) web.links.open(`https://play.google.com/store/apps/details?id=${PLAY_ID}`);
-      }, 1500);
+      try {
+        await (await appUpdateModule).AppUpdate.completeFlexibleUpdate();
+      } catch (e) {
+        warn('update complete', e);
+      }
     },
   },
 

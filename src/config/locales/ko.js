@@ -101,6 +101,15 @@ export const ko = {
       linkedToast: 'Google 계정에 연결했어요. 이제 다른 기기에서도 이어 할 수 있어요.',
       switchedToast: 'Google 계정의 진행으로 이어 해요',
     },
+    updateForce: {
+      title: '업데이트가 필요해요', body: '새 버전에서 게임을 이어갈 수 있어요. 진행 상황은 그대로 유지돼요.', ok: '업데이트',
+      noStore: '스토어에서 업데이트해 주세요',
+    },
+    updateRecommend: {
+      title: '새 버전이 나왔어요', body: '업데이트하면 새 콘텐츠와 수정 사항이 적용돼요.', ok: '업데이트', later: '나중에',
+      row: '새 버전 {version}',
+    },
+    updateReady: { title: '업데이트 준비 완료', body: '다시 시작하면 새 버전이 적용돼요.', ok: '다시 시작' },
     linkNudge: {
       title: '진행 저장',
       body: ['진행을 Google 계정에', '안전하게 저장할까요?'],

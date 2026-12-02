@@ -104,6 +104,9 @@ const POPUP_SIZES = {
   account: [400, 380],
   deleteAccount: [440, 470],
   linkNudge: [400, 250],
+  updateForce: [440, 300], // docs/app-update.md §5-2 - X 없음
+  updateRecommend: [440, 270],
+  updateReady: [400, 230],
   compLaunch: [400, 300],
   pushAsk: [460, 380],
   pushRecheck: [420, 270],
@@ -136,6 +139,15 @@ const DEL = { bodyY: [96, 122, 148, 174], hintY: 222, input: [70, 244, 300, 52],
 // 계정 팝업 맨 아래 [계정 삭제](빨간 작은 글씨) 터치 영역.
 const ACCOUNT_DEL_HIT = [120, 312, 160, 36];
 const NUDGE = { bodyY: [100, 126], later: [40, 170, 150, 46], ok: [210, 170, 150, 46] };
+// 업데이트 안내(docs/app-update.md §5-2·5-3, 카드 왼쪽 위 기준). 본문은 bodyW로 줄바꿈.
+const UPD = {
+  bodyY: 100, lineH: 24, bodyW: 380, size: 15,
+  forceOk: [120, 200, 200, 50], verY: 272,
+  later: [40, 196, 170, 50], ok: [230, 196, 170, 50],
+  readyOk: [110, 150, 180, 50],
+};
+// 게임 정보 맨 위 "새 버전 1.0.7 [업데이트]" 줄 - 있으면 본문 스크롤 칸이 h만큼 내려간다.
+const ABOUT_UPD = { h: 56, textX: 30, textY: 110, btn: [330, 88, 120, 42] };
 const COMP_LAUNCH = { bodyY: [102, 130, 158], whenY: 196, ok: [125, 226, 150, 46] };
 const CONFLICT_CANCEL_H = 60;
 // 웹 빌드만: 설정 맨 아래 "브라우저 데이터를 지우면 진행이 사라진다" 안내 한 줄(저장이 localStorage뿐).
@@ -318,6 +330,8 @@ export class MainMenuScreen {
     this._aboutWrap = null; // { key, lines } - 배율·언어가 같으면 줄바꿈 결과를 다시 쓴다.
     this._helpImages = {}; // 이름 -> 로드 상태(도움말을 처음 열 때 그 쪽 그림만 불러온다).
     this.mailBadge = () => false; // main.js: 서버가 켜져 있으면 "안 받은 우편 있음"
+    this.update = null; // main.js: src/game/appUpdate.js appUpdate - 업데이트 팝업 문구·버전
+    this.updateRow = () => null; // main.js: 받을 수 있는 새 버전 표시 문자열(설정 빨간 점·게임 정보 줄) | null
     this.attendanceBadge = () => true; // main.js: 서버가 켜져 있으면 "오늘 받을 수 있음"
     // 서버(출석·우편·플레이어 코드) - main.js가 채운다. null = 서버 꺼짐(출석·우편은 예전 자리 팝업).
     // { att: { status, busy } | null, mail: { list, reason, busy } | null, coupon: { busy } | null, playerCode: () => string|null } - 기능 스위치가 꺼진 것은 null
@@ -594,7 +608,7 @@ export class MainMenuScreen {
     this._drawIconButton(ctx, 'attendance', layout.attendance, COLORS.gold, this.attendanceBadge());
     this._drawIconButton(ctx, 'event', layout.event, COLORS.purple, this.eventBadge());
     this._drawIconButton(ctx, 'mail', layout.mail, COLORS.bone, this.mailBadge());
-    this._drawIconButton(ctx, 'settings', layout.settings, COLORS.bg3, false);
+    this._drawIconButton(ctx, 'settings', layout.settings, COLORS.bg3, !!this.updateRow());
     this._drawIconButton(ctx, 'shop', layout.shop, COLORS.blue, false);
     const mine = this.mine();
     if (mine) {
@@ -723,6 +737,7 @@ export class MainMenuScreen {
     else if (this.popup === 'account' && this.account) this._drawAccountPopup(ctx, card);
     else if (this.popup === 'deleteAccount' && this.account) this._drawDeleteAccountPopup(ctx, card);
     else if (this.popup === 'linkNudge') this._drawNudgePopup(ctx, card);
+    else if (this.popup === 'updateForce' || this.popup === 'updateRecommend' || this.popup === 'updateReady') this._drawUpdatePopup(ctx, card);
     else if (this.popup === 'compLaunch') this._drawCompLaunchPopup(ctx, card);
     else if (this.popup === 'pushAsk') this._drawPushAsk(ctx, card);
     else if (this.popup === 'pushRecheck' || this.popup === 'pushAdConfirm') this._drawPushTwo(ctx, card);
@@ -1517,6 +1532,7 @@ export class MainMenuScreen {
 
   // X·뒤로가기로 돌아갈 곳.
   _backOf(popup) {
+    if (popup === 'exit' && this.update?.state.level === 'force') return 'updateForce'; // 종료 취소 = 업데이트 팝업으로
     if (popup === 'exit' && this.conflict) return 'saveConflict'; // 종료 확인을 취소하면 다시 고르기
     if (popup === 'deleteAccount') return 'account';
     if (popup === 'eventDetail') return 'event';
@@ -1546,6 +1562,7 @@ export class MainMenuScreen {
 
   // 꼭 골라야 하는 충돌 팝업(시작 판정) - X가 없다.
   _mustPick() {
+    if (this.popup === 'updateForce') return true; // 업데이트 필요 - 닫을 수 없음(뒤로가기 = 종료 확인)
     return this.popup === 'saveConflict' && !!this.conflict && !this.conflict.onPick;
   }
 
@@ -1819,6 +1836,41 @@ export class MainMenuScreen {
     return null;
   }
 
+  // 업데이트 안내 3종: force(X 없음, [업데이트] + 지금 → 새 버전) / recommend([나중에][업데이트]) / ready([다시 시작]).
+  _drawUpdatePopup(ctx, [cx, cy, cw]) {
+    const key = this.popup;
+    const body = t(`menu.${key}.body`);
+    const wrapKey = `${this._transform.k}|${body}`;
+    if (this._updWrap?.key !== wrapKey) this._updWrap = { key: wrapKey, lines: wrapText(body, UPD.bodyW, (str) => this._measure(ctx, str, UPD.size)) };
+    this._updWrap.lines.forEach((l, i) => this._text(ctx, l, cx + cw / 2, cy + UPD.bodyY + i * UPD.lineH, { size: UPD.size, align: 'center' }));
+    const at = (r) => [cx + r[0], cy + r[1], r[2], r[3]];
+    if (key === 'updateForce') {
+      this._drawButton(ctx, at(UPD.forceOk), 'updOk', 'btn_primary', t('menu.updateForce.ok'));
+      const st = this.update?.state;
+      const need = st?.latestVersion ?? (st?.minBuild != null ? `build ${st.minBuild}` : null);
+      if (need) this._text(ctx, `${GAME_INFO.version} → ${need}`, cx + cw / 2, cy + UPD.verY, { size: 12, align: 'center', color: COLORS.dim });
+    } else if (key === 'updateRecommend') {
+      this._drawButton(ctx, at(UPD.later), 'updLater', 'btn_secondary', t('menu.updateRecommend.later'));
+      this._drawButton(ctx, at(UPD.ok), 'updOk', 'btn_primary', t('menu.updateRecommend.ok'));
+    } else this._drawButton(ctx, at(UPD.readyOk), 'updOk', 'btn_primary', t('menu.updateReady.ok'));
+  }
+
+  // 'updateStart'(force·recommend [업데이트]) | 'updateRestart'(ready) | null. force는 바깥 탭·X 없음.
+  _updatePointerDown(x, y, card) {
+    const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
+    if (this.popup === 'updateRecommend' && pressButton(x, y, hit(UPD.later), 'cancel')) {
+      this._pressed = 'updLater';
+      this.popup = null;
+      return null;
+    }
+    const ok = { updateForce: UPD.forceOk, updateRecommend: UPD.ok, updateReady: UPD.readyOk }[this.popup];
+    if (!pressButton(x, y, hit(ok))) return null;
+    this._pressed = 'updOk';
+    const act = this.popup === 'updateReady' ? 'updateRestart' : 'updateStart';
+    if (this.popup !== 'updateForce') this.popup = null; // recommend: 닫고 계속 플레이(Play flexible은 받는 동안 그대로)
+    return act;
+  }
+
   _drawNudgePopup(ctx, [cx, cy, cw]) {
     const at = (r) => [cx + r[0], cy + r[1], r[2], r[3]];
     t('menu.linkNudge.body').forEach((l, i) => this._text(ctx, l, cx + cw / 2, cy + NUDGE.bodyY[i], { size: 14, align: 'center' }));
@@ -1872,7 +1924,7 @@ export class MainMenuScreen {
     const [cx, cy, cw] = card;
     const lines = this._aboutLines(ctx);
     const bottom = this._aboutBottom();
-    const viewH = bottom - ABOUT.viewY;
+    const viewH = bottom - this._aboutViewY();
     let contentH = 0;
     for (const l of lines) contentH += aboutLineH(l);
     this._aboutScroll = Math.max(0, Math.min(this._aboutScroll, contentH - viewH));
@@ -1880,12 +1932,12 @@ export class MainMenuScreen {
     const { offsetX, offsetY, k } = this._transform;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(offsetX + cx * k, offsetY + (cy + ABOUT.viewY) * k, cw * k, viewH * k);
+    ctx.rect(offsetX + cx * k, offsetY + (cy + this._aboutViewY()) * k, cw * k, viewH * k);
     ctx.clip();
-    let y = cy + ABOUT.viewY - this._aboutScroll;
+    let y = cy + this._aboutViewY() - this._aboutScroll;
     for (const l of lines) {
       const h = aboutLineH(l);
-      if (y + h > cy + ABOUT.viewY && y < cy + bottom) {
+      if (y + h > cy + this._aboutViewY() && y < cy + bottom) {
         if (l.link) {
           const b = ABOUT.link;
           this._panel(ctx, [cx + b[0], y + b[1], b[2], b[3]], COLORS.bg2, COLORS.bg3);
@@ -1896,6 +1948,12 @@ export class MainMenuScreen {
       y += h;
     }
     ctx.restore();
+    const row = this.updateRow();
+    if (row) {
+      const b = ABOUT_UPD.btn;
+      this._text(ctx, t('menu.updateRecommend.row', { version: row }), cx + ABOUT_UPD.textX, cy + ABOUT_UPD.textY, { size: 14, color: COLORS.title });
+      this._drawButton(ctx, [cx + b[0], cy + b[1], b[2], b[3]], 'aboutUpd', 'btn_primary', t('menu.updateRecommend.ok'));
+    }
     if (this.server) this._drawAboutNet(ctx, card);
   }
 
@@ -1918,6 +1976,11 @@ export class MainMenuScreen {
       return 'playerCodeCopy';
     }
     return null;
+  }
+
+  // 본문 스크롤 칸 위끝 - 새 버전 줄이 있으면 그 아래부터.
+  _aboutViewY() {
+    return ABOUT.viewY + (this.updateRow() ? ABOUT_UPD.h : 0);
   }
 
   _aboutBottom() {
@@ -1955,7 +2018,7 @@ export class MainMenuScreen {
   }
 
   _openAboutLinkAt(screenY) {
-    let y = this._popupCardBasis()[1] + ABOUT.viewY - this._aboutScroll;
+    let y = this._popupCardBasis()[1] + this._aboutViewY() - this._aboutScroll;
     const by = (screenY - this._transform.offsetY) / this._transform.k;
     for (const l of this._aboutWrap?.lines ?? []) {
       const h = aboutLineH(l);
@@ -2090,6 +2153,7 @@ export class MainMenuScreen {
   closePopup() {
     if (!this.popup) return false;
     if ((this.popup === 'account' || this.popup === 'deleteAccount') && this.account?.busy) return true; // 진행 중에는 닫지 않음
+    if (this.popup === 'updateForce') return false; // 닫을 수 없음 - main.js 다음 핸들러(종료 확인)로
     if (this._mustPick()) {
       const c = this.conflict;
       if (c.confirm) c.confirm = null;
@@ -2113,6 +2177,7 @@ export class MainMenuScreen {
       return null;
     }
 
+    if (this.popup === 'updateForce' || this.popup === 'updateRecommend' || this.popup === 'updateReady') return this._updatePointerDown(x, y, card);
     if (this.popup === 'help') {
       const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
       const pages = t('menu.help.pages');
@@ -2163,7 +2228,12 @@ export class MainMenuScreen {
     }
 
     if (this.popup === 'about') {
-      const view = [card[0], card[1] + ABOUT.viewY, card[2], this._aboutBottom() - ABOUT.viewY];
+      const row = this.updateRow();
+      if (row && pressButton(x, y, this._toScreen([card[0] + ABOUT_UPD.btn[0], card[1] + ABOUT_UPD.btn[1], ABOUT_UPD.btn[2], ABOUT_UPD.btn[3]]))) {
+        this._pressed = 'aboutUpd';
+        return 'updateStart';
+      }
+      const view = [card[0], card[1] + this._aboutViewY(), card[2], this._aboutBottom() - this._aboutViewY()];
       if (pointInRect(x, y, this._toScreen(view))) {
         this._drag = { scrollFromY: y, scrollStart: this._aboutScroll, key: '_aboutScroll' };
         return null;

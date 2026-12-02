@@ -98,6 +98,15 @@ export const en = {
       linkedToast: 'Linked to Google. You can now continue on other devices.',
       switchedToast: 'Continuing with your Google account progress',
     },
+    updateForce: {
+      title: 'Update required', body: 'Please update to keep playing. Your progress is safe.', ok: 'Update',
+      noStore: 'Please update from the store.',
+    },
+    updateRecommend: {
+      title: 'A new version is available', body: 'Update to get new content and fixes.', ok: 'Update', later: 'Later',
+      row: 'New version {version}',
+    },
+    updateReady: { title: 'Update ready', body: 'Restart to apply the new version.', ok: 'Restart' },
     linkNudge: {
       title: 'Save Progress',
       body: ['Keep your progress safe', 'with your Google account?'],

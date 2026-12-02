@@ -32,7 +32,7 @@ const SKILL_BUTTONS = [
 // 치트 켜기/끄기(?dev=1에서 오른쪽 위 버튼) - 끄면 패널을 숨기고 H/K 키와 배속을 끈다. 이 기기에만 기억(저장 키 'devCheats').
 export const devCheats = { on: true };
 
-export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerSpecialFx, triggerCombo, triggerShuffle, addSpecial, ranking = null, server = null, cloud = null, mine = null, review = null }) {
+export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerSpecialFx, triggerCombo, triggerShuffle, addSpecial, ranking = null, server = null, cloud = null, mine = null, review = null, update = null }) {
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;top:0;left:0;z-index:9999;background:rgba(0,0,0,0.75);color:#fff;' +
@@ -243,6 +243,16 @@ export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerS
   // 인앱 리뷰(docs/in-app-review.md) - 강제 트리거 = 조건 무시, 다음 메뉴 복귀(메뉴면 바로) 또는 다음 층 때. 결과는 콘솔 [review].
   if (review) {
     for (const [label, fn] of [['리뷰 상태 초기화', review.reset], ['리뷰 강제 트리거', review.force]]) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onclick = fn;
+      panel.append(b);
+    }
+  }
+  // 업데이트 안내(docs/app-update.md) - level 강제(마켓·하루 제한 무시, 저장 안 함), Play flexible 다운로드 끝 흉내.
+  if (update) {
+    for (const [label, fn] of [['업데이트 none', () => update.force('none')], ['업데이트 recommend', () => update.force('recommend')],
+      ['업데이트 force', () => update.force('force')], ['업데이트 다운로드 완료', update.ready]]) {
       const b = document.createElement('button');
       b.textContent = label;
       b.onclick = fn;

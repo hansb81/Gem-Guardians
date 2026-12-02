@@ -35,17 +35,18 @@ import { restore, flushPendingPurchases, startPendingPurchases } from './shop/ia
 import { storage } from './platform/storage.js';
 import { guardianFxSetting, lookGrade, fxTier } from './render/guardianFx.js';
 import { UpgradeSfx, BULK_STAGGER_MS } from './audio/upgradeSfx.js';
-import { loadServerConfig, setupServer, autoOpenAttendance, autoOpenEvent } from './game/serverUi.js';
+import { loadServerConfig, setupServer, autoOpenAttendance, autoOpenEvent, autoPopupsDone } from './game/serverUi.js';
 import { titleLoginMode, linkFromTitle } from './game/titleLogin.js';
 import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
 import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
-import { net, call, sayHello, refreshSessionUser, authClient } from './net/api.js';
+import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient } from './net/api.js';
 import { Account } from './net/account.js';
 import { pruneGrantedTx } from './core/inventory/inventory.js';
 import { kstDate } from './core/kst.js';
 import { notify, nowMs as notifyNow } from './notify/notify.js';
 import { review } from './game/reviewPrompt.js';
+import { appUpdate, RECHECK_MS } from './game/appUpdate.js';
 import { seasonAt } from './ranking/season.js';
 import { GAME_INFO } from './config/gameInfo.js';
 import { LANE_JITTER } from './render/battleRenderer.js';
@@ -215,6 +216,7 @@ function startReview(delayMs) {
 function reviewBlocked() {
   if (!playerState.tutorial?.done || tutorialRunning()) return 'tutorial';
   if (story.active || mainMenuScreen.popup || ranking.isOpen || rewardPopup.active || prep || cloudConflict || nudgeCheck || pendingNudge || compBusy) return 'popup';
+  if (appUpdate.checking || appUpdate.recDue || updateReadyDue) return 'popup'; // 업데이트 안내가 먼저(docs/app-update.md §5-3)
   return navigator.onLine === false ? 'offline' : null;
 }
 // 입력 잠금. 너무 오래면 풀되 전투는 일시정지로 - 늦게 뜬 창이 전투를 덮지 않게.
@@ -739,6 +741,62 @@ function accountAction(action) {
   else return false;
   return true;
 }
+// 최소 버전 체크(docs/app-update.md §5, 판정은 src/game/appUpdate.js). 시작하자마자 저장된 minBuild로 한 번(오프라인 시작),
+// hello 뒤에 서버 값으로 다시. force = 타이틀·메뉴에서 닫을 수 없는 팝업, recommend = 메뉴 자동 팝업(출석·이벤트) 뒤.
+let updateReadyDue = false; // Play flexible 다운로드 끝 - 메뉴에서 [다시 시작] 팝업(전투 중에는 기다림)
+appUpdate.apply(null);
+mainMenuScreen.update = appUpdate;
+mainMenuScreen.updateRow = () => (appUpdate.state.level === 'recommend' && appUpdate.available ? appUpdate.state.latestVersion ?? String(appUpdate.state.latestBuild) : null);
+platform.update.onReady(() => {
+  appUpdate.ready = true;
+  updateReadyDue = true;
+});
+// 백그라운드에서 돌아옴: force면 매번(스토어에 다녀왔을 수 있다), 아니면 마지막 판정 뒤 6시간이 지났을 때만 다시 묻는다.
+// 전투 중 복귀면 메뉴(타이틀)로 돌아왔을 때. helloUpdate = 응답의 update만 쓴다(시작 처리는 다시 안 돎).
+let updateRecheck = false;
+platform.lifecycle.onResume(() => {
+  if (appUpdate.state.level === 'force' || Date.now() - appUpdate.judgedAt >= RECHECK_MS) updateRecheck = true;
+});
+async function recheckUpdate() {
+  updateRecheck = false;
+  if (!serverUi.enabled || !net.playerId) return;
+  const res = await helloUpdate(playerState.ranking.profile.playerId, GAME_INFO.version);
+  if (res.ok) appUpdate.apply(res.update);
+}
+// force: 타이틀(로딩 끝)·메뉴에서 늘 이 팝업(종료 확인만 위에 뜰 수 있다). 전투 중이면 메뉴로 돌아올 때까지 기다린다.
+function syncForceUpdate() {
+  const p = mainMenuScreen.popup;
+  if (appUpdate.state.level !== 'force') {
+    if (p === 'updateForce') mainMenuScreen.popup = null; // 서버가 최소 빌드를 내렸다
+    return;
+  }
+  if (!titleScreen.tapReady || p === 'updateForce' || p === 'exit') return;
+  prep = null;
+  if (ranking.isOpen) ranking.close();
+  mainMenuScreen.popup = 'updateForce';
+}
+// 메뉴 자동 팝업 차례(출석·이벤트 뒤): Play 다운로드 끝 [다시 시작] -> recommend(같은 latestBuild 하루 1번·최대 3번).
+function openUpdatePopup(tutorialDone) {
+  if (!tutorialDone || mainMenuScreen.popup || !autoPopupsDone(serverUi)) return;
+  if (updateReadyDue) {
+    updateReadyDue = false;
+    mainMenuScreen.popup = 'updateReady';
+  } else if (appUpdate.recDue && appUpdate.state.level === 'recommend') {
+    appUpdate.markShown();
+    mainMenuScreen.popup = 'updateRecommend';
+  }
+}
+// 팝업·게임 정보 줄의 버튼. 'updateStart' = 다운로드가 끝났으면 재시작, 아니면 마켓별 업데이트(열 곳이 없으면 안내 토스트).
+function updateAction(action) {
+  if (action === 'updateRestart' || (action === 'updateStart' && appUpdate.ready)) {
+    platform.update.complete();
+    return true;
+  }
+  if (action !== 'updateStart') return false;
+  appUpdate.start().then((ok) => ok || (scene === 'title' ? titleScreen : mainMenuScreen).showToast(t('menu.updateForce.noStore')));
+  return true;
+}
+
 // 연결 권유(docs/auth.md §8 끝): 15층 첫 클리어 뒤 메뉴 복귀 1번, 첫 결제 지급 직후 1번. 게스트·로그인 수단·서버 켜짐일 때만.
 let nudgeCheck = false;
 let pendingNudge = null;
@@ -790,6 +848,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
 
   serverUi = { ...serverUi, ...setupServer(serverConfig, { menu: mainMenuScreen, rewardPopup, player: playerState, dev: DEV_MODE, beforeStart: accountRedirect }) };
   serverUi.started?.then(() => (titleNetReady = true));
+  serverUi.ready?.then(() => appUpdate.apply(net.hello?.update ?? null)); // hello 판정(못 닿았으면 저장된 minBuild로)
   if (balanceData.spirits) spiritEnv = { cfg: balanceData.spirits, floorReward: () => normalFloorReward(balanceData, playerState.bestFloor) };
   controller = new BattleController({
     balance: balanceData.balance,
@@ -929,6 +988,13 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       addSpecial: devAddSpecial,
       ranking: ranking.service ? ranking.dev() : null,
       server: serverUi.devToggle,
+      update: {
+        force: (level) => appUpdate.devForce(level),
+        ready: () => {
+          appUpdate.ready = true;
+          updateReadyDue = true;
+        },
+      },
       review: {
         reset: () => review.devReset(),
         force: () => {
@@ -1422,7 +1488,9 @@ canvas.addEventListener('pointerdown', (e) => {
   if (scene === 'title') {
     // 뒤로가기로 연 종료 확인이 떠 있으면 그 모달 입력만(문 열림 안 함).
     if (mainMenuScreen.popup) {
-      if (mainMenuScreen.handlePointerDown(frameX(e), frameY(e)) === 'exitApp') platform.lifecycle.exit();
+      const act = mainMenuScreen.handlePointerDown(frameX(e), frameY(e));
+      if (act === 'exitApp') platform.lifecycle.exit();
+      else updateAction(act);
       return;
     }
     const hit = titleScreen.hitLogin(frameX(e), frameY(e));
@@ -1460,7 +1528,7 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (action === 'openShopGold') enterShop('dia', 'goldex');
     else if (action === 'openShopDia') enterShop('dia');
     else if (action === 'exitApp') platform.lifecycle.exit();
-    else if (!accountAction(action)) serverUi.handleMenuAction(action);
+    else if (!updateAction(action) && !accountAction(action)) serverUi.handleMenuAction(action);
     return;
   }
 
@@ -2055,6 +2123,10 @@ function loop(now) {
   const rawDtMs = Math.min(64, now - lastTime);
   const dt = Math.min((now - lastTime) / 1000, MAX_DT_SEC) * timeScale;
   lastTime = now;
+  if (scene === 'title' || scene === 'menu') {
+    if (updateRecheck) recheckUpdate();
+    syncForceUpdate();
+  }
 
   if (scene === 'title') {
     syncTitleLogin();
@@ -2127,7 +2199,7 @@ function loop(now) {
       else if (!mainMenuScreen.popup) {
         const push = notify.nextPopup({ tutorialDone: done, attClaimed: !!serverUi.att?.status?.claimedToday });
         if (push) mainMenuScreen.openPushPopup(push);
-        else autoOpenAttendance(serverUi.att, mainMenuScreen, done) || autoOpenEvent(serverUi, mainMenuScreen, done);
+        else if (!autoOpenAttendance(serverUi.att, mainMenuScreen, done) && !autoOpenEvent(serverUi, mainMenuScreen, done)) openUpdatePopup(done);
       }
     }
     // 소급 지급한 보스 정령(inv.pendingSpiritNotice) - 메뉴에서 다른 팝업이 없을 때 한 번 보여 주고 비운다.

@@ -78,6 +78,14 @@ export default createPlatform({
     // 웹의 env() insets는 창 크기·방향이 바뀔 때만 달라지고, 그때는 main.js가 resize로 이미 다시 배치한다(중복 배치 방지).
     onInsetsChange: () => {},
   },
+  // 웹 = 새 파일을 다시 받는 것뿐(recommend는 안 띄움 - appUpdate.judgeUpdate).
+  update: {
+    check: async () => ({ available: true }),
+    async start() {
+      location.reload();
+      return true;
+    },
+  },
   links: {
     open(url) {
       window.open(url, '_blank', 'noopener');

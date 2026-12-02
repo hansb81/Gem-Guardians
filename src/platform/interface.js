@@ -57,6 +57,11 @@
  *   onBack cb가 true를 돌려주면 게임이 처리한 것(앱 종료/뒤로 안 함). exit = 앱(미니앱) 닫기 - 종료 확인 모달의 "종료".
  * @property {{ getInsets():Insets, onInsetsChange(cb:(insets:Insets) => void):void }} layout
  * @property {{ open(url:string):boolean, openStore():void }} links   caps.externalLinks=false면 아무것도 안 하고 false. openStore = 자기 마켓 상품 페이지(지금은 Play만)
+ * @property {{ check():Promise<{available:boolean}>, start(mode:'flexible'|'immediate'):Promise<boolean>, onReady(cb:() => void):void, complete():Promise<void> }} update
+ *   새 버전 안내(docs/app-update.md §3). check = 스토어에서 지금 받을 수 있는지(Play: 인앱 업데이트 정보 - 단계 출시 중이면 false,
+ *   그 밖 = true). start = flexible(받는 동안 계속 플레이) | immediate(스토어 전체 화면 설치 후 재시작). Play는 인앱 업데이트,
+ *   안 되면 openStore. 원스토어 = 상품 페이지, 웹 = 새로고침. false = 열 곳이 없음(원스토어 상품ID 없음) - 게임이 안내 토스트.
+ *   onReady = flexible 다운로드 끝(Play만) -> complete()로 설치·재시작. 기본값은 아무것도 안 함(check = 받을 수 없음).
  * @property {() => Promise<void>} requestReview   Play 인앱 리뷰 창(docs/in-app-review.md). caps.inAppReview = Play 빌드만, 나머지는 아무것도 안 함. 실패해도 resolve.
  * @typedef {{ id:number, channel:'rewards'|'events', atMs:number, title:string, body:string, route:string }} LocalNote
  * @property {{ isSupported():boolean, getPermission():Promise<'granted'|'denied'|'prompt'>, requestPermission():Promise<'granted'|'denied'|'prompt'>,
@@ -95,6 +100,7 @@ export function defaultPlatform() {
     layout: { getInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), onInsetsChange: noop },
     links: { open: () => false, openStore: noop },
     requestReview: resolved(undefined),
+    update: { check: resolved({ available: false }), start: resolved(false), onReady: noop, complete: resolved(undefined) },
     notifications: {
       isSupported: () => false,
       getPermission: resolved('denied'),

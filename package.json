@@ -37,6 +37,7 @@
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/preferences": "^8.0.1",
+    "@capawesome/capacitor-app-update": "^8.1.1",
     "@capgo/capacitor-social-login": "8.7.9",
     "@revenuecat/purchases-capacitor": "^14.1.0",
     "@supabase/supabase-js": "^2.119.0"

@@ -115,3 +115,20 @@
   C단계 관리자 화면에서 null/0은 "옛 앱(16 이하)"으로 표시.
 - 웹: 서버는 판정대로 recommend도 내려준다. 웹에서 recommend를 띄우지 않는 것은 B단계 앱이 한다.
 - 마이그레이션 `20261202020000_app_versions.sql`.
+
+## 10. B단계 판정 (2026-12-02)
+- Play flexible 다운로드 끝 = 토스트 대신 닫을 수 있는 작은 팝업 "업데이트 준비 완료" [다시 시작](토스트에 버튼이 없어서).
+  다 받아 두고 [다시 시작]을 안 누른 채 껐다 켜면 `update.check()`가 installStatus DOWNLOADED를 보고 다시 띄운다.
+  본문 ko "다시 시작하면 새 버전이 적용돼요." / en "Restart to apply the new version." / ja "再起動すると新しいバージョンが適用されます。"
+- 원스토어 상품ID가 비었을 때 [업데이트] = 토스트 "스토어에서 업데이트해 주세요" / "Please update from the store." / "ストアからアップデートしてください。"
+- force 팝업 아래 버전 줄 = `현재 버전 → latestVersion`(최소 빌드의 버전 문자열은 서버에 없음), latestVersion이 없으면 `build {minBuild}`.
+- 복귀 재확인: force면 복귀할 때마다, 아니면 마지막 판정 뒤 6시간이 지났을 때. 전투 중 복귀면 메뉴(타이틀)로 돌아왔을 때 부른다.
+  hello를 다시 부르되(`helloUpdate`) **응답의 update만** 쓴다 - net.hello·features는 그대로라 클라우드 세이브 판정·미지급 복구·자동 팝업이 다시 돌지 않는다.
+- 전투 중에 force가 되면 메뉴로 돌아올 때까지 기다린다. 메뉴에서 force를 띄울 때 정비·랭킹 창은 닫는다.
+- 원스토어 `update.check()` = 늘 받을 수 있음(확인 API 없음) - §6-1(출시 100% 확인 뒤 최신 빌드 올리기)을 꼭 지킨다.
+- iOS `update` = 받을 수 없음, 아무것도 안 함. 웹 = 새로고침(recommend는 안 띄움).
+- 이벤트 목록을 못 받았으면 이벤트 자동 팝업 차례는 끝난 것으로 보고 recommend를 띄운다.
+- 설정 빨간 점·게임 정보 "새 버전" 줄 = recommend이고 받을 수 있을 때만.
+- 개발 패널의 level 강제는 기기에 저장하지 않는다(다음 실행에 force가 남지 않게).
+- 기기 저장 키 `appUpdate` = { minBuild, rec: { build, day(KST), n } } - 클라우드 세이브와 따로.
+- Play 플러그인 `@capawesome/capacitor-app-update@^8.1.1`(Capacitor 8). 원스토어 `config/platform.onestore.json` onestore.productId = 0001013833.
