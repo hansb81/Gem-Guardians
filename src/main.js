@@ -19,7 +19,7 @@ import { setupSfxTestPanel } from './game/sfxTestPanel.js';
 import { audio, bgmForScene } from './audio/AudioManager.js';
 import { ANIMATION_DURATIONS_MS } from './config/animation.js';
 import { computeScreenFit, FRAME_LOGICAL_W } from './render/screenFit.js';
-import { t, tOr, setLocale, deviceLocale } from './config/i18n.js';
+import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
 import { FONT_LOAD_SPECS } from './config/fonts.js';
 import { towerAttack, normalFloorReward } from './core/economy/economy.js';
 import { compLock } from './core/comp/endless.js';
@@ -67,7 +67,8 @@ if (DEV_ALLOWED) {
 }
 
 // 설정 > 언어에서 고른 값이 우선, 없으면 기기 언어(저장하지 않아 기기 언어를 바꾸면 따라간다).
-setLocale(storage.load('locale') ?? deviceLocale(navigator.languages?.length ? navigator.languages : [navigator.language]));
+const savedLocale = storage.load('locale'); // 숨긴 언어(ja)를 골라 둔 사람은 처음처럼 기기 언어로
+setLocale(LOCALE_IDS.includes(savedLocale) ? savedLocale : deviceLocale(navigator.languages?.length ? navigator.languages : [navigator.language]));
 const canvas = document.getElementById('game-canvas');
 
 // 자동재생 정책(첫 입력에서 resume) + 탭 숨김 시 suspend. 에셋 로드보다 먼저 걸어 둬야

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ko } from '../src/config/locales/ko.js';
 import { en } from '../src/config/locales/en.js';
 import { ja } from '../src/config/locales/ja.js';
-import { localized, deviceLocale } from '../src/config/i18n.js';
+import { localized, deviceLocale, LOCALE_IDS } from '../src/config/i18n.js';
 import { wrapText } from '../src/render/wrapText.js';
 
 const flat = (o, p = '', out = {}) => {
@@ -31,10 +31,12 @@ test('localized: 지금 언어 -> 영어 -> 한국어', () => {
   assert.equal(localized(undefined, 'ja'), '');
 });
 
-test('deviceLocale: 기기 선호 순서대로 가진 언어, 없으면 영어', () => {
-  assert.equal(deviceLocale(['ja-JP', 'en-US']), 'ja');
+test('deviceLocale: 기기 선호 순서대로 가진 언어, 없으면 영어 - 숨긴 ja는 건너뜀', () => {
+  assert.equal(deviceLocale(['ja-JP', 'en-US']), 'en');
+  assert.equal(deviceLocale(['ja-JP', 'ko-KR']), 'ko');
+  assert.ok(!LOCALE_IDS.includes('ja'));
   assert.equal(deviceLocale(['ko-KR']), 'ko');
-  assert.equal(deviceLocale(['fr-FR', 'ja']), 'ja');
+  assert.equal(deviceLocale(['fr-FR', 'ja']), 'en');
   assert.equal(deviceLocale(['zh-CN']), 'en');
   assert.equal(deviceLocale([]), 'en');
   assert.equal(deviceLocale(undefined), 'en');
