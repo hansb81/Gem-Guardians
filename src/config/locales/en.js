@@ -708,7 +708,7 @@ export const en = {
   },
   // Local notifications (docs/notifications.md) - promotional (events) titles get adPrefix, bodies end with optOut.
   notify: {
-    adPrefix: '[Ad] ',
+    adPrefix: '(광고) [Ad] ', // 한국 정보통신망법 §50 - 언어와 상관없이 (광고)를 붙인다(언어 ≠ 사는 나라)
     optOut: ' · Opt out: Settings > Notifications',
     stones: 'Spirit Stones',
     n1: { title: "Today's check-in reward", body: "The guardians have today's reward ready." },

@@ -1,0 +1,44 @@
+# 일본어(ja.js) 감수 메모 (2026-12-02)
+
+원어민 감수 전에 Claude Code가 en/ko와 대조해 미리 본 결과. **원어민 감수와 법률 검토를 대신하지 않는다.**
+감수자는 아래 "반영한 것"이 맞는지, "남은 것"을 고칠지 본다. 스토리(story.*)는 작가 대본(story-ja.md) 그대로라 오타만 본다.
+
+## 결정 (사용자, 2026-12-02)
+- 구매 안내 미성년(`shop.notice.minor`): 나이를 빼고 「未成年の方は…」. 한국(만 19세)·일본(18세 미만) 어느 법이 적용돼도 틀리지 않게. ko·en·약관은 한국 민법 기준 만 19세 그대로.
+- 광고성 알림 표기(`notify.adPrefix`): 언어와 상관없이 `(광고)`를 붙인다 - ko `(광고)`, en `(광고) [Ad]`, ja `(광고)【広告】`. 언어 설정이 사는 나라와 다를 수 있어서(정보통신망법 §50). docs/notifications.md §2·§5.
+- 계정 삭제 뒤 플레이어 ID: 서버를 처리방침에 맞춤(20261202010000_delete_scrub.sql - 결제 원본·서버 로그의 ID를 'deleted'로).
+
+## 반영한 것 (높음·중간)
+| 키 | 전 | 후 |
+|---|---|---|
+| shop.notice.refund, shop.withdraw.* | 申込みを撤回 / 撤回できません | 購入の取り消し(返金) / 取り消し(返金)できません (한국 법률어 '청약철회' 직역을 풀어 씀) |
+| shop.withdraw.slot4 | 虹を使うと | 虹の結晶を使うと (팩 구성품 아이템) |
+| menu.icon.mail, menu.mail.title, net.mail.empty, help 우편 줄 | メール | プレゼント / プレゼントボックス (환불 안내의 メール=이메일과 구분) |
+| menu.deleteAccount.body | 法律により | 関係法令に基づき |
+| 기간·리셋 표기 5곳 | (韓国時間) | (日本時間) (같은 UTC+9) |
+| menu.icon.attendance | ログイン | ログボ (계정 로그인과 구분) |
+| menu.saveConflict.paidConfirm | 4番目のスロット | 4番目の枠 |
+| menu.saveConflict.statue | 石像Lv合計 | 守護者Lv合計 |
+| spirit.effect.cascade·paint | %p | pt |
+| spirit.grade.epic, help 정령 등급 | 英雄 | エピック |
+| menu.pushRecheck.body | 通知の受信を続けますか？ | お得・イベント通知の受信を続けますか？ (광고성 동의만 묻는 화면) |
+| notify.n5.title | シーズンが今夜0時に終了 | 今夜24時にシーズン終了 |
+| menu.coupon.err.platform | この版では | このストアでは |
+| mine.vein.amethyst | 紫水晶鉱脈 | アメジスト鉱脈 |
+| net.att.claimed, net.mail.claimed | 受取済 | 受取済み |
+
+## 남은 것 (낮음 - 감수 때 판단)
+- spirit.name.sup_clock ぜんまい精霊 → ぜんまいの精霊(다른 정령은 〜の精霊)
+- shop.hdr.color.note …付与 · 最初から → …最初から使用可
+- shop.withdraw.diaFirst 再度は受け取れません → 再び受け取ることはできません
+- notify.n4.title {name} 明日終了 → {name}は明日終了
+- notify.onBlocked オン(端末オフ) → オン(端末でオフ)
+- help 경쟁 점수 到達ウェーブ x 1000 → ×
+- menu.about.body 自社で制作 → 独自に制作
+- title.tap 画面をタップ → タップしてスタート
+- menu.deleteAccount.body 定期購読 → サブスクリプション
+- 긴 문구 기기 확인: 「ブラウザのデータを消すと進行も消えます」, 「お得・イベント通知(広告)も受け取る」, 메뉴 아이콘 「プレゼント」 폭
+
+## 아직 정하지 않은 것
+- 약관·환불 안내·개인정보 처리방침(docs/legal-src, site)은 한국어·영어만 있다. 일본어판을 만들지.
+- 일본 앱 스토어 등록 정보(설명·스크린샷)는 아직 없다.

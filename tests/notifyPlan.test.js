@@ -37,7 +37,7 @@ test('id는 7000~7999, 광고성은 (광고)·수신거부 문구', () => {
   assert.equal(new Set(list.map((n) => n.id)).size, list.length);
   setLocale('en');
   const en = planNotifications(base({ att: { ...base().att, claimedToday: false } }), now, ALL);
-  assert.ok(en.filter((n) => n.channel === 'events').every((n) => n.title.startsWith('[Ad] ') && n.body.endsWith(' · Opt out: Settings > Notifications')));
+  assert.ok(en.filter((n) => n.channel === 'events').every((n) => n.title.startsWith('(광고) [Ad] ') && n.body.endsWith(' · Opt out: Settings > Notifications')));
   setLocale('ko');
 });
 
