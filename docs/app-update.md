@@ -118,6 +118,7 @@
 
 ## 10. B단계 판정 (2026-12-02)
 - Play flexible 다운로드 끝 = 토스트 대신 닫을 수 있는 작은 팝업 "업데이트 준비 완료" [다시 시작](토스트에 버튼이 없어서).
+  다 받아 두고 [다시 시작]을 안 누른 채 껐다 켜면 `update.check()`가 installStatus DOWNLOADED를 보고 다시 띄운다.
   본문 ko "다시 시작하면 새 버전이 적용돼요." / en "Restart to apply the new version." / ja "再起動すると新しいバージョンが適用されます。"
 - 원스토어 상품ID가 비었을 때 [업데이트] = 토스트 "스토어에서 업데이트해 주세요" / "Please update from the store." / "ストアからアップデートしてください。"
 - force 팝업 아래 버전 줄 = `현재 버전 → latestVersion`(최소 빌드의 버전 문자열은 서버에 없음), latestVersion이 없으면 `build {minBuild}`.

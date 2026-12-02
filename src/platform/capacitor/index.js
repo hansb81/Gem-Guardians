@@ -11,6 +11,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { NOTIFY_ID_MIN, NOTIFY_ID_MAX } from '../../notify/plan.js';
 import { t } from '../../config/i18n.js';
 import web from '../web/index.js';
+import { readPlayUpdate } from './playUpdate.js';
 import androidCfg from '../../../config/platform.android.json';
 import iosCfg from '../../../config/platform.ios.json';
 
@@ -361,9 +362,10 @@ const platform = {
     async check() {
       if (!isPlay) return { available: isOneStore };
       try {
-        const { AppUpdate, AppUpdateAvailability } = await appUpdateModule;
-        const info = await AppUpdate.getAppUpdateInfo();
-        return { available: info.updateAvailability === AppUpdateAvailability.UPDATE_AVAILABLE };
+        const mod = await appUpdateModule;
+        const { available, downloaded } = readPlayUpdate(await mod.AppUpdate.getAppUpdateInfo(), mod);
+        if (downloaded) updateReadyCb?.(); // 지난 실행에 다 받아 두고 [다시 시작]을 안 누름 - 메뉴에서 다시 묻는다
+        return { available };
       } catch (e) {
         warn('update check', e);
         return { available: false };
