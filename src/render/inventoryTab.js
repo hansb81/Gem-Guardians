@@ -4,6 +4,7 @@
 // 구역 상자 = ui/menu/inset 9-slice x2, 칸 = slot_*(22x22) x2 = 44px, 설명 패널 큰 칸만 x3(66px). 전부 정수 배율.
 import { drawNine, drawText, getUi, getUiMeta, drawFixedImage, uiReady } from './uiKit.js';
 import { getFontString } from '../config/fonts.js';
+import { wrapText } from './wrapText.js';
 import { t } from '../config/i18n.js';
 import { HUD_CONFIG } from '../config/hud.js';
 import { drawImageSnapped } from './screenFit.js';
@@ -465,20 +466,10 @@ export class InventoryTab {
     drawText(ctx, s, x, cy);
   }
 
-  // 글자 단위 줄바꿈(공백이 있으면 공백에서) - 최대 lines줄, 넘치면 마지막 줄 끝 ….
+  // 줄바꿈 - 최대 lines줄, 넘치면 마지막 줄 끝 ….
   _wrap(ctx, text, x, cy, maxW, lineH, lines) {
-    let rest = text;
-    for (let i = 0; i < lines && rest; i++) {
-      if (i === lines - 1 || ctx.measureText(rest).width <= maxW) {
-        this._fit(ctx, rest, x, cy + i * lineH, maxW);
-        return;
-      }
-      let n = 1;
-      while (n < rest.length && ctx.measureText(rest.slice(0, n + 1)).width <= maxW) n++;
-      const sp = rest.lastIndexOf(' ', n);
-      const cut = sp > 0 ? sp : n;
-      drawText(ctx, rest.slice(0, cut), x, cy + i * lineH);
-      rest = rest.slice(cut).trimStart();
-    }
+    const out = wrapText(text, maxW, (s) => ctx.measureText(s).width);
+    if (out.length > lines) out.splice(lines - 1, out.length, out.slice(lines - 1).join(' '));
+    out.forEach((line, i) => this._fit(ctx, line, x, cy + i * lineH, maxW));
   }
 }

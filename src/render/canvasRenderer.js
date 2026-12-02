@@ -211,6 +211,13 @@ export class CanvasRenderer {
     this.tutorial.draw(this.ctx, this, tut, now);
   }
 
+  // 스토리 대화(src/render/storyDialog.js) - 어떤 scene 위에든. gradeOf(color) = 그 석상 지금 모습 등급.
+  drawStory(dialog, now, gradeOf) {
+    if (!dialog.active || this.cssWidth === 0) return;
+    const statue = (c, color, cx, cy, size) => this._battleRenderer.drawTowerIcon(c, this.assets, color, cx, cy, size, gradeOf(color));
+    dialog.draw(this.ctx, this.cssWidth, this.cssHeight, this.tutorial, statue, this.lastLayout?.pauseButton ?? null, now, !!this.assets?.effectsConfig?.settings?.reduceMotion);
+  }
+
   setItemAssets(itemAssets) {
     this.itemAssets = itemAssets;
   }

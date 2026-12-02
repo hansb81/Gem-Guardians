@@ -6,6 +6,7 @@ import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady, snap } f
 import { getFontString } from '../config/fonts.js';
 import { HUD_CONFIG } from '../config/hud.js';
 import { t } from '../config/i18n.js';
+import { wrapText } from './wrapText.js';
 import { drawImageSnapped, screen } from './screenFit.js';
 
 const DIR = 'assets/ui/tutorial/';
@@ -253,21 +254,6 @@ export class TutorialRenderer {
     }
   }
 
-  _wrap(ctx, text, maxW) {
-    const lines = [];
-    let line = '';
-    for (const word of text.split(' ')) {
-      const cand = line ? `${line} ${word}` : word;
-      if (ctx.measureText(cand).width <= maxW || !line) line = cand;
-      else {
-        lines.push(line);
-        line = word;
-      }
-    }
-    if (line) lines.push(line);
-    return lines;
-  }
-
   _drawBubble(ctx, r, tut, textKey, holes, now) {
     const W = r.cssWidth;
     const H = r.cssHeight;
@@ -281,7 +267,7 @@ export class TutorialRenderer {
     const lineH = 16;
     const body = t(textKey);
     ctx.font = getFontString(bodySize);
-    const lines = this._wrap(ctx, body, textW);
+    const lines = wrapText(body, textW, (s) => ctx.measureText(s).width);
     const bh = Math.max(18 * K + 8, 12 + lineH + 4 + lines.length * lineH + 12); // 안쪽 여백 + 제목 + 본문 줄 수
 
     let by;
@@ -380,7 +366,7 @@ export class TutorialRenderer {
     drawText(ctx, t(`${base}.title`), cardX + cardW / 2, cardY + cardH * 0.28);
     ctx.fillStyle = HUD_CONFIG.text.dim;
     ctx.font = getFontString(Math.max(11, cardH * 0.08));
-    const lines = this._wrap(ctx, t(`${base}.body`), cardW - 32);
+    const lines = wrapText(t(`${base}.body`), cardW - 32, (s) => ctx.measureText(s).width);
     lines.forEach((line, i) => drawText(ctx, line, cardX + cardW / 2, cardY + cardH * 0.48 + (i - (lines.length - 1) / 2) * 15));
 
     const buttons = done

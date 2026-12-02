@@ -237,9 +237,9 @@ Deno.test("grant.send mail·direct: 기기 mail-list·claims-pending에 보임, 
   assertEquals((await rows(pg, "select 1 from public.admin_audit")).length, 2);
 });
 
-Deno.test("grant.send 거절: 상한·모르는 키·빈 번들, 201명, 없는 id 섞이면 전체 거절", async () => {
+Deno.test("grant.send 거절: 상한·모르는 키·빈 번들(우편 {}는 공지라 따로), 201명, 없는 id 섞이면 전체 거절", async () => {
   const pg = await setup();
-  for (const bad of [{ diamonds: 50001 }, { gold: 100000001 }, { items: { hammer: 1000 } }, { itemz: { hammer: 1 } }, {}]) {
+  for (const bad of [{ diamonds: 50001 }, { gold: 100000001 }, { items: { hammer: 1000 } }, { itemz: { hammer: 1 } }, null]) {
     const r = await call(pg, "owner", w({ action: "grant.send", mode: "mail", players: [A], bundle: bad }));
     assertEquals(r.reason, "badBundle", JSON.stringify(bad));
   }
@@ -349,6 +349,21 @@ Deno.test("mail.broadcast: confirm 없으면 거절, 하루 3회 넘으면 거�
   // 어제 것은 세지 않음
   await pg.query("update public.admin_grants set at = now() - interval '1 day'");
   assertEquals((await call(pg, "owner", w({ ...base, confirm: "전체 발송" }))).ok, true);
+});
+
+Deno.test("공지 우편(번들 {}): 우편·전체 발송은 됨, 바로 지급·null 번들은 거절, 받으면 빈 번들", async () => {
+  const pg = await setup();
+  const db = fakeDb(pg);
+  const title = { ko: "점검 안내", en: "Maintenance" };
+  assertEquals((await call(pg, "owner", w({ action: "grant.send", mode: "mail", players: [A], bundle: {}, title }))).ok, true);
+  assertEquals((await call(pg, "owner", w({ action: "grant.send", mode: "direct", players: [A], bundle: {} }))).reason, "badBundle");
+  assertEquals((await call(pg, "owner", w({ action: "grant.send", mode: "mail", players: [A], title }))).reason, "badBundle");
+  assertEquals((await call(pg, "owner", w({ action: "mail.broadcast", bundle: {}, title, confirm: "전체 발송" }))).ok, true);
+  assertEquals((await call(pg, "owner", w({ action: "mail.broadcast", title, confirm: "전체 발송" }))).reason, "badBundle");
+  const mail = (await mailList(db, A)).mail;
+  assertEquals(mail.map((m) => m.bundle), [{}, {}]);
+  const r = (await db.rpc("mail_claim", { p_player: A, p_mail: mail[0].id })).data as { ok: boolean; bundle: unknown };
+  assertEquals([r.ok, r.bundle], [true, {}]);
 });
 
 Deno.test("purchase.regrant: verified·미지급만, 원래 tx_id로 claims(kind admin), 두 번 해도 1줄, 첫 구매 2배", async () => {

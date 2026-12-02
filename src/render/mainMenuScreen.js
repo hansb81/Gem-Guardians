@@ -14,7 +14,7 @@ import { formatNum } from './formatNum.js';
 import { LayeredBg, bobAt } from './layeredBg.js';
 import { getFontString } from '../config/fonts.js';
 import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton, drawGoogleButton } from './uiKit.js';
-import { t, getLocale, setLocale, LOCALE_IDS } from '../config/i18n.js';
+import { t, getLocale, setLocale, localized, localeName, LOCALE_IDS } from '../config/i18n.js';
 import { storage } from '../platform/storage.js';
 import { audio } from '../audio/AudioManager.js';
 import { HUD_CONFIG } from '../config/hud.js';
@@ -25,6 +25,7 @@ import { guardianFxSetting } from './guardianFx.js';
 import { drawImageSnapped, screen } from './screenFit.js';
 import { createDomInput, placeDomInput } from './ui/domInput.js';
 import { splitName } from './rewardPopup.js';
+import { wrapText } from './wrapText.js';
 import { eventPeriodText, eventButtonState, canClaimEvent, isTap } from '../game/eventRules.js';
 import { launchWhenText } from './ui/rankingPopup.js';
 import { notify, dateText } from '../notify/notify.js';
@@ -85,6 +86,8 @@ const BAR_ITEMS = [
 const BAR_BOX_Y = 14;
 const BAR_BOX_H = 28;
 
+// 언어 팝업(설정 > 언어, 카드 왼쪽 위 기준): 언어마다 버튼 한 줄, 지금 언어는 강조.
+const LANG = { x: 40, y: 88, w: 320, h: 46, rowH: 56, bottom: 22 };
 const POPUP_SIZES = {
   mode: [400, 330],
   settings: [400, 552], // 실제 높이 = _settingsLayout
@@ -104,6 +107,7 @@ const POPUP_SIZES = {
   pushAsk: [460, 380],
   pushRecheck: [420, 270],
   pushAdConfirm: [420, 270],
+  language: [400, LANG.y + LOCALE_IDS.length * LANG.rowH + LANG.bottom],
   notify: [400, 236], // 권한이 꺼져 있으면 PUSH.warnH 더
 };
 // 이벤트 팝업 광고 칸(docs/ads.md 3장): 안내 문구 아래 "광고" 라벨 + 테두리 칸. 칸 = 320x50dp 배너가 들어갈 basis 크기 + 여백 pad.
@@ -136,11 +140,11 @@ const CONFLICT_CANCEL_H = 60;
 // 웹 빌드만: 설정 맨 아래 "브라우저 데이터를 지우면 진행이 사라진다" 안내 한 줄(저장이 localStorage뿐).
 const WEB_NOTE_H = PLATFORM_ID === 'web' ? 30 : 0;
 // 쿠폰(docs/coupon.md §1, 카드 왼쪽 위 기준). 버튼은 설정 카드 왼쪽 위(서버 쿠폰 기능이 켜졌을 때만).
-const COUPON_BTN = [14, 12, 100, 36];
+const COUPON_BTN = [14, 12, 120, 36];
 const COUPON = { hintY: 100, input: [40, 124, 320, 56], msgY: 206, cancel: [40, 236, 150, 46], ok: [210, 236, 150, 46], maxLength: 24 };
 export const COUPON_REASONS = ['notFound', 'already', 'expired', 'notStarted', 'soldOut', 'platform', 'tooMany', 'badCode', 'offline', 'banned'];
-// 도움말·게임 정보·쿠폰·계정·알림은 X·뒤로가기로 설정에 돌아간다.
-const BACK_TO_SETTINGS = new Set(['help', 'about', 'coupon', 'account', 'notify']);
+// 도움말·게임 정보·쿠폰·계정·알림·언어는 X·뒤로가기로 설정에 돌아간다.
+const BACK_TO_SETTINGS = new Set(['help', 'about', 'coupon', 'account', 'notify', 'language']);
 // 알림 팝업(설정 > 알림, docs/notifications.md §6, 카드 왼쪽 위 기준): 보상 토글 / 광고성 토글 + 작은 글씨 / (권한 꺼짐) 경고 + [설정 열기].
 const PUSH = { info: [40, 88, 320, 46], ad: [40, 144, 320, 46], noteY: 206, warnY: 248, openBtn: [250, 228, 110, 40], warnH: 52 };
 // 알림 안내 팝업(§4): 본문, 체크박스 줄, 작은 글씨 2줄, [나중에][알림 받기]. 재확인·광고성 동의 = 본문 1~2줄(+ 작은 글씨) + 버튼 2개.
@@ -183,7 +187,8 @@ const HELP = {
   imageGap: 24, // 그림 아래 ~ 첫 줄 가운데
   prev: [30, 690, 130, 46],
   next: [320, 690, 130, 46],
-  replay: [30, 750, 420, 46],
+  replay: [30, 750, 205, 46],
+  story: [245, 750, 205, 46], // 이야기 다시 보기(docs/story.md) - 본 것이 없으면 흐리게
 };
 
 // 게임 정보 팝업(카드 왼쪽 위 기준, 카드 480x820). 본문은 locale menu.about.body 한 쪽을 위아래로 스크롤한다.
@@ -222,6 +227,8 @@ const ATT = { cellW: 80, cellH: 100, gap: 8, rowY: [92, 200], streakRow: [24, 30
 const STREAK_DOT = { on: '#f2d264', off: '#3b3347' };
 // 우편함 - 한 줄 = 제목 + 보상 + 받기 버튼. rows = 한 번에 보이는 줄 수(넘으면 그 안에서 드래그·휠 스크롤, 이벤트 목록과 같은 방식).
 const MAIL = { y: 92, rowH: 72, rows: 6, claim: [272, 10, 92, 44] };
+// 보상 없는 공지 우편(관리자 '공지만' = 번들 {}). 받으면 보상 팝업 없이(빈 delta) 읽음 처리만.
+const isNoticeMail = (m) => !!m.bundle && typeof m.bundle === 'object' && !Object.keys(m.bundle).length;
 const PLACEHOLDER = '#5a5266'; // 아이템 아이콘이 아직 안 불렸을 때 자리
 const TOAST = { y: 730, ms: 3000 };
 
@@ -297,6 +304,7 @@ export class MainMenuScreen {
     this._aboutScroll = 0; // 게임 정보 본문 스크롤(basis px).
     this._eventScroll = 0; // 이벤트 목록 스크롤(basis px).
     this._mailScroll = 0; // 우편 목록 스크롤(basis px).
+    this._mailWrap = new Map(); // 공지 우편 id -> { text, lines } (_mailTitleLines)
     this._noticeScroll = 0; // 안내(notice) 상세 본문 스크롤(basis px).
     // 이벤트 목록(docs/events.md) - serverUi가 hello·event-list 결과(EventService.list)로 채운다.
     this.events = [];
@@ -665,6 +673,7 @@ export class MainMenuScreen {
     let h = this.popup === 'settings' ? this._settingsLayout().h + WEB_NOTE_H : h0;
     if (this.popup === 'notify' && notify.perm === 'denied') h += PUSH.warnH;
     if (this.popup === 'saveConflict' && (this.conflict?.cancel || this.conflict?.later)) h += CONFLICT_CANCEL_H;
+    if (this.popup === 'story') h = LANG.y + Math.max(1, this._storyButtons().length) * LANG.rowH + LANG.bottom;
     if (this.server?.att && this.popup === 'attendance') h = ATT.claim[1] + ATT.claim[3] + 32;
     if (this.server?.mail && this.popup === 'mail') h = MAIL.y + MAIL.rows * MAIL.rowH + 24;
     return [(BASIS_W - w) / 2, (BASIS_H - h) / 2, w, h];
@@ -698,7 +707,9 @@ export class MainMenuScreen {
     if (this.popup === 'mode') this._drawModePopup(ctx, card);
     else if (this.popup === 'settings') this._drawSettingsPopup(ctx, card);
     else if (this.popup === 'notify') this._drawNotifyPopup(ctx, card);
+    else if (this.popup === 'language') for (const btn of this._languageButtons()) this._drawRowButton(ctx, card, btn);
     else if (this.popup === 'help') this._drawHelpPopup(ctx, card);
+    else if (this.popup === 'story') for (const btn of this._storyButtons()) this._drawRowButton(ctx, card, btn);
     else if (this.popup === 'about') this._drawAboutPopup(ctx, card);
     else if (this.popup === 'exit') this._drawExitPopup(ctx, card);
     else if (this.popup === 'attendance' && this.server?.att) this._drawAttendancePopup(ctx, card);
@@ -874,6 +885,21 @@ export class MainMenuScreen {
     return rows;
   }
 
+  // 공지 우편 제목 = 보상 줄 자리까지 두 줄(넘치면 둘째 줄 끝 …). 제목·언어가 그대로면 지난 결과를 쓴다.
+  _mailTitleLines(ctx, m, maxW) {
+    const text = localized(m.title);
+    const hit = this._mailWrap.get(m.id);
+    if (hit?.text === text) return hit.lines;
+    const all = wrapText(text, maxW, (s) => this._measure(ctx, s, 13));
+    const lines = all.slice(0, 2);
+    if (all.length > 2) {
+      while (lines[1].length > 1 && this._measure(ctx, `${lines[1]}…`, 13) > maxW) lines[1] = lines[1].slice(0, -1);
+      lines[1] += '…';
+    }
+    this._mailWrap.set(m.id, { text, lines });
+    return lines;
+  }
+
   _drawMailPopup(ctx, card) {
     const ms = this.server.mail;
     if (this._drawNetState(ctx, card, !!ms.list, ms.list ? null : ms.reason)) return;
@@ -881,7 +907,6 @@ export class MainMenuScreen {
       this._text(ctx, t('net.mail.empty'), card[0] + card[2] / 2, card[1] + 160, { size: 15, align: 'center' });
       return;
     }
-    const loc = getLocale();
     const sv = this._toScreen(this._mailView(card));
     ctx.save();
     ctx.beginPath();
@@ -889,12 +914,14 @@ export class MainMenuScreen {
     ctx.clip();
     for (const { m, row, btn } of this._mailRows(card)) {
       if (!this._nine(ctx, 'panels/panel_inset.png', row)) this._panel(ctx, row, COLORS.bg2, COLORS.bg3);
-      this._text(ctx, m.title?.[loc] || m.title?.ko || '', row[0] + 12, row[1] + 20, { size: 13 });
-      this._text(ctx, this._bundleLines(m.bundle).join(', '), row[0] + 12, row[1] + 44, { size: 11, color: COLORS.dim });
+      const notice = isNoticeMail(m);
+      const [l1, l2] = notice ? this._mailTitleLines(ctx, m, btn[0] - row[0] - 20) : [localized(m.title), this._bundleLines(m.bundle).join(', ')];
+      this._text(ctx, l1, row[0] + 12, row[1] + 20, { size: 13 });
+      if (l2) this._text(ctx, l2, row[0] + 12, row[1] + 44, notice ? { size: 13 } : { size: 11, color: COLORS.dim });
       const down = this._pressed === `mail:${m.id}`;
       const img = ms.busy ? 'buttons/btn_secondary.png' : `buttons/btn_${m.claimed ? 'secondary' : 'primary'}${down ? '_pressed' : ''}.png`;
       if (!this._nine(ctx, img, btn)) this._panel(ctx, btn, COLORS.bg2, COLORS.bg3);
-      this._text(ctx, t(m.claimed ? 'net.mail.delete' : 'net.mail.claim'), btn[0] + btn[2] / 2, btn[1] + btn[3] / 2 + (down ? 2 : 0), { size: 13, align: 'center' });
+      this._text(ctx, t(m.claimed ? 'net.mail.delete' : notice ? 'net.mail.ok' : 'net.mail.claim'), btn[0] + btn[2] / 2, btn[1] + btn[3] / 2 + (down ? 2 : 0), { size: 13, align: 'center' });
     }
     ctx.restore();
   }
@@ -995,8 +1022,7 @@ export class MainMenuScreen {
     const row = [x, y, EVENT_ROW.w, EVENT_ROW.h];
     if (img) this._imgAt(ctx, img, x, y, EVENT_ROW.w / img.width);
     else if (!this._nine(ctx, 'panels/panel_inset.png', row)) this._panel(ctx, row, COLORS.bg2, COLORS.bg3);
-    const loc = getLocale();
-    this._text(ctx, e.title?.[loc] || e.title?.ko || '', x + EVENT_ROW.title[0], y + EVENT_ROW.title[1], { size: 22, color: COLORS.title });
+    this._text(ctx, localized(e.title), x + EVENT_ROW.title[0], y + EVENT_ROW.title[1], { size: 22, color: COLORS.title });
     this._text(ctx, this._eventPeriod(e, false), x + EVENT_ROW.period[0], y + EVENT_ROW.period[1], { size: 13, color: COLORS.dim });
     if (!marks) return;
     if (e.kind === 'notice') {
@@ -1056,24 +1082,13 @@ export class MainMenuScreen {
     return eventButtonState(e, { busy: !!this.server?.event?.busy, online: this.server?.online?.() ?? false });
   }
 
-  // 설명 줄바꿈(공백 단위, 줄바꿈 문자 = 새 줄). 이벤트·언어·배율이 같으면 다시 쓴다.
+  // 설명 줄바꿈(줄바꿈 문자 = 새 줄). 이벤트·언어·배율이 같으면 다시 쓴다.
   _eventBodyLines(ctx, e) {
     const loc = getLocale();
-    const text = e.body?.[loc] || e.body?.ko || '';
+    const text = localized(e.body, loc);
     const key = `${e.id}|${loc}|${this._transform.k}|${text}`;
     if (this._eventBodyWrap?.key === key) return this._eventBodyWrap.lines;
-    const wrap = (para, maxW) => {
-      const out = [];
-      let line = '';
-      for (const word of para.split(' ')) {
-        const next = line ? `${line} ${word}` : word;
-        if (line && this._measure(ctx, next, 15) > maxW) {
-          out.push(line);
-          line = word;
-        } else line = next;
-      }
-      return [...out, line];
-    };
+    const wrap = (para, maxW) => wrapText(para, maxW, (s) => this._measure(ctx, s, 15));
     const lines = [];
     for (const para of text.split('\n')) {
       let p = wrap(para, EVENT_DETAIL.bodyW);
@@ -1246,7 +1261,7 @@ export class MainMenuScreen {
     const [bx, by, bw, bh] = btn.rect;
     const down = this._pressed === btn.id;
     const rect = [cx + bx, cy + by, bw, bh];
-    if (!this._nine(ctx, `buttons/btn_secondary${down ? '_pressed' : ''}.png`, rect)) this._panel(ctx, rect, COLORS.bg2, COLORS.bg3);
+    if (!this._nine(ctx, `buttons/btn_${btn.on ? 'primary' : 'secondary'}${down ? '_pressed' : ''}.png`, rect)) this._panel(ctx, rect, COLORS.bg2, btn.on ? COLORS.bone : COLORS.bg3);
     this._text(ctx, btn.label(), cx + bx + bw / 2, cy + by + bh / 2 + (down ? 2 : 0), { size: btn.size ?? 15, align: 'center' });
   }
 
@@ -1267,8 +1282,10 @@ export class MainMenuScreen {
     const rect = [cx + bx, cy + by, bw, bh];
     if (!this._nine(ctx, `buttons/btn_secondary${down ? '_pressed' : ''}.png`, rect)) this._panel(ctx, rect, COLORS.bg2, COLORS.bg3);
     const dy = down ? 2 : 0;
-    this._sprite(ctx, 'menu/icon_coupon.png', rect[0] + 8, rect[1] + 2 + dy); // 16x16 -> 화면 32
-    this._text(ctx, t('menu.coupon.button'), rect[0] + 8 + 32 + 6, rect[1] + bh / 2 + dy, { size: 15 });
+    const label = t('menu.coupon.button');
+    const x = Math.round(rect[0] + (bw - 32 - 6 - this._measure(ctx, label, 15)) / 2); // 아이콘+글자를 묶어 가운데
+    this._sprite(ctx, 'menu/icon_coupon.png', x, rect[1] + 2 + dy); // 16x16 -> 화면 32
+    this._text(ctx, label, x + 32 + 6, rect[1] + bh / 2 + dy, { size: 15 });
   }
 
   // ---- 쿠폰 팝업 ----
@@ -1372,7 +1389,7 @@ export class MainMenuScreen {
     const game = [
       platform.caps.haptics && { id: 'haptics', label: () => t(haptics.enabled() ? 'menu.settings.hapticsOn' : 'menu.settings.hapticsOff') },
       { id: 'guardianFx', label: () => t(guardianFxSetting.enabled() ? 'menu.settings.guardianFxOn' : 'menu.settings.guardianFxOff') },
-      { id: 'language', label: s('language') },
+      nav('language'),
       notify.on && nav('notify'),
     ];
     const info = [nav('help'), nav('about'), this._accountOn() && nav('account'), this._rateOn() && { id: 'rate', label: s('rate') }];
@@ -1400,6 +1417,15 @@ export class MainMenuScreen {
   // 아직 권한을 안 물어봤으면(prompt) 기본값이 켜짐이어도 알림은 안 온다 - 꺼짐으로 보이고 누르면 권한을 묻는다.
   _pushInfoOn() {
     return notify.prefs.info && notify.perm !== 'prompt';
+  }
+
+  // 이야기 다시 보기 목록 - main.js가 storyRows()로 본 줄만 { id, label } 순서대로 준다.
+  _storyButtons() {
+    return (this.storyRows?.() ?? []).map((row, i) => ({ id: `story:${row.id}`, rect: [LANG.x, LANG.y + i * LANG.rowH, LANG.w, LANG.h], size: 13, label: () => row.label }));
+  }
+
+  _languageButtons() {
+    return LOCALE_IDS.map((id, i) => ({ id: `lang:${id}`, locale: id, on: id === getLocale(), rect: [LANG.x, LANG.y + i * LANG.rowH, LANG.w, LANG.h], label: () => localeName(id) }));
   }
 
   _notifyButtons() {
@@ -1491,6 +1517,7 @@ export class MainMenuScreen {
     if (popup === 'exit' && this.conflict) return 'saveConflict'; // 종료 확인을 취소하면 다시 고르기
     if (popup === 'deleteAccount') return 'account';
     if (popup === 'eventDetail') return 'event';
+    if (popup === 'story') return 'help';
     if (popup === 'pushAdConfirm') return 'notify';
     return BACK_TO_SETTINGS.has(popup) ? 'settings' : null;
   }
@@ -1835,6 +1862,7 @@ export class MainMenuScreen {
     this._helpButton(ctx, card, 'helpNext', HELP.next, t('menu.help.next'), this._helpPage < last);
     this._text(ctx, `${this._helpPage + 1} / ${pages.length}`, cx + cw / 2, cy + HELP.prev[1] + HELP.prev[3] / 2, { size: 15, align: 'center' });
     this._helpButton(ctx, card, 'tutorialReplay', HELP.replay, t('tutorial.replay'), true);
+    this._helpButton(ctx, card, 'storyReplay', HELP.story, t('menu.story.replay'), this._storyButtons().length > 0);
   }
 
   _drawAboutPopup(ctx, card) {
@@ -1916,15 +1944,8 @@ export class MainMenuScreen {
         lines.push(item.link && !platform.caps.externalLinks ? { text: GAME_INFO.links[item.link] } : item);
         continue;
       }
-      let line = '';
-      for (const word of item.replace('{versionLine}', versionLine).split(' ')) {
-        const next = line ? `${line} ${word}` : word;
-        if (line && this._measure(ctx, next, ABOUT.textSize) > ABOUT.bodyW) {
-          lines.push({ text: line });
-          line = word;
-        } else line = next;
-      }
-      lines.push({ text: line });
+      const wrapped = wrapText(item.replace('{versionLine}', versionLine), ABOUT.bodyW, (s) => this._measure(ctx, s, ABOUT.textSize));
+      for (const text of wrapped) lines.push({ text });
     }
     this._aboutWrap = { key, lines };
     return lines;
@@ -1966,22 +1987,14 @@ export class MainMenuScreen {
     this._text(ctx, label, cx + bx + bw / 2, cy + by + bh / 2 + (down ? 2 : 0), { size: 15, align: 'center', color: enabled ? COLORS.bone : COLORS.bg3 });
   }
 
-  // 문단을 본문 폭에 맞춰 줄로 자른다(공백 단위, 한 단어가 폭보다 길면 그 줄만 넘친다). null = 문단 사이 간격.
+  // 문단을 본문 폭에 맞춰 줄로 자른다(한 단어가 폭보다 길면 그 줄만 넘친다). null = 문단 사이 간격.
   _helpLines(ctx, page) {
     const key = `${this._helpPage}|${this._transform.k}|${page.title}`;
     if (this._helpWrap?.key === key) return this._helpWrap.lines;
     const lines = [];
     for (const para of page.body) {
       if (lines.length) lines.push(null);
-      let line = '';
-      for (const word of para.split(' ')) {
-        const next = line ? `${line} ${word}` : word;
-        if (line && this._measure(ctx, next, HELP.textSize) > HELP.bodyW) {
-          lines.push(line);
-          line = word;
-        } else line = next;
-      }
-      lines.push(line);
+      lines.push(...wrapText(para, HELP.bodyW, (s) => this._measure(ctx, s, HELP.textSize)));
     }
     this._helpWrap = { key, lines };
     return lines;
@@ -2111,6 +2124,11 @@ export class MainMenuScreen {
         this._helpPage++;
         return null;
       }
+      if (this._storyButtons().length > 0 && pressButton(x, y, hit(HELP.story))) {
+        this._pressed = 'storyReplay';
+        this.popup = 'story';
+        return null;
+      }
       if (pressButton(x, y, hit(HELP.replay))) {
         this.popup = null;
         return 'replayTutorial'; // main.js가 바로 튜토리얼 연습 전투로 들어간다(세이브 안 건드림).
@@ -2185,6 +2203,21 @@ export class MainMenuScreen {
       return null;
     }
 
+    if (this.popup === 'story') {
+      const btn = this._hitButton(x, y, card, this._storyButtons());
+      if (btn) this.popup = null;
+      return btn ? btn.id : null; // 'story:{줄 id}' - main.js가 그 줄을 틀고, 끝나면 이 목록으로 돌아온다
+    }
+
+    if (this.popup === 'language') {
+      const btn = this._hitButton(x, y, card, this._languageButtons());
+      if (btn) {
+        setLocale(btn.locale);
+        storage.save('locale', btn.locale);
+      }
+      return null;
+    }
+
     if (this.popup === 'settings') {
       if (this.server?.coupon && pressButton(x, y, this._toScreen(this._couponRect(card, COUPON_BTN)))) {
         this._pressed = 'coupon';
@@ -2213,12 +2246,9 @@ export class MainMenuScreen {
         case 'rate':
           platform.links.openStore(); // 인앱 리뷰 API는 버튼에서 부르지 않는다(창이 안 뜰 수 있음)
           break;
-        case 'language': {
-          const next = LOCALE_IDS[(LOCALE_IDS.indexOf(getLocale()) + 1) % LOCALE_IDS.length];
-          setLocale(next);
-          storage.save('locale', next);
+        case 'language':
+          this.popup = 'language';
           break;
-        }
         case 'notify':
           this.popup = 'notify';
           break;

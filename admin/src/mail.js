@@ -28,14 +28,14 @@ export async function render(root) {
 
 function broadcastBox(active30d, reload) {
   const bundle = bundleForm();
-  const mail = mailFields();
+  const mail = mailFields(bundle);
   const typed = h('input', { placeholder: `'${CONFIRM}'을 직접 입력` });
   const btn = writeButton('전체 발송', {
     cls: 'danger',
     confirm: () => {
-      const b = bundle.get();
-      if (b.error) return void toast(b.error, false);
       const m = mail.get();
+      const b = m.bundle;
+      if (b.error) return void toast(b.error, false);
       return {
         title: '전체 발송', okLabel: '전체 발송',
         lines: [`모든 플레이어(최근 30일 접속 ${num(active30d)}명 기준)에게 ${bundleText(b)}`, `우편 / 만료 ${m.expText}`, `제목: ${m.title.ko} / ${m.title.en}`],
@@ -44,7 +44,7 @@ function broadcastBox(active30d, reload) {
     },
     send: (reason) => {
       const m = mail.get();
-      return write('mail.broadcast', { bundle: bundle.get(), title: m.title, expiresAt: m.expiresAt, confirm: typed.value.trim() }, reason);
+      return write('mail.broadcast', { bundle: m.bundle, title: m.title, expiresAt: m.expiresAt, confirm: typed.value.trim() }, reason);
     },
     okText: (x) => `전체 발송 완료 (지급 #${x.grantId})`,
     then: reload,

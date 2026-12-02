@@ -12,6 +12,7 @@ import { formatNum } from '../formatNum.js';
 import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady } from '../uiKit.js';
 import { getFontString } from '../../config/fonts.js';
 import { t } from '../../config/i18n.js';
+import { wrapText } from '../wrapText.js';
 import { drawImageSnapped, screen } from '../screenFit.js';
 import { kstDate } from '../../core/kst.js';
 
@@ -780,15 +781,8 @@ function label(ctx, text, r, color, size, align, opts) {
   drawText(ctx, s, x, r.y + r.height / 2, opts ?? outline(size));
 }
 
-// 두 줄까지 줄바꿈(공백 기준).
+// 두 줄까지 줄바꿈.
 function wrapLabel(ctx, text, r, color, size) {
   ctx.font = getFontString(size);
-  const words = String(text).split(' ');
-  const lines = [''];
-  for (const w of words) {
-    const tryLine = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${w}` : w;
-    if (ctx.measureText(tryLine).width > r.width && lines[lines.length - 1]) lines.push(w);
-    else lines[lines.length - 1] = tryLine;
-  }
-  lines.slice(0, 2).forEach((line, i) => label(ctx, line, rect(r.x, r.y + i * 18, r.width, 18), color, size, 'left'));
+  wrapText(String(text), r.width, (s) => ctx.measureText(s).width).slice(0, 2).forEach((line, i) => label(ctx, line, rect(r.x, r.y + i * 18, r.width, 18), color, size, 'left'));
 }

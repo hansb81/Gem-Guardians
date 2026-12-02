@@ -2,7 +2,7 @@
 // 하루 = KST 자정 기준. 앞으로 8일(오늘 포함)치만. 문구는 locales notify.*(호출 시점 언어).
 import { KST_OFFSET_MS, kstDate, addDays } from '../core/kst.js';
 import { passPending } from '../core/shop/shop.js';
-import { t } from '../config/i18n.js';
+import { t, localized } from '../config/i18n.js';
 
 // 우리 알림 id 범위 - cancelAll이 이 범위만 지운다(다른 알림을 건드리지 않게).
 export const NOTIFY_ID_MIN = 7000;
@@ -86,7 +86,7 @@ export function planNotifications(state, nowMs, prefs) {
         if (e?.kind !== 'claim' || e.claimed || e.expired || e.endsAt == null) continue;
         const at = kstAt(addDays(kstDate(e.endsAt - 1), -1), 12);
         if (kstDate(at) !== day || at >= e.endsAt || (e.startsAt != null && at < e.startsAt)) continue;
-        const name = e.title?.[loc] || e.title?.ko || (typeof e.title === 'string' ? e.title : '');
+        const name = localized(e.title, loc) || (typeof e.title === 'string' ? e.title : '');
         add('n4', 'events', at, t('notify.n4.title', { name }), t('notify.n4.body'), `event:${e.id}`);
       }
       // N5 경쟁 시즌 마감 6시간 전(월 00:00 초기화면 일요일 18:00) - 열려 있고 이번 시즌 기록이 있을 때만.

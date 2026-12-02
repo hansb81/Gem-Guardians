@@ -5,19 +5,27 @@ import { h, kst, kstDate, reasonText, toast, uid, writeButton } from './ui.js';
 
 export const DEFAULT_TITLE = { ko: '운영자 선물', en: 'A gift from the team' };
 
-// 우편 제목 ko/en + 만료일(기본 30일, 그날 KST 23:59). -> { el, get(): {title, expiresAt, expText} }
-export function mailFields() {
+// 우편 제목 ko/en + 만료일(기본 30일, 그날 KST 23:59) + 공지만(번들 {} - 보상 칸을 숨긴다).
+// -> { el, notice(체크박스), get(): {title, expiresAt, expText, bundle} } - bundle = 공지면 {}, 아니면 bundleForm.get()(error 가능)
+export function mailFields(bundleForm) {
   const ko = h('input', { style: 'width:220px' });
   const en = h('input', { style: 'width:220px' });
   const exp = h('input', { type: 'date' });
+  const notice = h('input', { type: 'checkbox' });
   ko.value = DEFAULT_TITLE.ko;
   en.value = DEFAULT_TITLE.en;
   exp.value = kstDate(Date.now() + 30 * 86400e3);
+  notice.addEventListener('change', () => (bundleForm.el.hidden = notice.checked));
+  const sameAsGift = () => ko.value.trim() === DEFAULT_TITLE.ko || en.value.trim() === DEFAULT_TITLE.en;
   return {
-    el: h('div.row', h('label', '제목(ko) ', ko), h('label', '제목(en) ', en), h('label', '만료일 ', exp)),
+    notice,
+    el: h('div',
+      h('div.row', h('label', notice, ' 공지만 (보상 없음 - 제목이 곧 공지 글, 게임 화면에 한글 약 34자·영어 약 60자까지 보여요)')),
+      h('div.row', h('label', '제목(ko) ', ko), h('label', '제목(en) ', en), h('label', '만료일 ', exp))),
     get: () => ({
       title: { ko: ko.value.trim() || DEFAULT_TITLE.ko, en: en.value.trim() || DEFAULT_TITLE.en },
       expiresAt: exp.value ? `${exp.value}T23:59:59+09:00` : null, expText: exp.value ? exp.value.slice(5) : '30일 뒤',
+      bundle: !notice.checked ? bundleForm.get() : sameAsGift() ? { error: '공지 제목(ko·en)을 적어 주세요' } : {},
     }),
   };
 }
@@ -36,7 +44,7 @@ function form(root, to) {
   const bundle = bundleForm();
   const modeMail = h('input', { type: 'radio', name: 'mode', checked: true });
   const modeDirect = h('input', { type: 'radio', name: 'mode' });
-  const mail = mailFields();
+  const mail = mailFields(bundle);
   const mailBox = h('div', mail.el);
   const reason = h('input', { placeholder: '사유(필수, 감사 기록)', maxLength: 500, style: 'width:100%' });
   const note = h('input', { placeholder: '내부 메모(선택)', maxLength: 2000, style: 'width:100%' });
@@ -57,13 +65,20 @@ function form(root, to) {
     send.disabled = true;
     summary.hidden = true;
   };
-  modeMail.onchange = modeDirect.onchange = () => ((mailBox.hidden = modeDirect.checked), invalidate());
+  modeMail.onchange = modeDirect.onchange = () => {
+    mailBox.hidden = modeDirect.checked;
+    bundle.el.hidden = !modeDirect.checked && mail.notice.checked; // 공지는 우편만
+    invalidate();
+  };
 
   const lines = () => who.value.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
   const preview = async () => {
     invalidate();
-    const b = bundle.get();
+    const direct = modeDirect.checked;
+    const m = mail.get();
+    const b = direct ? bundle.get() : m.bundle;
     if (b.error) return toast(b.error, false);
+    const notice = !Object.keys(b).length;
     const list = lines();
     if (!list.length || list.length > 200) return toast('받는 사람은 1~200명', false);
     if (!reason.value.trim()) return toast('사유를 적어 주세요', false);
@@ -74,18 +89,16 @@ function form(root, to) {
       h('td', p.id ? uid(p.id) : ''), h('td', p.nickname ?? ''), h('td.muted', p.app_version ?? '')))))));
     const bad = r.players.filter((p) => !p.id);
     if (bad.length) return toast(`확인 안 된 줄 ${bad.length}개 - 고친 뒤 다시 미리보기`, false);
-    if (!r.bundleOk) return toast('지급 내용이 서버 검사를 통과하지 못했어요(상한·키 확인)', false);
+    if (!r.bundleOk && !notice) return toast('지급 내용이 서버 검사를 통과하지 못했어요(상한·키 확인)', false);
     const ids = [...new Set(r.players.map((p) => p.id))];
     const first = r.players[0];
-    const direct = modeDirect.checked;
-    const m = mail.get();
     const text = `${first.nickname ?? first.id.slice(0, 8)}${ids.length > 1 ? ` 외 ${ids.length - 1}명` : ''}에게 ${bundleText(b)} / ${direct ? '바로 지급(다음 접속 때 자동)' : `우편 / 만료 ${m.expText}`}`;
     const danger = bundleDanger(b);
     if (r.oldApp?.length) danger.push(`옛 앱 버전 ${r.oldApp.length}명 - 레벨을 받지 못함`);
     const odd = r.players.filter((p) => p.status === 'banned' || p.status === 'deleted');
     if (odd.length) danger.push(`정지·탈퇴 표시된 사람 ${odd.length}명 포함`);
     ready = {
-      ids, lines: [text, `사유: ${reason.value.trim()}`, note.value.trim() && `메모: ${note.value.trim()}`].filter(Boolean), danger,
+      ids, lines: [text, !direct && `제목: ${m.title.ko} / ${m.title.en}`, `사유: ${reason.value.trim()}`, note.value.trim() && `메모: ${note.value.trim()}`].filter(Boolean), danger,
       body: { players: ids, bundle: b, mode: direct ? 'direct' : 'mail', ...(direct ? {} : { title: m.title, expiresAt: m.expiresAt }), note: note.value.trim() || null },
     };
     summary.replaceChildren(h('div', h('b', text)), danger.map((d) => h('div.red', '⚠ ', d)));

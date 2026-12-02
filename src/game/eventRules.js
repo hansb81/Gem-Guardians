@@ -8,7 +8,7 @@ export const knownEvents = (list) => (Array.isArray(list) ? list.filter((e) => E
 export const canClaimEvent = (e) => e?.kind === 'claim' && !e.claimed && !e.expired;
 export const hasClaimableEvent = (list) => !!list?.some(canClaimEvent);
 
-// 기간 글자(KST). "12월 1일 ~ 12월 31일" / "Dec 1 – Dec 31". withTime = 끝에 "23:59"(상세 팝업).
+// 기간 글자(KST). "12월 1일 ~ 12월 31일" / "Dec 1 – Dec 31" / "12月1日 ~ 12月31日". withTime = 끝에 "23:59"(상세 팝업).
 const fmtCache = new Map();
 function fmt(loc, withTime) {
   const key = `${loc}|${withTime}`;
@@ -20,7 +20,7 @@ function fmt(loc, withTime) {
 }
 export function eventPeriodText(startsAt, endsAt, loc, withTime = false) {
   if (startsAt == null || endsAt == null) return '';
-  const sep = loc === 'ko' ? ' ~ ' : ' – ';
+  const sep = loc === 'en' ? ' – ' : ' ~ ';
   // Intl은 "12월 31일 23:59" / "Dec 31, 23:59" - 쉼표만 뺀다.
   return `${fmt(loc, false).format(startsAt)}${sep}${fmt(loc, withTime).format(endsAt).replace(',', '')}`;
 }

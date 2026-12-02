@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Gem Guardians</string>
     <string name="title_activity_main">Gem Guardians</string>
-    <string name="package_name">com.teamsdb.gemguardians</string>
-    <string name="custom_url_scheme">com.teamsdb.gemguardians</string>
+    <string name="package_name" translatable="false">com.teamsdb.gemguardians</string>
+    <string name="custom_url_scheme" translatable="false">com.teamsdb.gemguardians</string>
 </resources>

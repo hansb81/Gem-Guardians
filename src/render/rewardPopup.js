@@ -8,6 +8,7 @@ import { t } from '../config/i18n.js';
 import { formatNum } from './formatNum.js';
 import { HUD_CONFIG } from '../config/hud.js';
 import { screen } from './screenFit.js';
+import { units } from './wrapText.js';
 import { drawSpirit, drawSpiritStone, SPIRIT_GRADE_COLOR } from './spiritSprite.js';
 
 const K = 2;
@@ -16,12 +17,14 @@ const GAP = 8;
 const DIM = '#0d0a10';
 const NOT_ITEMS = new Set(['gold', 'diamonds', 'over', 'skills', 'flags', 'spiritStones', 'spirits']);
 
-// 칸 이름이 칸 폭(maxW)을 넘으면 띄어쓰기에서 두 줄로 나눈다(두 줄의 긴 쪽이 가장 짧아지는 자리). 띄어쓰기가 없으면 그대로 한 줄.
+// 칸 이름이 칸 폭(maxW)을 넘으면 띄어쓰기에서 두 줄로 나눈다(두 줄의 긴 쪽이 가장 짧아지는 자리). 띄어쓰기가 없으면 그대로 한 줄(일본어는 글자 덩이 사이).
 export function splitName(text, maxW, measure) {
   if (measure(text) <= maxW) return [text];
   let best = null;
-  for (let i = text.indexOf(' '); i > 0; i = text.indexOf(' ', i + 1)) {
-    const parts = [text.slice(0, i), text.slice(i + 1)];
+  const sep = text.includes(' ') ? ' ' : '';
+  const us = sep ? text.split(' ') : units(text);
+  for (let i = 1; i < us.length; i++) {
+    const parts = [us.slice(0, i).join(sep), us.slice(i).join(sep)];
     const w = Math.max(measure(parts[0]), measure(parts[1]));
     if (!best || w < best.w) best = { w, parts };
   }

@@ -91,6 +91,9 @@ export class BattleState {
     this.summon = this._createSummon();
     // 튜토리얼(docs/tutorial.md 0장) 동안 true - 층 소환 타이머(웨이브)가 멈춘다.
     this.holdSpawns = false;
+    // 스토리 보스 대사(main.js) - holdBoss면 다음 적이 보스일 때 내지 않고 bossWaiting을 켠다. 대사가 끝나면 main이 둘 다 끈다.
+    this.holdBoss = false;
+    this.bossWaiting = false;
     this._startSpawning();
   }
 
@@ -381,10 +384,18 @@ export class BattleState {
     this._appendWave();
     const n = emptySpawnCount(this.emptySpawn, this.enemies, this._spawnedCount, this.spawns.length, this.spawnAt, this.spawnInterval, this.packGap, this._sincePullSec, this.emptySpawnCooldown);
     if (n === 0) return false;
-    for (let k = 0; k < n; k++) this._spawnEnemy(this.spawns[this._spawnedCount++]);
+    let k = 0;
+    for (; k < n && !this._bossHeld(); k++) this._spawnEnemy(this.spawns[this._spawnedCount++]);
+    if (k === 0) return false;
     const last = this._spawnedCount - 1;
     this._elapsedSec = this.spawnAt ? this.spawnAt[last] : last * this.spawnInterval;
     this._sincePullSec = 0;
+    return true;
+  }
+
+  _bossHeld() {
+    if (!this.holdBoss || this.spawns[this._spawnedCount]?.rank !== 'boss') return false;
+    this.bossWaiting = true;
     return true;
   }
 
@@ -991,7 +1002,7 @@ export class BattleState {
 
   _spawnDue() {
     this._appendWave();
-    while (this._spawnedCount < this.spawns.length && this._elapsedSec >= (this.spawnAt ? this.spawnAt[this._spawnedCount] : this._spawnedCount * this.spawnInterval)) {
+    while (this._spawnedCount < this.spawns.length && this._elapsedSec >= (this.spawnAt ? this.spawnAt[this._spawnedCount] : this._spawnedCount * this.spawnInterval) && !this._bossHeld()) {
       this._spawnEnemy(this.spawns[this._spawnedCount]);
       this._spawnedCount++;
     }

@@ -6,6 +6,8 @@ globalThis.Image ??= class {};
 const { MainMenuScreen } = await import('../src/render/mainMenuScreen.js');
 const { platform } = await import('../src/platform/index.js');
 const { notify } = await import('../src/notify/notify.js');
+const { getLocale, setLocale, LOCALE_IDS } = await import('../src/config/i18n.js');
+const { storage } = await import('../src/platform/storage.js');
 
 function menu({ haptics, rate, push, account }) {
   platform.caps.haptics = haptics;
@@ -55,6 +57,23 @@ test('설정 > 알림 > 광고성 켜기 확인, X는 한 단계씩 돌아간다
   assert.equal(notify.prefs.ad, false, '끄기는 한 번에');
   assert.equal(m.closePopup(), true);
   assert.equal(m.popup, 'settings');
+});
+
+test('설정 > 언어: 고른 언어가 바로 적용·저장되고 팝업은 남는다, X는 설정으로', () => {
+  const m = menu({ haptics: true, rate: true, push: true, account: true });
+  tap(m, m._settingsButtons().find((b) => b.id === 'language'));
+  assert.equal(m.popup, 'language');
+  const h = m._popupCardBasis()[3];
+  for (const id of [...LOCALE_IDS].reverse()) {
+    tap(m, m._languageButtons().find((b) => b.locale === id));
+    assert.equal(getLocale(), id);
+    assert.equal(storage.load('locale'), id);
+    assert.deepEqual(m._languageButtons().filter((b) => b.on).map((b) => b.locale), [id]);
+    for (const { rect } of m._languageButtons()) assert.ok(rect[1] + rect[3] < h);
+  }
+  assert.equal(m.closePopup(), true);
+  assert.equal(m.popup, 'settings');
+  setLocale('ko');
 });
 
 test('권한을 안 물어봤으면 보상 알림은 꺼짐으로 보이고, 누르면 켜면서 권한을 묻는다', () => {

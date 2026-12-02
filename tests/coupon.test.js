@@ -7,6 +7,7 @@ import { Inventory } from '../src/game/inventory.js';
 import { RETIRED_ITEMS } from '../src/core/inventory/inventory.js';
 import { ko } from '../src/config/locales/ko.js';
 import { en } from '../src/config/locales/en.js';
+import { ja } from '../src/config/locales/ja.js';
 
 globalThis.Image ??= class {}; // MainMenuScreen 생성자가 배경 폴백을 로드한다 - Node엔 Image가 없다.
 const { MainMenuScreen, COUPON_REASONS } = await import('../src/render/mainMenuScreen.js');
@@ -147,7 +148,7 @@ test('메뉴: 카드 바깥 탭으로 닫혀도 DOM 입력 칸이 다음 그리�
 });
 
 test('문구: 모든 reason에 ko/en 문구가 있고, 모르는 reason은 err.error', () => {
-  for (const loc of [ko, en]) {
+  for (const loc of [ko, en, ja]) {
     const c = loc.menu.coupon;
     for (const k of ['title', 'button', 'hint', 'ok', 'busy', 'cancel']) assert.ok(c[k], k);
     for (const r of [...COUPON_REASONS, 'error']) assert.ok(c.err[r], r);

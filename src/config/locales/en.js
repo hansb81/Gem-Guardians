@@ -18,7 +18,7 @@ export const en = {
     ranking: 'Ranking',
     icon: { attendance: 'Attend', event: 'Event', mail: 'Mail', settings: 'Settings', shop: 'Shop', mine: 'Mine' },
     mode: { title: 'Select Mode', normal: 'Normal Mode', competitive: 'Competitive Mode', locked: 'Unlocks at F20' },
-    settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language: English', rate: 'Rate the game', notify: 'Notifications', groupGame: 'Game', groupInfo: 'Info', webDataNote: 'Clearing browser data will erase your progress' },
+    settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language', rate: 'Rate the game', notify: 'Notifications', groupGame: 'Game', groupInfo: 'Info', webDataNote: 'Clearing browser data will erase your progress' },
     coupon: {
       title: 'Enter Coupon', button: 'Coupon', hint: 'Enter your coupon code', ok: 'Redeem', busy: 'Checking…', cancel: 'Cancel',
       err: {
@@ -29,6 +29,7 @@ export const en = {
       },
     },
     notify: { title: 'Notifications' },
+    language: { title: 'Language', name: 'English' },
     pushAsk: {
       title: 'Notifications', body: "Want a reminder for tomorrow's check-in reward?", passBody: 'Want a reminder when pass rewards are ready?',
       check: 'Also send offers & events (promotional)', note: 'Check-in and event news only between 8am and 9pm.', note2: 'Turn off anytime in Settings > Notifications.',
@@ -135,6 +136,7 @@ export const en = {
       },
     },
     mail: { title: 'Mailbox' },
+    story: { title: 'Story', replay: 'Replay story', opening: 'Opening', ending: 'Ending', floor: 'F{floor} · {name}' },
     help: {
       title: "Help",
       prev: "Prev",
@@ -500,7 +502,7 @@ export const en = {
       streak: '{n}-day streak', streakLeft: '{n} more day(s) for the streak bonus', streakToday: 'Claim today for the streak bonus!',
       streakBroken: 'Streak lost. Start again today!', streakBonusTitle: '7-day streak bonus!',
     },
-    mail: { empty: 'No mail', claim: 'Claim', claimed: 'Claimed', delete: 'Delete' },
+    mail: { empty: 'No mail', claim: 'Claim', ok: 'OK', claimed: 'Claimed', delete: 'Delete' },
     about: { code: 'Player ID {code}', noCode: 'Player ID (offline)', copied: 'Copied', copy: 'Copy' },
   },
   // Competitive mode (docs/ranking.md ch.5) - endless waves.
@@ -621,6 +623,43 @@ export const en = {
     stoneDone: 'Tomorrow', gotStone: 'Spirit Stone +{n}',
     guard: "Upgrading leaves too little for today's gold pouch ({cost}). Tap again to upgrade.", guardGold: 'This spends {cost} ore. Tap again to refine.',
     gotGold: 'Gold +{n}', gotItem: '{name} +1', gotCart: 'Cart +{n}', noDia: 'Not enough diamonds',
+  },
+  // Story A "The Broken Crown" (docs/story.md) - script verbatim. Arrays = the script's line breaks. Structure: config/story.json.
+  story: {
+    opening: [
+      ['Long ago, a crown of five colors,', 'the Heartstone, kept this land safe.'],
+      ['One night, deep beneath the shrine, the crown shattered,', 'and a curse poured from the cracks.'],
+      ['The five mages who guarded the shards turned to stone.', 'They wake only when the scattered fragments gather.'],
+      ['Only one can read the fragments: the Seer.', 'Now it is your turn.'],
+    ],
+    boss: {
+      10: { spirit: 'The swamp spores fed on the curse and grew like a hill.', guardian: "It was part of the forest once. Let's send it off gently." },
+      20: { spirit: 'The bandits think they tamed a cursed bear.', guardian: "Tamed? Ha! One bolt and we'll see who's master!" },
+      30: { spirit: 'The overseer whips its tribe down into the shrine.', guardian: "Fire is faster than any whip. I'll lead." },
+      40: { spirit: 'The fortress troll. Its wounds close fast.', guardian: "Don't rush. Ice breaks things slowly, and surely." },
+      50: { spirit: 'The graveyard dead rose, tangled into one.', guardian: "Poison won't work on the dead? It's all in the dose." },
+      60: { spirit: 'The curse swallowed the oldest tree in the forest.', guardian: "I grew up under that tree. Now it's my turn to protect it." },
+      70: { spirit: "The elves' warden sees you as an intruder.", guardian: 'I taught that warden ice magic. I never wanted us to meet again like this.' },
+      80: { spirit: 'This citadel betrayed the kingdom and opened its gates to the curse.', guardian: 'Everyone suspected me. The real traitors built that golem.' },
+      90: { spirit: 'It commands the curse. It must know the night the crown broke.', guardian: "Then let's ask loudly! Lightning strikes thrice!" },
+      100: { spirit: 'The deepest place. Inside its chest... a black light.', guardian: 'All five of us, together. Burn to the end.' },
+    },
+    clear: {
+      10: { title: 'Swamp Cleansed', body: 'The swamp is quiet. But the curse flows from deeper still.' },
+      20: { title: 'Bandit Road Cleansed', body: "The bandits' map shows a path leading under the shrine." },
+      30: { title: 'Gnoll Tribe Cleansed', body: 'The gnolls kept repeating: "The black light called us."' },
+      40: { title: 'Orc Fortress Cleansed', body: "Deep in the fortress, we found crumbs that glow like the crown's shards." },
+      50: { title: 'Cursed Graveyard Cleansed', body: 'Halfway down. From here, the shrine begins again, darker.' },
+      60: { title: 'Blighted Forest Cleansed', body: 'The old tree dropped its last leaf. Silva was silent a long while.' },
+      70: { title: 'Elf Kingdom Cleansed', body: 'Falling, the warden said: "The crown broke from within."' },
+      80: { title: 'Traitor Citadel Cleansed', body: "Venom's name is cleared. The betrayal belonged to those the curse touched first." },
+      90: { title: 'Sanctum of the Dead Cleansed', body: 'The necromancer laughed: "You forgot the sixth, Seer."' },
+    },
+    ending: [
+      ['As the Archdemon fell, a black gem rose from its chest:', 'the sixth shard, once the center of the crown.'],
+      ['It was not the demon that broke the crown.', 'The shard that bore the curse alone had finally awoken.'],
+      ['The black shard does not fall. The curse is reshaping the floors.', 'Seer, how deep can you hold?'],
+    ],
   },
   tutorial: {
     speaker: 'Seal Spirit',

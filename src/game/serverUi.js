@@ -9,7 +9,7 @@ import { rewardFromDelta } from '../render/rewardPopup.js';
 import { storage } from '../platform/storage.js';
 import { audio } from '../audio/AudioManager.js';
 import { GAME_INFO } from '../config/gameInfo.js';
-import { t, getLocale } from '../config/i18n.js';
+import { t, localized } from '../config/i18n.js';
 
 const ATT_AUTO_KEY = 'attAutoDate'; // 출석 팝업을 마지막으로 자동으로 연 KST 날짜(서버 today)
 let attAutoDate; // 위 값 캐시(매 프레임 storage를 읽지 않게)
@@ -155,7 +155,7 @@ export function setupServer(config, { menu, rewardPopup, player, dev = false, be
     else if (typeof action === 'string' && action.startsWith('eventClaim:')) {
       ui.events?.claim(action.slice(11)).then((res) => {
         menu.eventResult(res);
-        showGrant(res, res.title?.[getLocale()] || res.title?.ko || null);
+        showGrant(res, localized(res.title) || null);
       });
     }
     else if (action === 'attClaim') ui.att?.claim().then((res) => showGrant(res, res.streakBonus ? t('net.att.streakBonusTitle') : null));
@@ -165,7 +165,7 @@ export function setupServer(config, { menu, rewardPopup, player, dev = false, be
       // 결과는 메뉴 한 곳(couponResult)으로 - 성공이면 메뉴가 설정으로 돌아가고 여기서 획득 팝업.
       ui.coupon?.redeem(action.slice(13)).then((res) => {
         menu.couponResult(res);
-        showGrant(res, res.title?.[getLocale()] || res.title?.ko || null);
+        showGrant(res, localized(res.title) || null);
       });
     }
     else if (action === 'playerCodeDown' || action === 'playerCodeCopy') {
