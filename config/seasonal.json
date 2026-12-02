@@ -1,0 +1,10 @@
+{
+  "winterMenu": {
+    "enabled": true,
+    "from": "2026-12-01T00:00:00+09:00",
+    "to": "2027-01-31T23:59:59+09:00",
+    "snowOverlay": "assets/winter/menu_snow.png",
+    "flakes": { "sheet": "assets/winter/snow_flakes.png", "size": 5, "count": 60,
+                "kindWeights": [6, 3, 1, 0], "speed": [10, 22], "drift": [1.5, 3.5], "driftPeriodMs": [2500, 5000] }
+  }
+}
