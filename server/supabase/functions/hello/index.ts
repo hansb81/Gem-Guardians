@@ -1,4 +1,5 @@
-// POST /hello {platform, appVersion, legacyId, tossKey?, push?} -> players 생성/갱신, 서버 시각·KST 날짜, 받을 것 개수, features,
+// POST /hello {platform, appVersion, appBuild?, legacyId, tossKey?, push?} -> players 생성/갱신, 서버 시각·KST 날짜, 받을 것 개수, features,
+// update(최소 버전 체크, docs/app-update.md §4-2 - 옛 앱은 모르는 칸이라 무시),
 // 시작 정보(docs/auth.md §1-E 1번): save 메타, att(att-status 응답), mail(mail-list 응답), claims(claims-pending 응답),
 // events(event-list 응답, docs/events.md).
 // mail은 예전엔 안 받은 우편 개수(숫자)였다 - 옛 앱은 시작 때 mail-list를 따로 불러 목록으로 덮으므로 배지만 잠깐 늦다.
@@ -7,6 +8,7 @@ import { kstDate } from "../_shared/kst.ts";
 import { startInfo } from "../_shared/start.ts";
 import { ADFREE_KEYS } from "../_shared/iap.ts";
 import { pushOf } from "../_shared/push.ts";
+import { appBuildOf, updateOf } from "../_shared/app_update.ts";
 
 const PLATFORMS = ["web", "toss", "android", "onestore", "ios"];
 // 기본 켜진 기능(배포 없이 끄기: supabase secrets set FEATURES='{"cloudSave":false}').
@@ -17,6 +19,7 @@ handle("hello", async ({ uid, user, body, db }) => {
   if (PLATFORMS.includes(body.platform as string)) row.platform = body.platform;
   if (typeof body.legacyId === "string" && body.legacyId.length <= 64) row.legacy_id = body.legacyId;
   if (typeof body.appVersion === "string" && body.appVersion.length <= 32) row.app_version = body.appVersion; // 관리자 레벨 지급 버전 경고(docs/admin.md §4-3)
+  row.app_build = appBuildOf(body.appBuild); // 없거나 잘못된 값 = 0(1.0.5 이하)
   // 연결된 로그인 수단(docs/auth.md §5-1 4번) - 익명 표시는 빼고.
   row.linked = [...new Set((user.identities ?? []).map((i) => i.provider).filter((p) => p && p !== "anonymous"))];
   // 토스: getAnonymousKey 값은 해시로만 보관(같은 토스 사용자 찾기·문의 대응용, §5).
@@ -53,6 +56,7 @@ handle("hello", async ({ uid, user, body, db }) => {
     }
   }
   const start = await startInfo(db, uid);
+  const update = await updateOf(db, row.platform, row.app_build as number);
   let features = {};
   try {
     // 배포 없이 기능 끄기: supabase secrets set FEATURES='{"mail":false}'
@@ -82,6 +86,6 @@ handle("hello", async ({ uid, user, body, db }) => {
   const now = Date.now();
   return {
     ok: true, now, today: kstDate(now), pending: start.claims.claims.length, features: { ...FEATURES, ...features },
-    revoke: revokeOrders.length ? ["adFree"] : [], revokeOrders, refunds, restored, ...start,
+    revoke: revokeOrders.length ? ["adFree"] : [], revokeOrders, refunds, restored, update, ...start,
   };
 });

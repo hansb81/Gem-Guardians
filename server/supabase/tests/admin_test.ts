@@ -8,6 +8,7 @@ import { adminCors, adminOrigins, adminRun } from "../functions/_shared/admin.ts
 import { ACTIONS, bundleOfProduct, DIA_BONUS, firstBuyExtra } from "../functions/admin/actions.ts";
 import { claimsPending, mailList } from "../functions/_shared/start.ts";
 import { ITEM_IDS } from "../functions/_shared/coupon.ts";
+import { appBuildOf, updateLevel, updateOf } from "../functions/_shared/app_update.ts";
 
 const dir = new URL("../migrations/", import.meta.url);
 const cfg = new URL("../../../config/", import.meta.url);
@@ -516,7 +517,8 @@ Deno.test("권한: anon·authenticated는 새 표·admin_* 함수 못 씀", asyn
   for (const role of ["anon", "authenticated"]) {
     await pg.exec(`set role ${role}`);
     for (const q of ["select * from public.admins", "select * from public.admin_audit", "select * from public.admin_grants",
-      "select public.admin_dashboard()", "select public.admin_bundle_ok('{}')"]) {
+      "select public.admin_dashboard()", "select public.admin_bundle_ok('{}')",
+      "select * from public.app_versions", "select public.admin_version_dist()"]) {
       let failed = false;
       try {
         await pg.query(q);
@@ -575,4 +577,84 @@ Deno.test("이벤트: 만들기·중복·검사, 목록 받은 사람 수, 켜�
   const url = (await rows(pg, "select banner_url from public.events where id = 'launch2026'"))[0].banner_url as string;
   assert(/^https:\/\/s\.test\/event-banners\/launch2026-[0-9a-f]{8}\.png$/.test(url), url);
   assertEquals((await rows(pg, "select 1 from public.admin_audit where action like 'event.%'")).length, 6);
+});
+
+// ---------- 최소 버전 체크 (docs/app-update.md §4) ----------
+Deno.test("appBuild: 0~1e6 정수만, 나머지(없음·문자열·소수·음수·초과) = 0", () => {
+  for (const [v, want] of [[16, 16], [0, 0], [1_000_000, 1_000_000], [undefined, 0], [null, 0], ["17", 0], [16.5, 0], [-1, 0],
+    [1_000_001, 0], [NaN, 0], [Infinity, 0], [true, 0]] as [unknown, number][]) {
+    assertEquals(appBuildOf(v), want, String(v));
+  }
+});
+
+Deno.test("update level: 빌드 0/16/17 x 최소·최신 조합", () => {
+  // [min, latest] -> 빌드 0, 16, 17의 level
+  const cases: [number, number, string[]][] = [
+    [0, 0, ["none", "none", "none"]], // 기본값(토스·iOS) = 항상 none
+    [0, 17, ["recommend", "recommend", "none"]],
+    [16, 17, ["force", "recommend", "none"]],
+    [17, 17, ["force", "force", "none"]],
+    [0, 16, ["recommend", "none", "none"]],
+    [16, 16, ["force", "none", "none"]],
+  ];
+  for (const [min, latest, want] of cases) assertEquals([0, 16, 17].map((b) => updateLevel(b, min, latest)), want, `${min}/${latest}`);
+});
+
+Deno.test("updateOf: 표 값으로 판정, 모르는 플랫폼·표 읽기 실패 = none + 숫자 칸 null", async () => {
+  const pg = await setup();
+  const db = fakeDb(pg);
+  const none = { level: "none" as const, minBuild: null, latestBuild: null, latestVersion: null };
+  assertEquals(await updateOf(db, "android", 16), { level: "none", minBuild: 0, latestBuild: 0, latestVersion: null }); // 처음 5줄은 0
+  assertEquals((await rows(pg, "select platform from public.app_versions order by 1")).map((r) => r.platform),
+    ["android", "ios", "onestore", "toss", "web"]);
+  await pg.query("update public.app_versions set min_build = 16, latest_build = 17, latest_version = '1.0.7' where platform = 'android'");
+  assertEquals(await updateOf(db, "android", 16), { level: "recommend", minBuild: 16, latestBuild: 17, latestVersion: "1.0.7" });
+  assertEquals((await updateOf(db, "android", 0)).level, "force");
+  assertEquals((await updateOf(db, "onestore", 0)).level, "none"); // 마켓별 따로
+  assertEquals(await updateOf(db, "nope", 0), none);
+  assertEquals(await updateOf(db, undefined, 0), none);
+  await pg.exec("drop table public.app_versions cascade");
+  assertEquals(await updateOf(db, "android", 0), none);
+  const throwing = { from: () => { throw new Error("down"); } };
+  assertEquals(await updateOf(throwing, "android", 0), none);
+});
+
+Deno.test("version.list·version.set: 권한, min ≤ latest, 입력 검사, 전후 server_log, 같은 requestId 한 번", async () => {
+  const pg = await setup();
+  await pg.query("update public.players set app_build = 16 where id = any($1)", [[A, B]]);
+  await pg.query("update public.players set last_seen_at = now() - interval '8 days' where id = $1", [C]);
+  const list = await call(pg, "viewer", { action: "version.list" });
+  assertEquals(list.ok, true);
+  assertEquals((list.versions as unknown[]).length, 5);
+  assertEquals(list.dist, [{ platform: "android", build: 16, n: 2 }]); // C는 7일 밖
+
+  const set = { action: "version.set", platform: "android", minBuild: 16, latestBuild: 17, latestVersion: "1.0.7" };
+  const vo = await call(pg, "viewer", w(set));
+  assertEquals([vo.status, vo.reason], [403, "role"]);
+  for (const bad of [{ minBuild: 18 }, { platform: "nope" }, { minBuild: -1 }, { latestBuild: 1.5 }, { latestBuild: "17" },
+    { latestBuild: 1_000_001 }, { latestVersion: 107 }, { latestVersion: "x".repeat(33) }, { minBuild: undefined }]) {
+    assertEquals((await call(pg, "owner", w({ ...set, ...bad }))).reason, "badRequest", JSON.stringify(bad));
+  }
+  assertEquals((await rows(pg, "select min_build, latest_build from public.app_versions where platform = 'android'"))[0],
+    { min_build: 0, latest_build: 0 });
+
+  const req = w(set);
+  assertEquals((await call(pg, "owner", req)).ok, true);
+  assertEquals((await call(pg, "owner", req)).ok, true); // 같은 requestId = 저장된 결과, 로그 1줄
+  const v = (await rows(pg, "select * from public.app_versions where platform = 'android'"))[0];
+  assertEquals([v.min_build, v.latest_build, v.latest_version, v.updated_by], [16, 17, "1.0.7", OWNER]);
+  const logs = await rows(pg, "select body from public.server_log where source = 'admin-version'");
+  assertEquals(logs.length, 1);
+  const lb = logs[0].body as Record<string, Record<string, unknown>>;
+  assertEquals([lb.before.min_build, lb.before.latest_build, lb.after.min_build, lb.after.latest_build], [0, 0, 16, 17]);
+  assertEquals((await rows(pg, "select 1 from public.admin_audit where action = 'version.set'")).length, 1);
+  // latestVersion 없음 = null, 표 check는 직접 쓰기도 막는다
+  assertEquals((await call(pg, "owner", w({ ...set, platform: "web", minBuild: 0, latestBuild: 0, latestVersion: undefined }))).ok, true);
+  let failed = false;
+  try {
+    await pg.query("update public.app_versions set min_build = 20 where platform = 'android'");
+  } catch {
+    failed = true;
+  }
+  assert(failed);
 });
