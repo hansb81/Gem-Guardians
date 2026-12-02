@@ -3,6 +3,7 @@
 import { type Action, type AdminCtx, type Db, isUuid } from "../_shared/admin.ts";
 import { fail, must } from "../_shared/result.ts";
 import { product } from "../_shared/iap.ts";
+import { MAX_BUILD } from "../_shared/app_update.ts";
 
 // levels 키를 아는 앱 버전(C단계). null = 아직 없음 -> 버전 경고 생략.
 export const LEVELS_MIN_APP_VERSION: string | null = null;
@@ -443,6 +444,48 @@ export const ACTIONS: Record<string, Action> = {
       const url = ctx.db.storage.from("event-banners").getPublicUrl(path).data.publicUrl as string;
       return auditWrite(ctx, "event.banner", `event:${id}`, () =>
         ctx.db.from("events").update({ banner_url: url }).eq("id", id).select("id, banner_url"));
+    },
+  },
+
+  // 최소 버전 체크(docs/app-update.md §4-4): 마켓별 행 + 최근 7일 접속자의 빌드 분포.
+  "version.list": {
+    role: "viewer",
+    run: async ({ db }) => {
+      const [versions, dist] = await Promise.all([
+        db.from("app_versions").select("*").order("platform").then(must),
+        rpc(db, "admin_version_dist"),
+      ]);
+      return { ok: true, versions, dist };
+    },
+  },
+
+  // {platform, minBuild, latestBuild, latestVersion} - min ≤ latest(표 check도 같음). 변경 전후를 server_log에.
+  "version.set": {
+    role: "owner", write: true,
+    run: (ctx) => {
+      const b = ctx.body;
+      const build = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= MAX_BUILD ? v as number : null);
+      const platform = str(b.platform, 20), min = build(b.minBuild), latest = build(b.latestBuild);
+      const version = b.latestVersion == null ? null : str(b.latestVersion, 32); // 없음 = null(표시 안 함)
+      if (!platform || !EVENT_PLATFORMS.includes(platform) || min === null || latest === null ||
+        (b.latestVersion != null && version === null)) {
+        return Promise.resolve(fail("badRequest"));
+      }
+      if (min > latest) return Promise.resolve(fail("badRequest", { message: "최소 빌드가 최신 빌드보다 클 수 없음" }));
+      return auditWrite(ctx, "version.set", `version:${platform}`, async () => {
+        const cols = "platform, min_build, latest_build, latest_version";
+        const before = await ctx.db.from("app_versions").select(cols).eq("platform", platform).maybeSingle();
+        if (before.error) return before;
+        if (!before.data) return { data: null, error: { message: "없는 플랫폼" } };
+        const r = await ctx.db.from("app_versions").update({
+          min_build: min, latest_build: latest, latest_version: version, updated_at: new Date().toISOString(), updated_by: ctx.uid,
+        }).eq("platform", platform).select(cols);
+        if (r.error) return r;
+        must(await ctx.db.from("server_log").insert({
+          source: "admin-version", level: "info", body: { admin: ctx.uid, platform, before: before.data, after: r.data?.[0] ?? null },
+        }));
+        return r;
+      });
     },
   },
 
