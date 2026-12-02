@@ -6,7 +6,9 @@ import { PGlite } from "npm:@electric-sql/pglite@0.3";
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { adminCors, adminOrigins, adminRun } from "../functions/_shared/admin.ts";
 import { ACTIONS, bundleOfProduct, DIA_BONUS, firstBuyExtra } from "../functions/admin/actions.ts";
-import { claimsPending, mailList } from "../functions/_shared/start.ts";
+import { attBundles, claimsPending, mailList, startInfo } from "../functions/_shared/start.ts";
+import { KEY_INTRO, LEGACY_BUILD, minBuildFor, stripForBuild } from "../functions/_shared/app_keys.ts";
+import { ATTENDANCE_DAYS } from "../functions/_shared/attendance.ts";
 import { ITEM_IDS } from "../functions/_shared/coupon.ts";
 import { appBuildOf, updateLevel, updateOf } from "../functions/_shared/app_update.ts";
 
@@ -124,7 +126,7 @@ function fakeDb(pg: PGlite) {
         where.push("(" + splitOr(s).map((part) => {
           const [c, o, ...rest] = part.split(".");
           const v = rest.join(".").replace(/^"|"$/g, "");
-          return o === "is" ? `${col(c)} is ${v}` : `${col(c)} ${{ eq: "=", gt: ">", lt: "<" }[o]} ${p(v)}`;
+          return o === "is" ? `${col(c)} is ${v}` : `${col(c)} ${{ eq: "=", gt: ">", lt: "<", lte: "<=", gte: ">=" }[o]} ${p(v)}`;
         }).join(" or ") + ")");
         return b;
       },
@@ -225,14 +227,14 @@ Deno.test("grant.send mail·direct: 기기 mail-list·claims-pending에 보임, 
   assertEquals(r2.grantId, r1.grantId, "재시도 = 처음 결과");
   assertEquals((await rows(pg, "select 1 from public.admin_grants")).length, 1);
   assertEquals((await rows(pg, "select 1 from public.mail")).length, 2);
-  const ml = await mailList(db, A);
+  const ml = await mailList(db, A, 0);
   assertEquals(ml.mail.map((m) => [m.title.ko, m.bundle, m.claimed]), [["사과", { diamonds: 500, items: { hammer: 5 } }, false]]);
   assert(ml.mail[0].expiresAt! > Date.now() + 29 * 86400e3, "만료 기본 30일");
-  assertEquals((await mailList(db, C)).mail.length, 0);
+  assertEquals((await mailList(db, C, 0)).mail.length, 0);
 
   const d = await call(pg, "owner", w({ action: "grant.send", mode: "direct", players: [C], bundle: { gold: 1000, skills: { spike: "+1" }, flags: ["slot4"] } }));
   assertEquals(d.ok, true);
-  assertEquals((await claimsPending(db, C)).claims, [{ txId: `admin:${d.grantId}`, kind: "admin", bundle: { gold: 1000, skills: { spike: "+1" }, flags: ["slot4"] } }]);
+  assertEquals((await claimsPending(db, C, 0)).claims, [{ txId: `admin:${d.grantId}`, kind: "admin", bundle: { gold: 1000, skills: { spike: "+1" }, flags: ["slot4"] } }]);
   const [audit] = await rows(pg, "select admin_id, action, target_player, ip from public.admin_audit where target = $1", [`grant:${d.grantId}`]);
   assertEquals(audit, { admin_id: OWNER, action: "grant.send", target_player: C, ip: "1.2.3.4" });
   assertEquals((await rows(pg, "select 1 from public.admin_audit")).length, 2);
@@ -296,8 +298,8 @@ Deno.test("grant.revoke: 받은 사람은 그대로, 안 받은 사람만 회수
   assertEquals(((await db.rpc("mail_claim", { p_player: A, p_mail: mA })).data as { ok: boolean }).ok, true);
   const r = await call(pg, "owner", w({ action: "grant.revoke", grantId: g.grantId }));
   assertEquals([r.revoked, r.received], [1, 1]);
-  assertEquals((await mailList(db, A)).mail.map((m) => m.claimed), [true], "받은 사람 우편함은 그대로");
-  assertEquals((await mailList(db, B)).mail, [], "회수된 우편은 목록에서 빠짐");
+  assertEquals((await mailList(db, A, 0)).mail.map((m) => m.claimed), [true], "받은 사람 우편함은 그대로");
+  assertEquals((await mailList(db, B, 0)).mail, [], "회수된 우편은 목록에서 빠짐");
   assertEquals(((await db.rpc("mail_claim", { p_player: B, p_mail: mB })).data as { reason: string }).reason, "notFound");
   assert((await rows(pg, "select revoked_at from public.admin_grants"))[0].revoked_at);
 
@@ -306,7 +308,7 @@ Deno.test("grant.revoke: 받은 사람은 그대로, 안 받은 사람만 회수
   await pg.query("update public.claims set granted_at = now() where player_id = $1 and tx_id = $2", [A, `admin:${d.grantId}`]);
   const r2 = await call(pg, "owner", w({ action: "grant.revoke", grantId: d.grantId }));
   assertEquals([r2.revoked, r2.received], [1, 1]);
-  assertEquals((await claimsPending(db, C)).claims, []);
+  assertEquals((await claimsPending(db, C, 0)).claims, []);
   assertEquals((await rows(pg, "select player_id from public.claims where tx_id = $1", [`admin:${d.grantId}`])).map((x) => x.player_id), [A]);
 });
 
@@ -316,7 +318,7 @@ Deno.test("grant.revoke player: 2명 지급 -> 1명 몫만 회수, 다른 1명�
   const g = await call(pg, "owner", w({ action: "grant.send", mode: "mail", players: [A, B], bundle: { diamonds: 10 } }));
   const r = await call(pg, "owner", w({ action: "grant.revoke", grantId: g.grantId, player: A }));
   assertEquals([r.ok, r.revoked, r.received, r.player], [true, 1, 0, A]);
-  assertEquals((await mailList(db, A)).mail, [], "A 우편은 회수");
+  assertEquals((await mailList(db, A, 0)).mail, [], "A 우편은 회수");
   const mB = (await rows(pg, "select id from public.mail where player_id = $1", [B]))[0].id;
   assertEquals(((await db.rpc("mail_claim", { p_player: B, p_mail: mB })).data as { ok: boolean }).ok, true, "B는 받기 가능");
   assertEquals((await rows(pg, "select revoked_at from public.admin_grants"))[0].revoked_at, null, "묶음 전체는 회수 안 됨");
@@ -330,8 +332,8 @@ Deno.test("grant.revoke player: 2명 지급 -> 1명 몫만 회수, 다른 1명�
   const d = await call(pg, "owner", w({ action: "grant.send", mode: "direct", players: [B, C], bundle: { gold: 5 } }));
   const r2 = await call(pg, "owner", w({ action: "grant.revoke", grantId: d.grantId, player: C }));
   assertEquals([r2.revoked, r2.received], [1, 0]);
-  assertEquals((await claimsPending(db, C)).claims, []);
-  assertEquals((await claimsPending(db, B)).claims.map((c) => c.txId).filter((t) => t.startsWith("admin:")), [`admin:${d.grantId}`]);
+  assertEquals((await claimsPending(db, C, 0)).claims, []);
+  assertEquals((await claimsPending(db, B, 0)).claims.map((c) => c.txId).filter((t) => t.startsWith("admin:")), [`admin:${d.grantId}`]);
 
   // 전체 발송은 사람별 회수 불가
   const bc = await call(pg, "owner", w({ action: "mail.broadcast", bundle: { gold: 1 }, confirm: "전체 발송" }));
@@ -346,7 +348,7 @@ Deno.test("mail.broadcast: confirm 없으면 거절, 하루 3회 넘으면 거�
   assertEquals((await call(pg, "owner", w({ ...base, confirm: "전체발송" }))).reason, "confirm");
   for (let i = 0; i < 3; i++) assertEquals((await call(pg, "owner", w({ ...base, confirm: "전체 발송" }))).ok, true);
   assertEquals((await call(pg, "owner", w({ ...base, confirm: "전체 발송" }))).reason, "dailyLimit");
-  assertEquals((await mailList(db, C)).mail.length, 3);
+  assertEquals((await mailList(db, C, 0)).mail.length, 3);
   // 어제 것은 세지 않음
   await pg.query("update public.admin_grants set at = now() - interval '1 day'");
   assertEquals((await call(pg, "owner", w({ ...base, confirm: "전체 발송" }))).ok, true);
@@ -361,7 +363,7 @@ Deno.test("공지 우편(번들 {}): 우편·전체 발송은 됨, 바로 지급
   assertEquals((await call(pg, "owner", w({ action: "grant.send", mode: "mail", players: [A], title }))).reason, "badBundle");
   assertEquals((await call(pg, "owner", w({ action: "mail.broadcast", bundle: {}, title, confirm: "전체 발송" }))).ok, true);
   assertEquals((await call(pg, "owner", w({ action: "mail.broadcast", title, confirm: "전체 발송" }))).reason, "badBundle");
-  const mail = (await mailList(db, A)).mail;
+  const mail = (await mailList(db, A, 0)).mail;
   assertEquals(mail.map((m) => m.bundle), [{}, {}]);
   const r = (await db.rpc("mail_claim", { p_player: A, p_mail: mail[0].id })).data as { ok: boolean; bundle: unknown };
   assertEquals([r.ok, r.bundle], [true, {}]);
@@ -405,7 +407,7 @@ Deno.test("claims-granted: 복구분을 기기가 받으면 결제도 지급됨,
   await call(pg, "owner", w({ action: "purchase.regrant", id: p6 }));
   await pg.query("update public.purchases set status = 'refunded' where id = $1", [p6]); // 복구 뒤 환불됨
   // 기기: claims-pending -> grant -> claims-granted(함수가 부르는 rpc 그대로)
-  const txs = (await claimsPending(db, A)).claims.map((c) => c.txId).sort();
+  const txs = (await claimsPending(db, A, 0)).claims.map((c) => c.txId).sort();
   assertEquals(txs, ["iap:dia.0:GPA.6", "iap:dia.1:GPA.5"]);
   assertEquals((await db.rpc("claims_granted", { p_player: A, p_tx_ids: txs })).data, 1);
   const list = (await call(pg, "viewer", { action: "purchase.list" })).purchases as { id: number; status: string; granted_at: unknown }[];
@@ -413,7 +415,7 @@ Deno.test("claims-granted: 복구분을 기기가 받으면 결제도 지급됨,
   assertEquals([g5.status, !!g5.granted_at, g6.status, g6.granted_at], ["granted", true, "refunded", null]);
   const [b] = await rows(pg, "select granted_bundle from public.purchases where id = $1", [p5]);
   assertEquals(b.granted_bundle, r.bundle);
-  assertEquals((await claimsPending(db, A)).claims, []);
+  assertEquals((await claimsPending(db, A, 0)).claims, []);
   // 다시 복구 -> 거절, claims·결제 그대로
   assertEquals((await call(pg, "owner", w({ action: "purchase.regrant", id: p5 }))).reason, "notEligible");
   assertEquals((await rows(pg, "select 1 from public.claims where player_id = $1", [A])).length, 2);
@@ -657,4 +659,64 @@ Deno.test("version.list·version.set: 권한, min ≤ latest, 입력 검사, 전
     failed = true;
   }
   assert(failed);
+});
+
+// ---------- 옛 앱 보호: min_build (docs/app-update.md §4-3) ----------
+Deno.test("min_build: 요청 appBuild로 판정 - 없음(0) = 걸린 우편·이벤트·바로 지급이 안 내려옴, 17이면 내려옴, 받기 = updateRequired", async () => {
+  const pg = await setup();
+  const db = fakeDb(pg);
+  const send = (extra: Record<string, unknown>) => call(pg, "owner", w({ action: "grant.send", players: [A], ...extra }));
+  assertEquals((await send({ mode: "mail", bundle: { diamonds: 1 }, minBuild: 17 })).ok, true);
+  assertEquals((await send({ mode: "mail", bundle: { diamonds: 2 } })).ok, true);
+  const d = await send({ mode: "direct", bundle: { diamonds: 3 }, minBuild: 17 });
+  const ev = { ...EV, id: "newkey", enabled: true, minBuild: 17, startsAt: "2020-01-01T00:00:00+09:00", endsAt: "2099-12-31T23:59:59+09:00" };
+  assertEquals((await call(pg, "owner", w(ev))).ok, true);
+  assertEquals((await rows(pg, "select min_build from public.admin_grants order by id")).map((r) => r.min_build), [17, null, 17]);
+  const m17 = (await rows(pg, "select id from public.mail where min_build = 17"))[0].id;
+  const claim = async (sql: string, args: unknown[]) => ((await rows(pg, sql, args))[0].r as Record<string, unknown>);
+  const old = appBuildOf(undefined); // 옛 앱 요청(appBuild 없음)
+
+  // 같은 계정이 빌드 17로 hello(players.app_build = 17) 한 뒤에도, 빌드 0 기기의 요청에는 안 나와야 한다.
+  await pg.query("update public.players set app_build = 17 where id = $1", [A]);
+  let s = await startInfo(db, A, old);
+  assertEquals(s.mail.mail.map((x) => (x.bundle as { diamonds: number }).diamonds), [2]);
+  assertEquals(s.claims.claims.filter((c) => c.txId.startsWith("admin:")), []);
+  assertEquals((s.events.events as { id: string }[]).map((e) => e.id), []);
+  assertEquals((await mailList(db, A, old)).mail.length, 1, "17 hello 뒤 빌드 0 mail-list = min_build 17 우편 없음");
+  assertEquals((await claimsPending(db, A, old)).claims.filter((c) => c.txId.startsWith("admin:")), []);
+  assertEquals((await claim("select public.mail_claim($1, $2) r", [A, m17])).reason, "updateRequired", "인자 없음 = 0");
+  assertEquals((await claim("select public.mail_claim($1, $2, 16) r", [A, m17])).reason, "updateRequired");
+  assertEquals((await claim("select public.event_claim($1, 'newkey', 0) r", [A])).reason, "updateRequired");
+  assertEquals((await rows(pg, "select 1 from public.claims where player_id = $1 and tx_id like 'mail:%'", [A])).length, 0, "기록 안 남김");
+
+  s = await startInfo(db, A, 17);
+  assertEquals(s.mail.mail.map((x) => (x.bundle as { diamonds: number }).diamonds).sort(), [1, 2]);
+  assertEquals(s.claims.claims.filter((c) => c.txId.startsWith("admin:")).map((c) => c.txId), [`admin:${d.grantId}`]);
+  assertEquals((s.events.events as { id: string }[]).map((e) => e.id), ["newkey"]);
+  assertEquals((await claim("select public.mail_claim($1, $2, 17) r", [A, m17])).ok, true);
+  assertEquals((await claim("select public.event_claim($1, 'newkey', 17) r", [A])).ok, true);
+});
+
+Deno.test("min_build 입력·자동: preview가 못 받는 사람·모르는 키를 알려 줌, 잘못된 값 거절, 전체 발송에도", async () => {
+  const pg = await setup();
+  await pg.query("update public.players set app_build = 17 where id = $1", [B]);
+  const pv = await call(pg, "owner", { action: "grant.preview", players: [A, B], bundle: { diamonds: 1 }, minBuild: 17 });
+  assertEquals([pv.minBuild, pv.autoMinBuild, pv.oldApp], [17, null, [A]]);
+  const lv = await call(pg, "owner", { action: "grant.preview", players: [A], bundle: { levels: { towers: [1, 1, 1, 1, 1] } } });
+  assertEquals([lv.minBuild, lv.unsupported], [null, ["levels"]]);
+  for (const bad of [-1, 1.5, "17", 1_000_001]) {
+    assertEquals((await call(pg, "owner", w({ action: "grant.send", mode: "mail", players: [A], bundle: { diamonds: 1 }, minBuild: bad }))).reason, "badRequest");
+  }
+  const b = await call(pg, "owner", w({ action: "mail.broadcast", confirm: "전체 발송", bundle: { diamonds: 1 }, minBuild: 18 }));
+  assertEquals(b.ok, true);
+  assertEquals((await rows(pg, "select min_build from public.mail where player_id is null"))[0].min_build, 18);
+});
+
+Deno.test("보상 키 도입 빌드: 16 이하에 들어온 키는 자동 min_build 없음(옛 앱 0도 받음), levels는 아직 모름, 출석은 그대로", () => {
+  assertEquals(KEY_INTRO.spiritStones, 8);
+  assertEquals(minBuildFor({ spiritStones: 5, diamonds: 1 }), { minBuild: null, unsupported: [] });
+  assertEquals(minBuildFor({ levels: {} }).unsupported, ["levels"]);
+  assertEquals(stripForBuild({ diamonds: 1, spiritStones: 5, levels: {} }, 0), { diamonds: 1, spiritStones: 5 });
+  assertEquals(attBundles(0).days, ATTENDANCE_DAYS, "출석 보상의 키는 전부 옛 앱도 앎");
+  assert(LEGACY_BUILD === 16);
 });

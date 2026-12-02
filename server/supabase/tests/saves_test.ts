@@ -45,6 +45,17 @@ function pgdb(pg: PGlite) {
     },
     from(table: string) {
       return {
+        // update(patch).eq(c, v) - save-put이 app_build를 적을 때만.
+        update(patch: Record<string, unknown>) {
+          return {
+            async eq(c: string, v: unknown) {
+              const ks = Object.keys(patch);
+              await pg.query(`update public.${table} set ${ks.map((k, i) => `${k} = $${i + 1}`).join(", ")} where ${c} = $${ks.length + 1}`,
+                [...ks.map((k) => patch[k]), v]);
+              return { data: null, error: null };
+            },
+          };
+        },
         select(cols: string) {
           const where: [string, unknown][] = [];
           const q = {
@@ -248,12 +259,25 @@ Deno.test("hello 시작 정보: att·mail·claims가 각 함수 응답과 같음
     saves: [{ rev: 4, updated_at: "2026-11-12T09:20:00Z", device_id: "dev-1" }],
     events: [{ id: "launch2026", kind: "claim", claimed: false }],
   });
-  const s = await startInfo(db, A);
+  const s = await startInfo(db, A, 0);
   assertEquals(s.events, { ok: true, events: [{ id: "launch2026", kind: "claim", claimed: false }] });
-  assertEquals(s.att, await attStatus(db, A));
-  assertEquals(s.mail, await mailList(db, A));
-  assertEquals(s.claims, await claimsPending(db, A));
+  assertEquals(s.att, await attStatus(db, A, 0));
+  assertEquals(s.mail, await mailList(db, A, 0));
+  assertEquals(s.claims, await claimsPending(db, A, 0));
   assertEquals(s.mail.mail[0].claimed, true);
   assertEquals(s.claims.claims, [{ txId: "mail:7", kind: "mail", bundle: { diamonds: 5 } }]);
   assertEquals(s.save, { rev: 4, updatedAt: Date.parse("2026-11-12T09:20:00Z"), deviceId: "dev-1" });
+});
+
+Deno.test("appBuild: save-put이 올린 기기 빌드를 남기고 save-get이 돌려줌(없음·이상한 값 = 0), 충돌 server에도", async () => {
+  const pg = await setup();
+  assertEquals((await put(pg, A, { baseRev: 0, appBuild: 17 })).ok, true);
+  assertEquals((await saveGet(pgdb(pg), A)).save?.appBuild, 17);
+  assertEquals((await put(pg, A, { baseRev: 1 })).ok, true);
+  assertEquals((await saveGet(pgdb(pg), A)).save?.appBuild, 0, "옛 앱");
+  assertEquals((await put(pg, A, { baseRev: 2, appBuild: "18" })).ok, true);
+  assertEquals((await saveGet(pgdb(pg), A)).save?.appBuild, 0);
+  await put(pg, A, { baseRev: 3, appBuild: 18 });
+  const c = await put(pg, A, { baseRev: 1, appBuild: 16 });
+  assertEquals([c.reason, (c.server as { appBuild?: number }).appBuild], ["conflict", 18]);
 });

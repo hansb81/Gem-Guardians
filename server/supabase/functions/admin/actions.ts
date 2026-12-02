@@ -4,9 +4,8 @@ import { type Action, type AdminCtx, type Db, isUuid } from "../_shared/admin.ts
 import { fail, must } from "../_shared/result.ts";
 import { product } from "../_shared/iap.ts";
 import { MAX_BUILD } from "../_shared/app_update.ts";
+import { minBuildFor } from "../_shared/app_keys.ts";
 
-// levels 키를 아는 앱 버전(C단계). null = 아직 없음 -> 버전 경고 생략.
-export const LEVELS_MIN_APP_VERSION: string | null = null;
 export const BROADCAST_CONFIRM = "전체 발송";
 // config/shop.json diaBundles[N].bonus (N = products.json dia.N) - 순서 동결. tests/admin_test.ts가 config와 비교한다.
 export const DIA_BONUS = [0, 30, 90, 320, 850, 2100];
@@ -41,16 +40,11 @@ const rpc = async (db: Db, fn: string, args: Record<string, unknown> = {}) => mu
 const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : null);
 const limitOf = (v: unknown, def = 100) => Math.min(500, Math.max(1, Number(v) || def));
 const tsOrNull = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
-// 점 구분 숫자 버전 비교(1.2.10 > 1.2.9). 못 읽으면 낮은 버전으로 본다.
-const verLt = (a: string | null, b: string) => {
-  const x = (a ?? "").split(".").map(Number);
-  const y = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    const p = Number.isFinite(x[i]) ? x[i] : 0;
-    const q = y[i] ?? 0;
-    if (p !== q) return p < q;
-  }
-  return false;
+// 최소 빌드(docs/app-update.md §4-3): 입력값(없으면 null)과 번들 키로 정한 자동값 중 큰 것. 잘못된 입력 = undefined.
+const minBuildOf = (input: unknown, bundle: unknown): number | null | undefined => {
+  if (input != null && !(Number.isSafeInteger(input) && (input as number) >= 0 && (input as number) <= MAX_BUILD)) return undefined;
+  const v = Math.max((input as number | null) ?? 0, minBuildFor(bundle).minBuild ?? 0);
+  return v > 0 ? v : null;
 };
 
 const playerSet = (field: string, value: (b: Record<string, unknown>) => unknown): Action => ({
@@ -190,7 +184,7 @@ export const ACTIONS: Record<string, Action> = {
   "player.rankHide": playerSet("rank_hidden", (b) => (typeof b.hidden === "boolean" ? b.hidden : undefined)),
   "player.nicknameReset": playerSet("nickname_reset", () => null),
 
-  // 쓰기 없음: 받는 사람 확인 + 번들 검사 + levels면 옛 앱 버전 경고.
+  // 쓰기 없음: 받는 사람 확인 + 번들 검사 + 최소 빌드(자동값, 그보다 낮은 빌드인 받는 사람, 아직 아무 앱도 모르는 키).
   "grant.preview": {
     role: "owner",
     run: async ({ body, db }) => {
@@ -201,11 +195,16 @@ export const ACTIONS: Record<string, Action> = {
       const players = (await rpc(db, "admin_resolve_players", { p_q: list })) as
         { q: string; id: string | null; status: string; nickname: string | null; app_version: string | null }[];
       const bundleOk = !!(await rpc(db, "admin_bundle_ok", { b: body.bundle ?? null }));
-      const hasLevels = !!(body.bundle && typeof body.bundle === "object" && "levels" in (body.bundle as object));
-      const oldApp = hasLevels && LEVELS_MIN_APP_VERSION
-        ? players.filter((p) => p.id && verLt(p.app_version, LEVELS_MIN_APP_VERSION)).map((p) => p.id)
+      const { minBuild: autoMinBuild, unsupported } = minBuildFor(body.bundle);
+      const minBuild = minBuildOf(body.minBuild, body.bundle);
+      if (minBuild === undefined) return fail("badRequest");
+      const ids = players.map((p) => p.id).filter(Boolean) as string[];
+      const builds = minBuild && ids.length
+        ? (must(await db.from("players").select("id, app_build").in("id", ids)) as { id: string; app_build: number | null }[])
         : [];
-      return { ok: true, players, bundleOk, oldApp };
+      // 지금 앱 빌드가 최소 빌드보다 낮은 사람 = 업데이트할 때까지 못 받음(지급 기록은 남는다)
+      const oldApp = builds.filter((p) => (p.app_build ?? 0) < minBuild!).map((p) => p.id);
+      return { ok: true, players, bundleOk, autoMinBuild, minBuild, oldApp, unsupported };
     },
   },
 
@@ -217,10 +216,12 @@ export const ACTIONS: Record<string, Action> = {
         return fail("badPlayers");
       }
       const title = (body.title ?? {}) as { ko?: unknown; en?: unknown };
+      const minBuild = minBuildOf(body.minBuild, body.bundle);
+      if (minBuild === undefined) return fail("badRequest");
       return rpc(db, "admin_grant", {
         p_admin: uid, p_request: requestId, p_mode: body.mode, p_players: players, p_bundle: body.bundle ?? null,
         p_title_ko: str(title.ko, 100), p_title_en: str(title.en, 100), p_expires: tsOrNull(body.expiresAt),
-        p_reason: reason, p_note: str(body.note, 2000), p_ip: ip,
+        p_reason: reason, p_note: str(body.note, 2000), p_ip: ip, p_min_build: minBuild,
       });
     },
   },
@@ -248,9 +249,11 @@ export const ACTIONS: Record<string, Action> = {
     run: async ({ uid, body, db, ip, requestId, reason }) => {
       if (body.confirm !== BROADCAST_CONFIRM) return fail("confirm");
       const title = (body.title ?? {}) as { ko?: unknown; en?: unknown };
+      const minBuild = minBuildOf(body.minBuild, body.bundle);
+      if (minBuild === undefined) return fail("badRequest");
       return rpc(db, "admin_broadcast", {
         p_admin: uid, p_request: requestId, p_bundle: body.bundle ?? null, p_title_ko: str(title.ko, 100),
-        p_title_en: str(title.en, 100), p_expires: tsOrNull(body.expiresAt), p_reason: reason, p_ip: ip,
+        p_title_en: str(title.en, 100), p_expires: tsOrNull(body.expiresAt), p_reason: reason, p_ip: ip, p_min_build: minBuild,
       });
     },
   },
@@ -398,7 +401,10 @@ export const ACTIONS: Record<string, Action> = {
       }
       const title = (b.title ?? {}) as { ko?: unknown; en?: unknown };
       const text = (b.body ?? {}) as { ko?: unknown; en?: unknown };
+      const minBuild = minBuildOf(b.minBuild, bundle);
+      if (minBuild === undefined) return fail("badRequest", { message: "최소 빌드" });
       const row = {
+        min_build: minBuild,
         id, kind: b.kind, bundle, title_ko: str(title.ko, 100), title_en: str(title.en, 100),
         body_ko: str(text.ko, 1000), body_en: str(text.en, 1000), starts_at: startsAt, ends_at: endsAt, platforms,
         sort: Number.isSafeInteger(b.sort) ? b.sort : 0, enabled: b.enabled === true, banner: str(b.banner, 40) || null,

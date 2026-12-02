@@ -59,6 +59,7 @@ async function request(url, init) {
 }
 
 // Edge Function 호출: POST {url}/functions/v1/{name}. 서버가 꺼져 있거나 로그인 전이면 offline.
+// 모든 요청에 이 앱 빌드(appBuild)를 싣는다 - 서버가 이 기기가 받을 수 있는 우편·이벤트·지급만 고른다(docs/app-update.md §12).
 export async function call(name, body = {}) {
   if (!client) return OFFLINE;
   const { data } = await withTimeout(client.auth.getSession(), AUTH_TIMEOUT_MS).catch(() => ({ data: {} })); // 만료면 여기서 갱신
@@ -67,7 +68,7 @@ export async function call(name, body = {}) {
   return request(`${cfg.url}/functions/v1/${name}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, apikey: cfg.anonKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, appBuild: GAME_INFO.build }),
   });
 }
 

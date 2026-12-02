@@ -132,3 +132,25 @@
 - 개발 패널의 level 강제는 기기에 저장하지 않는다(다음 실행에 force가 남지 않게).
 - 기기 저장 키 `appUpdate` = { minBuild, rec: { build, day(KST), n } } - 클라우드 세이브와 따로.
 - Play 플러그인 `@capawesome/capacitor-app-update@^8.1.1`(Capacitor 8). 원스토어 `config/platform.onestore.json` onestore.productId = 0001013833.
+
+## 11. C단계 판정 (2026-12-02)
+- 기기 빌드 = 요청마다 보낸 appBuild(§12에서 바꿈).
+- 키별 도입 빌드(`_shared/app_keys.ts`): spirits·spiritStones = 빌드 8(b3ae4ab, 2026-11-24, 공개 출시 전), levels = 아직 없음.
+  **16(appBuild를 안 보내는 마지막 빌드) 이하에 들어온 키는 자동 min_build를 걸지 않는다** - 옛 앱은 0으로 보여서 막으면
+  정령석을 이미 받는 1.0.5까지 막힌다. 그래서 지금 자동으로 채워지는 키는 없다(17 이후에 들어오는 키부터).
+- 출석(att-status·att-claim): min_build로 미룰 수 없어서 그 빌드가 못 받는 키를 보상표에서 뺀다(지금 빠지는 키 없음).
+  **메모: 나중에 출석 보상에 새 키(빌드 17 이후 도입)를 넣을 때 빼기로 둘지, 업데이트 뒤 따로 받게 할지 다시 정한다.**
+- 저장 = 입력값과 자동값 중 큰 것(관리자가 자동값보다 낮게 내릴 수 없다).
+- 우편·이벤트 받기에서 `updateRequired`가 오면 앱은 목록을 새로고침한다(그 항목이 빠진다). 따로 문구는 없음.
+- 클라우드 세이브: save-put이 `app_build`를 적고 save-get·충돌 응답이 `appBuild`를 준다. 더 높은 빌드의 세이브를 불러오려 하면
+  `applyServer`가 불러오지 않고 업로드를 멈추고 force 팝업(버전 줄 = `현재 → build N` 또는 latestVersion). 기기에 저장하지 않고
+  다음 시작 때 세이브 판정이 다시 본다. 계정 전환 중에 걸리면 전환은 되고 세이브는 안 바뀐 채 force 팝업.
+- 관리자 "버전" 탭: 분포의 0 = "옛 앱(16 이하)", 최소 빌드를 올리면 확인창에 최근 7일 접속자 중 그 빌드 미만 인원.
+
+## 12. 기기 빌드 판정 = 요청마다 보낸 appBuild (2026-12-02)
+- 앱: `src/net/api.js` `call()`이 모든 요청 body에 `appBuild: GAME_INFO.build`를 싣는다.
+- 서버: hello(startInfo)·mail-list·event-list·claims-pending·mail-claim·event-claim·att-status·att-claim은 `appBuildOf(body.appBuild)`로 판정
+  (없거나 잘못된 값 = 0 = 옛 앱). SQL `mail_claim`·`event_claim`·`event_list`는 `p_build int default 0` 인자로 받는다.
+- 이유: 한 계정을 빌드 17 기기와 옛 기기에서 같이 쓰면, `players.app_build`(마지막 hello)로는 옛 기기에도 새 보상이 내려갈 수 있다.
+- `players.app_build`는 관리자 "버전" 탭 분포 통계용으로만 남긴다.
+

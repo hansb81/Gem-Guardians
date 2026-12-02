@@ -582,6 +582,8 @@ function startCloudSave() {
     reload: () => location.reload(),
     deviceId: platform.identity.getUserId().catch(() => null), // platformUserId(웹·Capacitor 공통)
     appVersion: GAME_INFO.version,
+    appBuild: GAME_INFO.build,
+    onNewerSave: (build) => appUpdate.forceBySave(build), // 다른 기기의 새 버전 세이브(docs/app-update.md §5-4)
   });
   Account.init({
     client: authClient,
