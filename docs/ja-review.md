@@ -44,3 +44,6 @@
 - 게임 안 약관·환불·처리방침 링크는 지금 언어 부분으로 연다(gameInfo.js legalUrl - ko는 맨 위, en `#en`, ja `#ja`).
 - 스토어 스크린샷: store/screenshots/play_ja_1080x1920(`node tools/store_screenshots.mjs --ja`). 캡션 5개는 초안.
 - 스토어 설명 글(짧은·긴 설명)은 저장소에 원문이 없어 아직 없음.
+
+## 일본어 보류 (2026-12-02)
+일본 법(資金決済法 제36조 등) 결정 전까지 일본어를 숨김(지우지 않음): 게임 언어 목록·기기 언어 자동 선택·저장된 ja 선택에서 제외(src/config/i18n.js HIDDEN), docs 4개 문서 #ja는 hidden + 日本語 링크 주석. 다시 열기 = HIDDEN에서 ja 빼고 docs의 hidden·주석 풀기, tests/locales.test.js deviceLocale 기대값 되돌리기.

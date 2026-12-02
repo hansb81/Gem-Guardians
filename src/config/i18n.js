@@ -17,14 +17,18 @@ export function getLocale() {
   return currentLocale;
 }
 
+// 숨긴 언어: 사전은 그대로 두고(테스트·번역 유지) 언어 목록·기기 언어·저장된 선택에서만 뺀다.
+// ja = 보류(일본 법 검토, docs/ja-review.md) - 다시 열려면 여기서 지운다.
+const HIDDEN = new Set(['ja']);
+
 // 설정 > 언어 팝업이 이 순서대로 보여 준다.
-export const LOCALE_IDS = Object.keys(LOCALES);
+export const LOCALE_IDS = Object.keys(LOCALES).filter((id) => !HIDDEN.has(id));
 // 그 언어로 쓴 이름('한국어', 'English', …) - 지금 언어와 상관없이 같다.
 // 첫 실행(설정에서 고른 적 없음): 기기 선호 언어 중 우리가 가진 첫 언어, 하나도 없으면 영어. langs = navigator.languages.
 export function deviceLocale(langs) {
   for (const l of langs ?? []) {
     const id = String(l).toLowerCase().split('-')[0];
-    if (LOCALES[id]) return id;
+    if (LOCALES[id] && !HIDDEN.has(id)) return id;
   }
   return 'en';
 }
