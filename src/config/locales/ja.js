@@ -95,6 +95,15 @@ export const ja = {
       linkedToast: 'Googleと連携しました。他の端末でも続きから遊べます。',
       switchedToast: 'Googleアカウントの進行で続けます',
     },
+    updateForce: {
+      title: 'アップデートが必要です', body: '最新バージョンでゲームを続けられます。進行状況はそのまま残ります。', ok: 'アップデート',
+      noStore: 'ストアからアップデートしてください。',
+    },
+    updateRecommend: {
+      title: '新しいバージョンがあります', body: 'アップデートすると新しいコンテンツと修正が反映されます。', ok: 'アップデート', later: 'あとで',
+      row: '新しいバージョン {version}',
+    },
+    updateReady: { title: 'アップデートの準備完了', body: '再起動すると新しいバージョンが適用されます。', ok: '再起動' },
     linkNudge: {
       title: '進行の保存',
       body: ['進行をGoogleアカウントに', '安全に保存しますか？'],

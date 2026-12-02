@@ -3,6 +3,7 @@
 // 응답은 항상 { ok, reason?, ... }. 연결 실패·타임아웃(8초, 1회 재시도)은 { ok:false, reason:'offline' }.
 // 로그인 = Supabase 익명 로그인. 세션은 platform.storage(토스 Storage·Capacitor Preferences·localStorage)에 저장.
 import { platform, PLATFORM_ID } from '../platform/index.js';
+import { GAME_INFO } from '../config/gameInfo.js';
 
 const TIMEOUT_MS = 8000;
 // Supabase 인증(세션 읽기·갱신, 익명 로그인)은 자체 타임아웃이 없다 - 느리면 hello·결제 확인·클라우드 판정이 끝없이 밀린다.
@@ -119,7 +120,7 @@ export async function sayHello(legacyId = '', appVersion = '') {
   // 토스: getAnonymousKey(토스 사용자 키) - 서버는 해시로만 남긴다. 실패면 null(서버는 기존 값 유지, 다음 실행 때 다시).
   const tossKey = PLATFORM_ID === 'toss' ? await platform.identity.getAnonymousKey?.().catch(() => null) ?? null : undefined;
   const sentAt = Date.now();
-  const res = await call('hello', { platform: PLATFORM_ID, appVersion, legacyId, tossKey, push: net.push ?? undefined });
+  const res = await call('hello', { platform: PLATFORM_ID, appVersion, appBuild: GAME_INFO.build, legacyId, tossKey, push: net.push ?? undefined });
   net.on = !!res.ok;
   if (res.ok) {
     net.hello = res;
@@ -127,6 +128,13 @@ export async function sayHello(legacyId = '', appVersion = '') {
     Object.assign(net.features, res.features);
   }
   return res;
+}
+
+// 복귀 때 업데이트 재판정(docs/app-update.md §5-1·§10): hello를 다시 부르되 응답의 update만 돌려준다.
+// net.hello·net.on·features·시계는 건드리지 않는다 - 같이 오는 save 메타·claims·우편·출석으로 시작 처리가 다시 돌지 않게.
+export async function helloUpdate(legacyId = '', appVersion = '') {
+  const res = await call('hello', { platform: PLATFORM_ID, appVersion, appBuild: GAME_INFO.build, legacyId });
+  return { ok: !!res.ok, update: res.ok ? res.update ?? null : null };
 }
 
 // 서버에 기록됐는데 기기가 아직 지급 안 한 것(claims-pending) -> grant -> claims-granted.

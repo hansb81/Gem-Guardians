@@ -62,6 +62,15 @@ export function autoOpenEvent(ui, menu, tutorialDone) {
   return true;
 }
 
+// 출석·이벤트 자동 팝업 차례가 끝났는지 - 업데이트 안내(docs/app-update.md §5-3)는 그 뒤. 이벤트 목록을 못 받았으면 끝난 것으로.
+export function autoPopupsDone(ui) {
+  if (!ui?.enabled) return true;
+  if (!attAutoDone(ui.att)) return false;
+  if (!ui.events?.list) return true;
+  eventAutoOpened ??= storage.load(EVENT_AUTO_KEY) ?? [];
+  return !pickAutoOpenEvent(ui.events.list, eventAutoOpened, { tutorialDone: true, popupOpen: false, attDone: true });
+}
+
 // dev = ?dev=1 (개발 패널의 서버 켜기/끄기가 storage 'devServer'에 남긴 값을 쓴다).
 // 반환값의 enabled는 바로(동기) 정해진다 - 랭킹 서비스 선택에 쓴다. 로그인·hello는 뒤에서 이어진다.
 // beforeStart = hello 뒤, 미지급 복구·출석·우편 전에 한 번(main.js: 웹 Google 리다이렉트 처리). { skipStart:true }면 그 셋을 건너뛴다
