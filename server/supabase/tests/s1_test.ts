@@ -138,5 +138,6 @@ Deno.test("KST 날짜: UTC 15:00 = 다음 날 0시", () => {
 Deno.test("금칙어", () => {
   assert(hasBadword("Fuck123"));
   assert(hasBadword("운영자야"));
+  assert(hasBadword("運営チーム"));
   assert(!hasBadword("젬수호자"));
 });

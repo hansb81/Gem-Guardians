@@ -13,6 +13,7 @@ test('기간 표시는 KST 기준(UTC로는 11월 30일이어도 12월 1일)', (
   assert.equal(eventPeriodText(START, END, 'en'), 'Dec 1 – Dec 31');
   assert.equal(eventPeriodText(START, END, 'ko', true), '12월 1일 ~ 12월 31일 23:59');
   assert.equal(eventPeriodText(START, END, 'en', true), 'Dec 1 – Dec 31 23:59');
+  assert.equal(eventPeriodText(START, END, 'ja', true), '12月1日 ~ 12月31日 23:59');
   assert.equal(eventPeriodText(null, END, 'ko'), '');
 });
 

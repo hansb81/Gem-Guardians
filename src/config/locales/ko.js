@@ -20,7 +20,7 @@ export const ko = {
     ranking: '랭킹',
     icon: { attendance: '출석', event: '이벤트', mail: '우편', settings: '설정', shop: '상점', mine: '광산' },
     mode: { title: '모드 선택', normal: '일반 모드', competitive: '경쟁 모드', locked: '20층 도달 시 해금' },
-    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어: 한국어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요' },
+    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요' },
     coupon: {
       title: '쿠폰 입력', button: '쿠폰', hint: '받은 쿠폰 코드를 입력하세요', ok: '받기', busy: '확인 중…', cancel: '취소',
       err: {
@@ -31,6 +31,7 @@ export const ko = {
       },
     },
     notify: { title: '알림' },
+    language: { title: '언어', name: '한국어' },
     pushAsk: {
       title: '알림', body: '내일 출석 보상을 알려 드릴까요?', passBody: '패스 보상을 받을 수 있을 때 알려 드릴까요?',
       check: '혜택·이벤트 알림(광고성 정보) 받기', note: '출석·이벤트 소식을 낮 시간(08~21시)에만 보내요.', note2: '설정 > 알림에서 언제든 끌 수 있어요.',
@@ -417,7 +418,7 @@ export const ko = {
       spike: { name: '가시', desc: '가장 앞 적을 꿰뚫고 밀기', gem: '라인 잼' },
       lava: { name: '용암탄', desc: '적이 몰린 곳에 큰 범위', gem: '폭탄 잼' },
       soul: { name: '영혼 불꽃', desc: 'HP 높은 적 2마리 추적', gem: '박스 잼' },
-      ult: { name: '궁극기', desc: '고른 색 효과를 전장 전체에', gem: '무지개 잼', extra: '대폭발(무지개+무지개)도 함께' },
+      ult: { name: '궁극기', desc: '고른 색 효과를 전체에', gem: '무지개 잼', extra: '대폭발(무지개+무지개)도 함께' },
       special: '{gem}: {desc}',
       max: '{v} (최대)',
       next: '{a} → {b}',
@@ -509,7 +510,7 @@ export const ko = {
       streak: '연속 {n}일', streakLeft: '{n}일 더 오면 연속 보너스', streakToday: '오늘 받으면 연속 보너스!',
       streakBroken: '연속이 끊겼어요. 오늘부터 다시 1일!', streakBonusTitle: '7일 연속 출석 보너스!',
     },
-    mail: { empty: '우편이 없어요', claim: '받기', claimed: '받음', delete: '삭제' },
+    mail: { empty: '우편이 없어요', claim: '받기', ok: '확인', claimed: '받음', delete: '삭제' },
     about: { code: '회원 번호 {code}', noCode: '회원 번호 (연결 안 됨)', copied: '복사했어요', copy: '복사' },
   },
   // 경쟁 모드(docs/ranking.md 5장) - 무한 웨이브.

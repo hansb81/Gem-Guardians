@@ -580,6 +580,7 @@ test('effectInfo + 문구: 역할별 틀 하나에 숫자만, 30종 이름이 ko
   const { effectInfo } = await import('../src/core/spirits/spirits.js');
   const { ko } = await import('../src/config/locales/ko.js');
   const { en } = await import('../src/config/locales/en.js');
+  const { ja } = await import('../src/config/locales/ja.js');
   // 영웅 공격 정령(빙하 늑대 1.4): mul x 1.4 x 별 3(1.1), 별 3이면 N이 1 줄어든다(최소 2).
   assert.deepEqual(effectInfo(CFG, 'glacier_wolf', { lv: 1, star: 3 }, 'red'), { role: 'attack', element: 'blue', resonance: false, every: Math.max(2, CFG.roles.attack.every - 1), pct: Math.round(CFG.roles.attack.mul * 1.4 * 1.1 * 1000) / 10 });
   assert.equal(effectInfo(CFG, 'fire_wisp', { lv: 1, star: 1 }, 'red').pct, Math.round(CFG.roles.attack.mul * 1.25 * 1000) / 10, '공명 x1.25');
@@ -590,7 +591,7 @@ test('effectInfo + 문구: 역할별 틀 하나에 숫자만, 30종 이름이 ko
   assert.equal(effectInfo(CFG, 'wraith_queen', { lv: 1, star: 1 }, 'purple').pct, 70, '여왕 사격 독: 0.35 x 2.0');
   assert.equal(effectInfo(CFG, 'wraith_queen', { lv: 30, star: 5 }, 'purple').pct, 108.4, '최대: 0.35 x 3.096');
   assert.equal(effectInfo(CFG, 'sup_paint', { lv: 30, star: 5 }, 'purple').pct, 7, '물감: 3%p x 희귀 최대 배율 2.32 = 7%p(상한 8%p에는 안 닿는다)');
-  for (const dict of [ko, en]) {
+  for (const dict of [ko, en, ja]) {
     for (const [id, sp] of Object.entries(CFG.spirits)) {
       assert.ok(dict.spirit.name[id], `이름 ${id}`);
       assert.ok(dict.spirit.grade[sp.grade] && dict.spirit.element[sp.element] && dict.spirit.role[sp.role], id);
@@ -607,6 +608,7 @@ test('획득 팝업 이름: 칸 폭을 넘으면 띄어쓰기에서 두 줄, 안
   assert.deepEqual(splitName('결계 두루마리', 60, measure), ['결계', '두루마리']);
   assert.equal(splitName('Copper Squirrel Spirit', 60, measure).length, 2);
   assert.deepEqual(splitName('Clockwork', 60, measure), ['Clockwork']);
+  assert.deepEqual(splitName('交換グローブ', 40, (s) => s.length * 10), ['交換', 'グローブ']);
 });
 
 test('dexEntries: 30종 전부(config 순서), 필터는 목록에만, 보유 수는 전체 기준', async () => {

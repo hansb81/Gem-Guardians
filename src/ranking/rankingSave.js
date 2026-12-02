@@ -1,6 +1,6 @@
 // 저장(save)의 ranking 블록(docs/ranking.md 7-1). 순수 - 시각·id는 호출부가 넘긴다.
 export const STATUE_COLORS = ['red', 'blue', 'yellow', 'green', 'purple'];
-export const NICKNAME_RE = /^[가-힣A-Za-z0-9]{2,10}$/;
+export const NICKNAME_RE = /^[가-힣ぁ-ゖァ-ヺー一-鿿々A-Za-z0-9]{2,10}$/;
 export const isValidNickname = (s) => typeof s === 'string' && NICKNAME_RE.test(s);
 
 function defaultRanking() {

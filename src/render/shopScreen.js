@@ -18,6 +18,7 @@ import { rewardFromDelta } from './rewardPopup.js';
 import { drawImageSnapped, screen } from './screenFit.js';
 import { GAME_INFO } from '../config/gameInfo.js';
 import { kstDate } from '../core/kst.js';
+import { wrapText } from './wrapText.js';
 
 // 획득 팝업으로 알리는 상품(나머지는 토스트) - docs/inventory.md 5-2.
 const REWARD_KINDS = new Set(['pack', 'passClaim', 'free']);
@@ -270,19 +271,7 @@ export class ShopScreen {
 
   // 단어 단위 줄바꿈(basis 폭). 한 단어가 폭보다 길면 그대로 둔다.
   _wrap(ctx, text, maxW, size) {
-    const out = [];
-    for (const para of String(text).split('\n')) {
-      let line = '';
-      for (const word of para.split(' ')) {
-        const next = line ? `${line} ${word}` : word;
-        if (line && this._measure(ctx, next, size) > maxW) {
-          out.push(line);
-          line = word;
-        } else line = next;
-      }
-      out.push(line);
-    }
-    return out;
+    return String(text).split('\n').flatMap((para) => wrapText(para, maxW, (s) => this._measure(ctx, s, size)));
   }
 
   // ---- 그리기 ----

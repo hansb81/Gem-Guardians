@@ -1,9 +1,10 @@
 import { ko } from './locales/ko.js';
 import { en } from './locales/en.js';
+import { ja } from './locales/ja.js';
 
 // 로케일 사전 등록부 - 언어를 추가할 때는 locales/에 같은 키 구조의 파일을 만들고
 // 여기에만 등록하면 된다(호출부 수정 불필요).
-const LOCALES = { ko, en };
+const LOCALES = { ko, en, ja };
 const DEFAULT_LOCALE = 'ko';
 
 let currentLocale = DEFAULT_LOCALE;
@@ -16,8 +17,23 @@ export function getLocale() {
   return currentLocale;
 }
 
-// 설정 팝업의 언어 버튼이 이 순서대로 돌아가며 고른다.
+// 설정 > 언어 팝업이 이 순서대로 보여 준다.
 export const LOCALE_IDS = Object.keys(LOCALES);
+// 그 언어로 쓴 이름('한국어', 'English', …) - 지금 언어와 상관없이 같다.
+// 첫 실행(설정에서 고른 적 없음): 기기 선호 언어 중 우리가 가진 첫 언어, 하나도 없으면 영어. langs = navigator.languages.
+export function deviceLocale(langs) {
+  for (const l of langs ?? []) {
+    const id = String(l).toLowerCase().split('-')[0];
+    if (LOCALES[id]) return id;
+  }
+  return 'en';
+}
+export const localeName = (id) => LOCALES[id].menu.language.name;
+
+// 서버가 주는 { ko, en, … } 글(이벤트·우편·쿠폰 제목). 지금 언어가 없으면 영어, 그것도 없으면 한국어.
+export function localized(text, locale = currentLocale) {
+  return text?.[locale] || text?.en || text?.ko || '';
+}
 
 // 데이터(JSON)에서 온 이름용 - 사전에 번역이 없으면 데이터 원문(fallback)을 그대로 쓴다.
 export function tOr(key, fallback) {

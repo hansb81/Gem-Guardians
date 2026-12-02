@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { seasonAt, seasonFromId, prevSeason, isSettling, isNewSeason } from '../src/ranking/season.js';
 import { tierOf, nextTierGap, compareEntries, rewardBundle, crownBand } from '../src/ranking/tiers.js';
-import { normalizeRanking, isValidNickname } from '../src/ranking/rankingSave.js';
+import { normalizeRanking, isValidNickname, NICKNAME_RE } from '../src/ranking/rankingSave.js';
 import { LocalRankingService } from '../src/ranking/rankingService.js';
 import { migrateSave, SAVE_VERSION } from '../src/core/inventory/inventory.js';
 import { Inventory } from '../src/game/inventory.js';
@@ -75,9 +75,12 @@ test('save 마이그레이션 v2 -> v3: 랭킹 블록, 일반 기록 = 최고 �
   assert.equal(normalizeRanking(null, { bestFloor: 1 }).normal.bestFloor, 0, '1층에서 아직 클리어 없음');
 });
 
-test('닉네임: 2~10자 한글·영문·숫자', () => {
-  for (const ok of ['가나', 'Pixel123', '열글자열글자열글자열']) assert.ok(isValidNickname(ok), ok);
-  for (const bad of ['가', '열한글자열한글자열한글', 'a b', 'ㄱㄴ', 'hi!', '']) assert.ok(!isValidNickname(bad), bad);
+test('닉네임: 2~10자 한글·가나·한자·영문·숫자', () => {
+  for (const ok of ['가나', 'Pixel123', 'さくら', 'ガーディアン', '佐々木99', '열글자열글자열글자열']) assert.ok(isValidNickname(ok), ok);
+  for (const bad of ['가', '열한글자열한글자열한글', 'a b', 'ㄱㄴ', 'hi!', '', 'あ', 'あ・い', 'ﾃｽﾄ', 'がき', '、。']) assert.ok(!isValidNickname(bad), bad);
+  // 서버(rank-profile)와 같은 규칙
+  const src = readFileSync('server/supabase/functions/rank-profile/index.ts', 'utf8');
+  assert.ok(src.includes(NICKNAME_RE.source), '서버 정규식이 다르다');
 });
 
 function makeService(cfg = CFG, nowMs = Date.parse('2026-11-05T00:00:00Z')) {
