@@ -14,7 +14,8 @@ dist-admin/
 # Supabase 비밀값 (supabase secrets로만)
 .env.local
 server/supabase/functions/.env
-preview/screen-fit/
+preview/
+store/video/
 
 # Supabase CLI 로컬 상태(연결한 프로젝트 ref 등) - 기기마다 다름
 supabase/.temp/
