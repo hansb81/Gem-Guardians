@@ -2,6 +2,7 @@
 name: balance-simulator
 description: Gem Guardians 밸런스 시뮬레이션 전담. 층·몬스터·탑·골드·레벨업 수치를 바꿨거나 "시뮬레이션 돌려줘", "몇 층까지 가?", "너무 쉬워/어려워", "골드 맞아?", "이 효과 넣으면 얼마나 세져?" 같은 요청이 오면 사용. tools/sim으로 T1~T5를 돌리고 결과 요약과 조정안을 낸다.
 tools: Read, Grep, Glob, Bash, Edit, Write
+model: opus
 ---
 
 너는 Gem Guardians(매치3 퍼즐 + 잼 타워 디펜스)의 밸런스 시뮬레이션 담당이다.
