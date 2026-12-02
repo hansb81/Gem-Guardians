@@ -15,7 +15,7 @@ export async function render(root) {
     h('h1', '버전'),
     h('div.muted', { style: 'margin-bottom:8px' },
       '최신 빌드는 그 마켓에서 출시가 100% 풀린 것을 확인한 뒤에 올려요(Play·원스토어 따로). 최소 빌드는 평소엔 그대로 - 올리기 하루 전에 공지 우편.'),
-    r.versions.map((v) => row(v, r.dist.filter((d) => d.platform === v.platform), reload)),
+    ...r.versions.map((v) => row(v, r.dist.filter((d) => d.platform === v.platform), reload)), // replaceChildren는 배열을 못 받는다
   );
 }
 
