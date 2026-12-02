@@ -17,7 +17,7 @@ Match-3 퍼즐 + 방치형 디펜스 게임. HTML/CSS/JS(ES Modules, 빌드 도�
 - PNG를 새로 넣거나 다시 뽑은 뒤에는 반드시 `python tools/optimize_png.py`를 돌린다(무손실:
   메타데이터 청크 제거 + 256색 이하면 8bit 팔레트, 픽셀 동일 검증 후에만 덮어쓴다).
   생성 도구가 넣는 메타 청크만 파일당 5.7KB라, 안 돌리면 작은 파일도 몇 KB씩 불어난다.
-- 화면: 상단 1/3 전투 영역, 하단 2/3 6x6 보드. 반응형, devicePixelRatio 대응.
+- 화면: 상단 1/3 전투 영역, 하단 2/3 7x7 보드. 반응형, devicePixelRatio 대응.
 - 모바일 성능 우선: 매 프레임 객체 생성 최소화, 불필요한 전체 다시 그리기 지양.
 - 방치 콘텐츠 "저주받은 수정 광산"의 기획은 docs/mine.md(15·16장이 앞 장보다 우선). 로직 = src/core/mine/mine.js, 화면 = src/render/mineScreen.js, 수치 = config/mine.json.
 - 기획과 단계별 계획은 docs/plan.md docs/battle.md를 따른다. 기획에 없는 결정은 임의로 확정하지 말고 보고한다.

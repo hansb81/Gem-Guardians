@@ -1,0 +1,25 @@
+{
+  "_note": "스토리 A안 「깨진 왕관」(docs/story.md). 문장은 locales story.* (opening[i]·boss[층].spirit/guardian·clear[층].title/body·ending[i]). image가 없거나 못 읽으면 글만.",
+  "opening": [
+    { "image": "assets/ui/story/opening_1.png" },
+    { "image": "assets/ui/story/opening_2.png" },
+    { "image": "assets/ui/story/opening_3.png" },
+    { "image": "assets/ui/story/opening_4.png" }
+  ],
+  "bosses": [
+    { "floor": 10, "guardian": "green" },
+    { "floor": 20, "guardian": "yellow" },
+    { "floor": 30, "guardian": "red" },
+    { "floor": 40, "guardian": "blue" },
+    { "floor": 50, "guardian": "purple" },
+    { "floor": 60, "guardian": "green" },
+    { "floor": 70, "guardian": "blue" },
+    { "floor": 80, "guardian": "purple" },
+    { "floor": 90, "guardian": "yellow" },
+    { "floor": 100, "guardian": "red" }
+  ],
+  "clears": [10, 20, 30, 40, 50, 60, 70, 80, 90],
+  "endingFloor": 100,
+  "ending": 3,
+  "endingImage": "assets/ui/story/ending.png"
+}

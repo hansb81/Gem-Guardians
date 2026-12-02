@@ -187,7 +187,8 @@ const HELP = {
   imageGap: 24, // 그림 아래 ~ 첫 줄 가운데
   prev: [30, 690, 130, 46],
   next: [320, 690, 130, 46],
-  replay: [30, 750, 420, 46],
+  replay: [30, 750, 205, 46],
+  story: [245, 750, 205, 46], // 이야기 다시 보기(docs/story.md) - 본 것이 없으면 흐리게
 };
 
 // 게임 정보 팝업(카드 왼쪽 위 기준, 카드 480x820). 본문은 locale menu.about.body 한 쪽을 위아래로 스크롤한다.
@@ -672,6 +673,7 @@ export class MainMenuScreen {
     let h = this.popup === 'settings' ? this._settingsLayout().h + WEB_NOTE_H : h0;
     if (this.popup === 'notify' && notify.perm === 'denied') h += PUSH.warnH;
     if (this.popup === 'saveConflict' && (this.conflict?.cancel || this.conflict?.later)) h += CONFLICT_CANCEL_H;
+    if (this.popup === 'story') h = LANG.y + Math.max(1, this._storyButtons().length) * LANG.rowH + LANG.bottom;
     if (this.server?.att && this.popup === 'attendance') h = ATT.claim[1] + ATT.claim[3] + 32;
     if (this.server?.mail && this.popup === 'mail') h = MAIL.y + MAIL.rows * MAIL.rowH + 24;
     return [(BASIS_W - w) / 2, (BASIS_H - h) / 2, w, h];
@@ -707,6 +709,7 @@ export class MainMenuScreen {
     else if (this.popup === 'notify') this._drawNotifyPopup(ctx, card);
     else if (this.popup === 'language') for (const btn of this._languageButtons()) this._drawRowButton(ctx, card, btn);
     else if (this.popup === 'help') this._drawHelpPopup(ctx, card);
+    else if (this.popup === 'story') for (const btn of this._storyButtons()) this._drawRowButton(ctx, card, btn);
     else if (this.popup === 'about') this._drawAboutPopup(ctx, card);
     else if (this.popup === 'exit') this._drawExitPopup(ctx, card);
     else if (this.popup === 'attendance' && this.server?.att) this._drawAttendancePopup(ctx, card);
@@ -1416,6 +1419,11 @@ export class MainMenuScreen {
     return notify.prefs.info && notify.perm !== 'prompt';
   }
 
+  // 이야기 다시 보기 목록 - main.js가 storyRows()로 본 줄만 { id, label } 순서대로 준다.
+  _storyButtons() {
+    return (this.storyRows?.() ?? []).map((row, i) => ({ id: `story:${row.id}`, rect: [LANG.x, LANG.y + i * LANG.rowH, LANG.w, LANG.h], size: 13, label: () => row.label }));
+  }
+
   _languageButtons() {
     return LOCALE_IDS.map((id, i) => ({ id: `lang:${id}`, locale: id, on: id === getLocale(), rect: [LANG.x, LANG.y + i * LANG.rowH, LANG.w, LANG.h], label: () => localeName(id) }));
   }
@@ -1509,6 +1517,7 @@ export class MainMenuScreen {
     if (popup === 'exit' && this.conflict) return 'saveConflict'; // 종료 확인을 취소하면 다시 고르기
     if (popup === 'deleteAccount') return 'account';
     if (popup === 'eventDetail') return 'event';
+    if (popup === 'story') return 'help';
     if (popup === 'pushAdConfirm') return 'notify';
     return BACK_TO_SETTINGS.has(popup) ? 'settings' : null;
   }
@@ -1853,6 +1862,7 @@ export class MainMenuScreen {
     this._helpButton(ctx, card, 'helpNext', HELP.next, t('menu.help.next'), this._helpPage < last);
     this._text(ctx, `${this._helpPage + 1} / ${pages.length}`, cx + cw / 2, cy + HELP.prev[1] + HELP.prev[3] / 2, { size: 15, align: 'center' });
     this._helpButton(ctx, card, 'tutorialReplay', HELP.replay, t('tutorial.replay'), true);
+    this._helpButton(ctx, card, 'storyReplay', HELP.story, t('menu.story.replay'), this._storyButtons().length > 0);
   }
 
   _drawAboutPopup(ctx, card) {
@@ -2114,6 +2124,11 @@ export class MainMenuScreen {
         this._helpPage++;
         return null;
       }
+      if (this._storyButtons().length > 0 && pressButton(x, y, hit(HELP.story))) {
+        this._pressed = 'storyReplay';
+        this.popup = 'story';
+        return null;
+      }
       if (pressButton(x, y, hit(HELP.replay))) {
         this.popup = null;
         return 'replayTutorial'; // main.js가 바로 튜토리얼 연습 전투로 들어간다(세이브 안 건드림).
@@ -2186,6 +2201,12 @@ export class MainMenuScreen {
       }
       if (btn?.id === 'pushSettings') platform.notifications.openSettings();
       return null;
+    }
+
+    if (this.popup === 'story') {
+      const btn = this._hitButton(x, y, card, this._storyButtons());
+      if (btn) this.popup = null;
+      return btn ? btn.id : null; // 'story:{줄 id}' - main.js가 그 줄을 틀고, 끝나면 이 목록으로 돌아온다
     }
 
     if (this.popup === 'language') {

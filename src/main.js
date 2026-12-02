@@ -50,6 +50,8 @@ import { seasonAt } from './ranking/season.js';
 import { GAME_INFO } from './config/gameInfo.js';
 import { LANE_JITTER } from './render/battleRenderer.js';
 import { GLOW } from './render/guardianFx.js';
+import { StoryDialog } from './render/storyDialog.js';
+import { bossStoryId, clearStoryId, storyPages, storyRows } from './core/story.js';
 
 // ?jitter=0 끔 / ?jitter=8 일반 ±8(엘리트 0.6배) - 적 줄 안 흩기 비교용(개발 빌드만).
 if (DEV_ALLOWED) {
@@ -211,7 +213,7 @@ function startReview(delayMs) {
 }
 function reviewBlocked() {
   if (!playerState.tutorial?.done || tutorialRunning()) return 'tutorial';
-  if (mainMenuScreen.popup || ranking.isOpen || rewardPopup.active || prep || cloudConflict || nudgeCheck || pendingNudge || compBusy) return 'popup';
+  if (story.active || mainMenuScreen.popup || ranking.isOpen || rewardPopup.active || prep || cloudConflict || nudgeCheck || pendingNudge || compBusy) return 'popup';
   return navigator.onLine === false ? 'offline' : null;
 }
 // 입력 잠금. 너무 오래면 풀되 전투는 일시정지로 - 늦게 뜬 창이 전투를 덮지 않게.
@@ -357,6 +359,56 @@ let timeScale = 1; // ?dev=1 2배속 토글용.
 let assetsReady = false;
 let keepBoardOnFloorChange = false; // "다음 층" 진행일 때만 true - 퍼즐 보드를 새로 만들지 않는다.
 
+// 스토리(docs/story.md, config/story.json) - 오프닝·보스 대사·지역 클리어 카드·엔딩. 대화 중엔 전투·보드·튜토리얼이 멈춘다.
+const story = new StoryDialog();
+let storyCfg = null;
+let storyClearFloor = null; // 이번 판에 처음 깬 층 - 결과 화면을 넘길 때 클리어 카드·엔딩
+const storyCalm = () => !!renderer.assets?.effectsConfig?.settings?.reduceMotion;
+// 한 항목을 띄우고 본 것으로 저장(띄운 순간 - 건너뛰어도 다시 안 나온다).
+function openStory(id, then) {
+  playerState.markStorySeen(id);
+  story.open(storyPages(storyCfg, id), then);
+}
+// 보스층 첫 도전: 다음 적이 보스면 등장을 멈추고(battleState.holdBoss) 정령 1줄 -> 수호자 1줄.
+function tickBossStory(bs) {
+  const id = storyCfg && !story.active ? bossStoryId(playerState.story, storyCfg, controller.floor, { comp: !!controller.comp, tutorial: !!controller.practice || tutorialRunning() }) : null;
+  bs.holdBoss = id != null;
+  if (!id) bs.bossWaiting = false;
+  else if (bs.bossWaiting) {
+    bs.bossWaiting = false;
+    openStory(id);
+  }
+}
+// 보스 첫 처치 결과 화면을 넘길 때(다음 층·마을로) - 카드(100층은 엔딩)를 보여 준 뒤 next.
+function afterClearStory(next) {
+  const id = storyClearFloor != null && storyCfg ? clearStoryId(playerState.story, storyCfg, storyClearFloor) : null;
+  storyClearFloor = null;
+  if (id) openStory(id, next);
+  else next();
+}
+// 설정 > 도움말 > 이야기 다시 보기 - 그 줄(오프닝 / 지역)의 본 항목을 이어서, 끝나면 목록으로.
+function replayStory(rowId) {
+  const row = storyRows(playerState.story, storyCfg).find((r) => r.id === rowId);
+  if (row) story.open(row.ids.flatMap((id) => storyPages(storyCfg, id)), () => (mainMenuScreen.popup = 'story'));
+}
+mainMenuScreen.storyRows = () =>
+  storyCfg
+    ? storyRows(playerState.story, storyCfg).map((r) => ({
+        id: r.id,
+        label: r.floor ? t('menu.story.floor', { floor: r.floor, name: t(r.floor === storyCfg.endingFloor ? 'menu.story.ending' : `story.clear.${r.floor}.title`) }) : t('menu.story.opening'),
+      }))
+    : [];
+story.nameOf = (color) => tOr(`names.tower.${color}`, controller?.balance.tower.towers.find((tw) => tw.color === color)?.name ?? color);
+// 대사 초상 = 그 색 석상의 지금 모습 등급.
+function storyGrade(color) {
+  const i = controller?.battleState.towers.findIndex((tw) => tw.color === color) ?? -1;
+  return i < 0 ? 1 : towerLook(playerState.towerLevel(i));
+}
+function drawStory(now, dtMs) {
+  story.update(dtMs);
+  renderer.drawStory(story, now, storyGrade);
+}
+
 // 최초 진입 튜토리얼(docs/tutorial.md) - config/tutorial.json + 레슨 보드. 진행 중이면 tutorial != null.
 // 단계는 저장하지 않는다 - 층을 나가면(새 battleState) 버리고 다음 진입 때 처음부터.
 let tutorialData = null;
@@ -380,7 +432,9 @@ function tickTutorialStart() {
   if (tutorial || bs.status !== 'active' || controller.comp) return; // 경쟁 모드 = 튜토리얼 없이 바로
   if (!controller.practice && !shouldStartTutorial(playerState.tutorial, controller.floor)) return;
   bs.holdSpawns = true;
-  if (bs.summon.active || fade) return;
+  if (bs.summon.active || fade || story.active) return;
+  // 첫 실행 오프닝 컷 - 끝나면(본 것으로 저장됨) 다음 프레임에 튜토리얼.
+  if (!controller.practice && storyCfg && !playerState.story.seen.includes('opening')) return openStory('opening');
   // 1층 일반 몬스터 풀의 첫 종류.
   const firstId = controller.enemies.chapters[0].pool[0];
   const [enemyStat] = resolveFloorSpawns(controller.balance, controller.enemies, { ...controller.currentFloor, spawns: [firstId] });
@@ -701,7 +755,15 @@ function maybeNudge() {
 // 게임 서버(docs/server.md S1) - config/server.json enabled:false면 아무 요청 없음.
 let serverUi = { enabled: false, handleMenuAction: () => false, pointerUp: () => {} };
 // gameDataReady = 전투·밸런스 데이터 + 서버 설정(계정 줄·서버 연결이 여기서 생긴다) - 타이틀 터치도 이걸 기다린다.
-const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServerConfig()]).then(([battleData, balanceData, serverConfig]) => {
+const loadStory = fetch('config/story.json')
+  .then((r) => r.json())
+  .catch((err) => console.error('스토리 데이터 로드 실패 - 스토리 없이 진행:', err));
+const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServerConfig(), loadStory]).then(([battleData, balanceData, serverConfig, storyData]) => {
+  if (storyData) {
+    storyCfg = storyData;
+    playerState.initStory(storyCfg);
+    story.preload([...storyCfg.opening.map((o) => o.image), storyCfg.endingImage]);
+  }
   if (!battleData || !balanceData) return;
   // 로컬 알림(docs/notifications.md) - 뒤로 갈 때 이 상태로 8일치 예약. caps.notifications=false(웹·토스)면 아무것도 안 함.
   // setupServer(hello) 전에 - 동의 값(net.push)을 hello에 싣는다.
@@ -904,6 +966,8 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       get controller() { return controller; },
       get gameState() { return gameState; },
       get tutorial() { return tutorial; },
+      get story() { return story; }, // 스토리 화면 확인: __gg.story.open(__gg.storyPages('boss80'))
+      storyPages: (id) => storyPages(storyCfg, id),
       startTutorialPractice,
       addSpecial: devAddSpecial, // 스토어 스크린샷(tools/store_screenshots.mjs)
       triggerCombo: devTriggerCombo,
@@ -1014,6 +1078,7 @@ function isBoardUpdateBlocked() {
     reviewHold != null ||
     prep != null ||
     tutorial?.popup != null ||
+    story.active ||
     (controller != null && controller.battleState.status !== 'active')
   );
 }
@@ -1175,8 +1240,7 @@ function handlePrepPointerDown(x, y) {
         keepBoardOnFloorChange = true;
         controller?.advanceFloor();
         CloudSave.flush('floor');
-        // 보스 첫 클리어 결과를 닫은 직후, 새 층이 움직이기 전(소환 연출도 리뷰가 끝난 뒤).
-        if (review.take(reviewBlocked())) startReview(REVIEW_DELAY_MS);
+        // 인앱 리뷰는 여기서 부르지 않는다 - 보스 첫 클리어 뒤엔 지역 클리어 카드가 있어 메뉴 복귀 때 판정(docs/story.md).
       } else if (hit.action === 'retry') controller?.retryFloor();
       else startExitToMenu(); // 마을로 - 나가기와 같은 길(층을 되감고 메뉴로).
       return;
@@ -1350,6 +1414,10 @@ canvas.addEventListener('pointerdown', (e) => {
     rewardPopup.handlePointerDown(frameX(e), frameY(e));
     return;
   }
+  if (story.active) {
+    story.pointerDown(frameX(e), frameY(e), storyCalm());
+    return;
+  }
   if (scene === 'title') {
     // 뒤로가기로 연 종료 확인이 떠 있으면 그 모달 입력만(문 열림 안 함).
     if (mainMenuScreen.popup) {
@@ -1378,6 +1446,7 @@ canvas.addEventListener('pointerdown', (e) => {
     }
     const action = mainMenuScreen.handlePointerDown(x, y);
     if (action === 'replayTutorial') startTutorialPractice();
+    else if (action?.startsWith('story:')) replayStory(action.slice(6));
     else if (action === 'startNormalGame') startNormalGame();
     else if (action === 'startCompGame') startCompGame();
     else if (action === 'compLaunchOk') {
@@ -1411,7 +1480,7 @@ canvas.addEventListener('pointerdown', (e) => {
       prep = null;
       upgradeHold = null;
       if (controller?.comp) endCompRun(); // 경쟁 판 = 지금 점수로 제출하고 나감
-      else startExitToMenu(); // 정비 팝업 "마을로"와 같은 길.
+      else afterClearStory(startExitToMenu); // 정비 팝업 "마을로"와 같은 길(보스 첫 처치 결과면 카드 먼저).
     }
     return;
   }
@@ -1446,11 +1515,11 @@ canvas.addEventListener('pointerdown', (e) => {
         controller?.retryFloor();
         paused = false;
       } else if (action === 'next') {
-        // 다음 층 전에 정비 팝업(층 클리어)을 띄우고, 아래 "{n+1}층으로"를 누르면 그때 진행한다.
-        openPrep('floorClear');
+        // 다음 층 전에 정비 팝업(층 클리어)을 띄우고, 아래 "{n+1}층으로"를 누르면 그때 진행한다. 보스 첫 처치면 카드 먼저.
+        afterClearStory(() => openPrep('floorClear'));
         paused = false;
       } else if (action === 'exit') {
-        startExitToMenu();
+        afterClearStory(startExitToMenu);
       }
       return;
     }
@@ -1617,6 +1686,7 @@ canvas.addEventListener(
 // 열린 팝업 닫기 -> 게임 중이면 일시정지 팝업 -> 메뉴면 종료 확인 모달. true = 처리함(앱이 닫히지 않는다).
 const backHandlers = [
   () => fade != null || compBusy || reviewLocksInput(), // 화면 전환·리뷰 창 대기·경쟁 판 시작 응답 대기 중엔 무시.
+  () => story.active && (story.close(), true), // 스토리 = 건너뛰기
   // 타이틀도 바로 끄지 않고 종료 확인(토스 심사: 종료할 때 확인 모달). 모달이 떠 있으면 닫기.
   // 문 열림 전환 중엔 무시(삼킴).
   () => scene === 'title' && (titleScreen.exiting || mainMenuScreen.closePopup() || (platform.caps.exit && openExitConfirm('app'))),
@@ -2035,6 +2105,13 @@ function loop(now) {
     drawPrep(now);
     // 메뉴에 있는 동안 1초마다 시즌 넘김 확인(지난 시즌 보상은 서버가 우편으로).
     ranking.tick(now);
+    // 스토리 다시 보기 중 - 자동 팝업·리뷰 판정은 끝난 뒤로.
+    if (story.active) {
+      drawStory(now, rawDtMs);
+      drawFade(rawDtMs);
+      requestAnimationFrame(loop);
+      return;
+    }
     // 계정 전환 중 고르기(onPick)는 계정 팝업 위로 바로.
     const popupFree = !mainMenuScreen.popup || (cloudConflict?.onPick && mainMenuScreen.popup === 'account');
     if (cloudConflict && !prep && popupFree && !fade && !ranking.isOpen && !rewardPopup.active) {
@@ -2143,12 +2220,13 @@ function loop(now) {
   // 실행된다 - isBlocked() 전체로 막으면 상태가 바뀐 다음 프레임부터 전투 업데이트 자체가
   // 멈춰서 보상이 영원히 계산되지 않는다(이 상태 전환 프레임에는 팝업이 열려 있을 수 없으므로
   // prep 체크를 더해도 이 보상 계산 타이밍에는 영향이 없다).
-  if (!paused && reviewHold == null && prep == null && controller && !tutorial?.popup) {
+  if (bs && controller && !paused && prep == null) tickBossStory(bs);
+  if (!paused && reviewHold == null && prep == null && controller && !tutorial?.popup && !story.active) {
     battleBridge.update(gameState);
     // 조준 중엔 전투만 느리게(퍼즐은 정상 속도로 연쇄 마무리).
     controller.update(aim ? dt * controller.itemsConfig.targetingBattleTimeScale : dt);
   }
-  if (tutorialRunning() && !paused && prep == null) tutorial.update(dt * 1000);
+  if (tutorialRunning() && !paused && prep == null && !story.active) tutorial.update(dt * 1000);
 
   // 힌트(입력이 일정 시간 없으면 가능한 수 한 칸을 보여줌)는 이제 GameState가 직접 관리한다
   // (trySwap이 유휴 타이머를 리셋하고, update()가 idleMs를 넘기면 hintCell을 채운다) -
@@ -2177,6 +2255,7 @@ function loop(now) {
     if (clear && clear !== shownClearReward) {
       shownClearReward = clear;
       if (clear.firstClearMul != null) review.onFirstClear(clear.floor);
+      storyClearFloor = clear.firstClearMul != null && !controller.comp ? clear.floor : null;
       // 보스 첫 처치 정령(새로 얻음 / 별 +1 / 정령석 변환)과 정령석을 아이템 보상과 같은 팝업에.
       const reward = rewardFromDelta(clear.grant);
       rewardPopup.show(clear.spirit ? withSpirits(reward, [clear.spirit]) : reward);
@@ -2191,6 +2270,7 @@ function loop(now) {
       mainMenuScreen.showToast(t('mine.newVein'), true);
     }
     renderer.drawRewardPopup(rewardPopup);
+    drawStory(now, rawDtMs);
   }
 
   drawFade(rawDtMs);
