@@ -51,12 +51,12 @@ export function metricsOf(m: unknown, now = Date.now()): Metrics | null {
 }
 
 // hello·save-put에서 부른다. 던지지 않는다. SQL 호출은 최대 한 번.
-// visit(hello) = 묶음이 없거나 버려져도 오늘 접속은 기록(p_metrics null -> sessions=1, 이미 있으면 그대로).
+// visit(hello) = 묶음과 상관없이 오늘 접속도 기록(p_visit - 오늘 줄 sessions=1, 이미 있으면 그대로). 묶음은 그다음 GREATEST.
 export async function metricsPut(db: Db, uid: string, raw: unknown, appBuild: number, { visit = false, now = Date.now() } = {}) {
   if (raw == null && !visit) return;
   try {
     const m = raw == null ? null : metricsOf(raw, now);
-    if (m || visit) must(await db.rpc("metrics_put", { p_player: uid, p_build: appBuild, p_metrics: m }));
+    if (m || visit) must(await db.rpc("metrics_put", { p_player: uid, p_build: appBuild, p_metrics: m, p_visit: visit }));
   } catch (e) {
     try {
       await db.from("server_log").insert({ source: "metrics", level: "error", body: { uid, msg: String(e) } });

@@ -41,7 +41,7 @@ import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
 import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
 import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient, setMetricsSource } from './net/api.js';
-import { metrics, installErrorHandlers } from './game/metrics.js';
+import { metrics, installErrorHandlers, createFloorWatch } from './game/metrics.js';
 import { Account } from './net/account.js';
 import { pruneGrantedTx } from './core/inventory/inventory.js';
 import { kstDate } from './core/kst.js';
@@ -78,8 +78,9 @@ metrics.init({
 installErrorHandlers();
 setMetricsSource(metrics.take);
 metrics.session();
-platform.lifecycle.onResume(() => metrics.session());
-platform.lifecycle.onPause(() => (metrics.commit(), storage.flush())); // boot.js의 flush가 먼저 돌 수 있어 한 번 더
+platform.lifecycle.onResume(() => metrics.resume()); // 30초 이상 백그라운드였을 때만 세션 +1
+platform.lifecycle.onPause(() => (metrics.pause(), storage.flush())); // boot.js의 flush가 먼저 돌 수 있어 한 번 더
+const floorWatch = createFloorWatch((floor, cleared) => metrics.floorEnd(floor, cleared));
 
 // 설정 > 언어에서 고른 값이 우선, 없으면 기기 언어(저장하지 않아 기기 언어를 바꾸면 따라간다).
 const savedLocale = storage.load('locale'); // 숨긴 언어(ja)를 골라 둔 사람은 처음처럼 기기 언어로
@@ -2160,6 +2161,11 @@ function loop(now) {
   lastTime = now;
   // 지표 playSec: 전투 화면 실제 초(배속 무관) - 일시정지·백그라운드·튜토리얼 다시 보기 제외, 경쟁 모드 포함.
   if (scene === 'game' && !paused && !appHidden && controller && !controller.practice) metrics.tick(dt / timeScale);
+  // 지표 층 결과: 일반 모드만, 패배는 이어하기 없이 끝났을 때(다시 하기·나가기) 1번.
+  if (controller) floorWatch.update(controller.battleState, controller.floor, {
+    normal: !controller.comp && !controller.practice,
+    inGame: scene === 'game' || (scene === 'shop' && shopReturnScene === 'game'), // 전투 중 상점(깃털 사기)에 다녀와 부활할 수 있다
+  });
   if (scene === 'title' || scene === 'menu') {
     if (updateRecheck) recheckUpdate();
     syncForceUpdate();
@@ -2311,10 +2317,6 @@ function loop(now) {
   if (bs?.status === 'failed' && lastBattleStatus !== 'failed') {
     submitLeaderboard();
     review.note('defeat');
-  }
-  // 지표 층 결과(일반 모드만 - 경쟁·연습 제외). 상태가 막 바뀐 프레임에 한 번.
-  if (bs && bs.status !== lastBattleStatus && (bs.status === 'cleared' || bs.status === 'failed') && !controller.comp && !controller.practice) {
-    metrics.floorEnd(controller.floor, bs.status === 'cleared');
   }
   lastBattleStatus = bs?.status ?? null;
   if (bs) {

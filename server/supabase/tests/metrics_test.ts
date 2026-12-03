@@ -39,9 +39,9 @@ const rows = async (pg: PGlite, sql: string, args: unknown[] = []) => (await pg.
 function fakeDb(pg: PGlite, { rpcFails = false } = {}) {
   return {
     // supabase-js는 jsonb 인자 null도 JSON 값으로 보낸다(admin_test와 같은 가정) - SQL은 둘 다 받는다.
-    async rpc(fn: string, a: { p_player: string; p_build: number; p_metrics: unknown }) {
+    async rpc(fn: string, a: { p_player: string; p_build: number; p_metrics: unknown; p_visit: boolean }) {
       if (rpcFails) return { data: null, error: { message: "boom" } };
-      await pg.query(`select public.${fn}($1, $2, $3::jsonb)`, [a.p_player, a.p_build, JSON.stringify(a.p_metrics)]);
+      await pg.query(`select public.${fn}($1, $2, $3::jsonb, $4)`, [a.p_player, a.p_build, JSON.stringify(a.p_metrics), a.p_visit]);
       return { data: null, error: null };
     },
     from: (_t: string) => ({
@@ -238,4 +238,16 @@ Deno.test("제외 대상은 묶음 없는 접속만 있어도 코호트에 안 �
   for (const id of [A, B]) await addDay(pg, id, shift(c, 1));
   await pg.query("select public.metrics_nightly($1::date)", [TODAY]);
   assertEquals(await rows(pg, "select installs, d1 from public.cohort_days where cohort_day = $1", [c]), [{ installs: 1, d1: 1 }]);
+});
+
+Deno.test("어제 묶음을 실은 hello = 어제 줄 + 오늘 줄(sessions 1), save-put은 오늘 줄 안 만듦", async () => {
+  const pg = await setup();
+  const db = fakeDb(pg);
+  await metricsPut(db, A, bundle({ day: YDAY, sessions: 4 }), 1, { visit: true, now: NOW });
+  assertEquals(await rows(pg, "select day::text d, sessions from public.player_days order by day"), [{ d: YDAY, sessions: 4 }, { d: TODAY, sessions: 1 }]);
+  await metricsPut(db, B, bundle({ day: YDAY }), 1, { now: NOW });
+  assertEquals((await rows(pg, "select day::text d from public.player_days where player_id = $1", [B])).map((r) => r.d), [YDAY]);
+  // 옛 Edge(3인자, 묶음 null) 호출도 오늘 접속
+  await pg.query("select public.metrics_put($1, 1, null)", [C]);
+  assertEquals((await rows(pg, "select sessions from public.player_days where player_id = $1", [C]))[0].sessions, 1);
 });

@@ -76,7 +76,7 @@ export async function call(name, body = {}) {
     headers: { Authorization: `Bearer ${token}`, apikey: cfg.anonKey, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, ...(m ? { metrics: m.metrics } : {}), appBuild: GAME_INFO.build }),
   });
-  m?.done(!!res.ok); // 서버가 받았으면 보낸 오류·어제 묶음을 비운다
+  m?.done({ ok: !!res.ok, reached: res !== OFFLINE }); // 닿았으면 오류, ok면 어제 묶음까지 비운다(네트워크 실패만 남김)
   return res;
 }
 

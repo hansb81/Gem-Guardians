@@ -1,7 +1,7 @@
 // 지표 기기 쪽(src/game/metrics.js, docs/metrics.md §3) - 날짜 넘김, 층 합치기, 서버 상한 자르기, 오류 정리, take/done 흐름.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rollDay, addFloor, bundleOf, emptyDay, scrub, cleanError, errorHash, createMetrics, installErrorHandlers, STORAGE_KEY } from '../src/game/metrics.js';
+import { rollDay, addFloor, bundleOf, emptyDay, scrub, cleanError, errorHash, createMetrics, createFloorWatch, installErrorHandlers, STORAGE_KEY } from '../src/game/metrics.js';
 
 const DAY = 86400e3;
 const T0 = Date.parse('2026-12-03T03:00:00Z'); // KST 12-03 12:00
@@ -70,12 +70,14 @@ test('take/done: 어제 먼저, ok면 어제·보낸 오류만 비움, 실패면
   for (let i = 0; i < 7; i++) m.error(`E${i}`, `at f${i}`);
   const p1 = m.take();
   assert.deepEqual([p1.metrics.day, p1.metrics.sessions, p1.metrics.clears, p1.metrics.errors.length], ['2026-12-03', 1, 1, 5]);
-  p1.done(false);
-  assert.equal(m.take().metrics.day, '2026-12-03', '실패면 다시 어제');
-  m.take().done(true);
+  p1.done({ ok: false, reached: false });
+  const again = m.take();
+  assert.equal(again.metrics.day, '2026-12-03', '네트워크 실패면 다시 어제');
+  assert.equal(again.metrics.errors.length, 5, '실패하면 오류 표시도 풀린다');
+  again.done({ ok: true, reached: true });
   const p2 = m.take();
   assert.deepEqual([p2.metrics.day, p2.metrics.sessions, p2.metrics.bestFloor, p2.metrics.errors.map((e) => e.message)], ['2026-12-04', 1, 7, ['E5', 'E6']]);
-  p2.done(true);
+  p2.done({ ok: true, reached: true });
   const p3 = m.take();
   assert.deepEqual([p3.metrics.errors, p3.metrics.sessions], [[], 1], '오늘 묶음은 계속 보낸다(서버가 큰 값으로 덮음)');
   assert.equal(store.get(STORAGE_KEY).yesterday, null);
@@ -134,4 +136,65 @@ test('installErrorHandlers: error·unhandledrejection -> metrics.error', () => {
   r.reason = 'plain';
   t.dispatchEvent(r);
   assert.deepEqual(got, [['bad', 'S'], ['plain', undefined]]);
+});
+
+test('백그라운드 30초 이상이었을 때만 복귀 세션 +1', () => {
+  const { m, clock } = setup();
+  m.session();
+  m.pause();
+  clock.t += 29e3;
+  m.resume(); // 광고·결제 창·탭 전환
+  m.resume(); // pause 없이 온 resume
+  assert.equal(m.peek().state.today.sessions, 1);
+  m.pause();
+  clock.t += 30e3;
+  m.resume();
+  assert.equal(m.peek().state.today.sessions, 2);
+});
+
+test('오류: 닿으면(ok:false여도) 비움, 네트워크 실패면 남김, 보내는 중인 오류는 동시 요청에 안 실음', () => {
+  const { m } = setup();
+  m.session();
+  for (let i = 0; i < 7; i++) m.error(`E${i}`, '');
+  const a = m.take();
+  const b = m.take(); // 동시에 나가는 다른 요청
+  assert.deepEqual([a.metrics.errors.length, b.metrics.errors.map((e) => e.message)], [5, ['E5', 'E6']]);
+  a.done({ ok: false, reached: false }); // 네트워크 실패 - 표시만 풀림
+  b.done({ ok: false, reached: true }); // conflict 등 - 서버에 닿음
+  assert.deepEqual(m.peek().state.errors.map((e) => e.message), ['E0', 'E1', 'E2', 'E3', 'E4']);
+  const c = m.take();
+  assert.equal(c.metrics.errors.length, 5, '실패하면 다시 실린다');
+  c.done({ ok: true, reached: true });
+  assert.deepEqual(m.peek().state.errors, []);
+});
+
+test('층 결과: 이어하기 없는 패배만 1번(다시 하기·나가기), 이어하기 후 클리어는 clears만, 경쟁·연습 제외', () => {
+  const got = [];
+  const w = createFloorWatch((f, c) => got.push([f, c]));
+  const bs = { status: 'active' };
+  w.update(bs, 5);
+  bs.status = 'failed';
+  w.update(bs, 5);
+  w.update(bs, 5); // 패배 화면에 머묾
+  assert.deepEqual(got, []);
+  bs.status = 'active'; // 광고 이어하기·부활
+  w.update(bs, 5);
+  bs.status = 'cleared';
+  w.update(bs, 5);
+  assert.deepEqual(got, [[5, true]]);
+  const b2 = { status: 'failed' }; // 다음 층에서 패배
+  w.update(b2, 6);
+  const b3 = { status: 'active' }; // 다시 하기 = 새 전투
+  w.update(b3, 6);
+  assert.deepEqual(got, [[5, true], [6, false]]);
+  b3.status = 'failed';
+  w.update(b3, 6);
+  w.update(b3, 6, { inGame: false }); // 메뉴로 나감
+  w.update(b3, 6, { inGame: false });
+  assert.deepEqual(got.at(-1), [6, false]);
+  assert.equal(got.length, 3);
+  const comp = { status: 'failed' };
+  w.update(comp, 3, { normal: false });
+  w.update({ status: 'active' }, 1, { normal: false });
+  assert.equal(got.length, 3);
 });

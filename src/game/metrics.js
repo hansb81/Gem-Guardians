@@ -11,6 +11,7 @@ const LIMIT = { sessions: 1000, playSec: 86400, clears: 10000, fails: 10000, ads
 const FLOOR_MAX = 10000, FLOOR_VAL_MAX = 1000, FLOOR_KEYS_MAX = 200;
 const ERR_SEND = 5, ERR_QUEUE = 20, MSG_LEN = 300, STACK_LEN = 800;
 const SAVE_EVERY_SEC = 10; // playSec은 10초마다 저장(매 프레임 저장 안 함)
+const RESUME_SESSION_MS = 30e3; // 이만큼 백그라운드에 있다 돌아와야 세션 +1(광고·결제 창·탭 전환은 안 셈)
 
 export const emptyDay = (day) => ({ day, sessions: 0, playSec: 0, clears: 0, fails: 0, ads: 0, bestFloor: 0, floors: {}, tutorial: null });
 const prevDay = (day) => new Date(Date.parse(day) - 86400e3).toISOString().slice(0, 10);
@@ -73,7 +74,9 @@ export function createMetrics() {
   let s = null;
   let frac = 0; // 아직 playSec에 안 넣은 초
   let forceOnce = false;
+  let pausedAt = 0;
   const seen = new Set(); // 이번 세션에 받은 오류 해시
+  const sending = new Set(); // 지금 나가는 요청에 실린 오류(동시에 나가는 다른 요청에는 안 싣는다)
 
   const save = () => d.store.save(STORAGE_KEY, s);
   const cur = () => {
@@ -93,6 +96,16 @@ export function createMetrics() {
       if (!ready()) return;
       cur().sessions++;
       save();
+    },
+    // 백그라운드로: 모은 초 저장 + 시각. 돌아왔을 때 30초 이상이었으면 세션 +1.
+    pause() {
+      if (!ready()) return;
+      pausedAt = d.now();
+      api.commit();
+    },
+    resume() {
+      if (pausedAt && d.now() - pausedAt >= RESUME_SESSION_MS) api.session();
+      pausedAt = 0;
     },
     // 전투 화면 실제 초(부르는 쪽이 일시정지·백그라운드·연습을 거른다). 10초마다 저장.
     tick(dtSec) {
@@ -135,8 +148,9 @@ export function createMetrics() {
       s.errors = [...s.errors, { message: e.message, stack: e.stack }];
       save();
     },
-    // api.js call(hello·save-put)이 부른다: { metrics, done(ok) } 또는 null(보낼 것 없음·보내면 안 되는 실행).
+    // api.js call(hello·save-put)이 부른다: { metrics, done({ ok, reached }) } 또는 null(보낼 것 없음·보내면 안 되는 실행).
     // 어제 묶음이 남아 있으면 그것 먼저(오늘 묶음은 다음 전송부터 - 서버는 큰 값으로 덮으니 늦어도 손실 없음).
+    // 어제 묶음은 ok일 때만 비우고, 오류는 서버에 닿기만 하면(응답을 받음, ok:false여도) 비운다 - 네트워크 실패만 남김.
     take() {
       if (!ready() || (!d.canSend() && !forceOnce)) return null;
       forceOnce = false;
@@ -144,15 +158,16 @@ export function createMetrics() {
       const t = cur();
       t.bestFloor = Math.max(t.bestFloor, Number(d.getBestFloor()) || 0);
       const day = s.yesterday ?? t;
-      const errs = s.errors.slice(0, ERR_SEND);
+      const errs = s.errors.filter((e) => !sending.has(e)).slice(0, ERR_SEND);
       if (!hasData(day) && !errs.length) return null;
+      for (const e of errs) sending.add(e);
       return {
         metrics: bundleOf(day, errs),
-        done(ok) {
-          if (!ok) return;
-          if (s.yesterday === day) s.yesterday = null;
-          s.errors = s.errors.filter((e) => !errs.includes(e));
-          save();
+        done({ ok = false, reached = ok } = {}) {
+          for (const e of errs) sending.delete(e);
+          if (ok && s.yesterday === day) s.yesterday = null;
+          if (reached && errs.length) s.errors = s.errors.filter((e) => !errs.includes(e));
+          if ((ok && day !== s.today) || (reached && errs.length)) save();
         },
       };
     },
@@ -167,6 +182,30 @@ export function createMetrics() {
     },
   };
   return api;
+}
+
+// 층 결과 판정(매 프레임 update). 클리어 = 상태가 바뀐 그 프레임. 패배 = 이어하기 없이 끝났을 때만 -
+// 같은 전투가 다시 active(부활·광고 이어하기)면 안 세고, 다른 전투로 바뀌거나(다시 하기) 전투 화면을 떠나면 그때 1번.
+// normal = 일반 모드(경쟁·튜토리얼 다시 보기면 false). onEnd(floor, cleared).
+export function createFloorWatch(onEnd) {
+  let last = null;
+  let pend = null; // { bs, floor } - 패배 화면, 이어하기 여부 기다리는 중
+  return {
+    update(bs, floor, { normal = true, inGame = true } = {}) {
+      if (pend) {
+        if (bs !== pend.bs || !inGame) {
+          onEnd(pend.floor, false);
+          pend = null;
+        } else if (bs.status === 'active') pend = null; // 이어하기
+      }
+      const st = bs?.status ?? null;
+      if (bs && st !== last && normal) {
+        if (st === 'cleared') onEnd(floor, true);
+        else if (st === 'failed') pend = { bs, floor };
+      }
+      last = st;
+    },
+  };
 }
 
 // 앱 전체에서 하나(main.js가 init, ads.js·api.js 연결).
