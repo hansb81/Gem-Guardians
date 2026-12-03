@@ -720,3 +720,22 @@ Deno.test("보상 키 도입 빌드: 16 이하에 들어온 키는 자동 min_bu
   assertEquals(attBundles(0).days, ATTENDANCE_DAYS, "출석 보상의 키는 전부 옛 앱도 앎");
   assert(LEGACY_BUILD === 16);
 });
+
+// ---------- 지표(docs/metrics.md §5) ----------
+Deno.test("지표: summary·sizes는 viewer, exclude·note는 owner + 감사, 잘못된 입력 거절", async () => {
+  const pg = await setup();
+  const s = await call(pg, "viewer", { action: "metrics.summary", from: "2026-11-01", to: "2026-12-01", platform: "all" });
+  assertEquals([s.ok, Array.isArray(s.cohorts)], [true, true]);
+  assertEquals((await call(pg, "viewer", { action: "metrics.summary", from: "2026-12-02", to: "2026-12-01" })).reason, "badRequest");
+  assertEquals((await call(pg, "viewer", { action: "metrics.summary", from: "2026-11-01", to: "2026-12-01", platform: "x" })).reason, "badRequest");
+  assertEquals((await call(pg, "viewer", { action: "metrics.sizes" })).ok, true);
+  assertEquals((await call(pg, "viewer", { action: "metrics.exclude", ...w({ playerId: A, on: true }) })).reason, "role");
+  assertEquals((await call(pg, "owner", { action: "metrics.exclude", ...w({ playerId: A, on: true }) })).ok, true);
+  assertEquals((await rows(pg, "select metrics_excluded from public.players where id = $1", [A]))[0].metrics_excluded, true);
+  assertEquals((await call(pg, "owner", { action: "metrics.note.set", ...w({ day: "2026-12-03", text: "스레드 영상" }) })).ok, true);
+  assertEquals((await rows(pg, "select text from public.kpi_notes"))[0].text, "스레드 영상");
+  assertEquals((await call(pg, "owner", { action: "metrics.note.set", ...w({ day: "2026-12-03", text: "" }) })).ok, true);
+  assertEquals((await rows(pg, "select 1 from public.kpi_notes")).length, 0);
+  assertEquals((await rows(pg, "select action from public.admin_audit order by id")).map((r) => r.action),
+    ["player.metrics_excluded", "metrics.note.set", "metrics.note.set"]);
+});

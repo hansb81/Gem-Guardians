@@ -83,3 +83,15 @@ legend { color: var(--muted); padding: 0 4px; }
 .login { max-width: 360px; margin: 10vh auto; }
 .login input { width: 100%; margin-bottom: 8px; }
 .login img.qr { width: 200px; height: 200px; display: block; margin: 8px auto; }
+
+/* 지표 탭 막대(CSS 폭) */
+.barrow { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; margin: 3px 0; }
+.barlabel { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { position: relative; height: 20px; background: #eef0f3; border-radius: 3px; }
+.bar-fill { height: 100%; background: var(--accent); border-radius: 3px; opacity: .75; }
+.bar > span { position: absolute; left: 6px; top: 1px; font-size: 12px; white-space: nowrap; }
+.scrollbox { max-height: 360px; overflow-y: auto; }
+.tag-new { background: var(--danger); color: #fff; border-radius: 3px; padding: 0 5px; font-size: 11px; }
+details summary { cursor: pointer; font-size: 12px; }
+h1 .muted, h2 .muted { font-size: 12px; font-weight: normal; }
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 0 16px; }

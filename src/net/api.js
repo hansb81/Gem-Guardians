@@ -38,6 +38,11 @@ export async function refreshSessionUser() {
 // enabled + 기능 스위치(/hello가 덮어씀).
 export const feature = (key) => net.enabled && !!net.features[key];
 
+// 지표 묶음(docs/metrics.md §3) - hello·save-put에만 싣는다. src/game/metrics.js take()가 { metrics, done(ok) } 또는 null.
+let metricsSource = null;
+export const setMetricsSource = (fn) => (metricsSource = fn);
+const METRICS_FNS = new Set(['hello', 'save-put']);
+
 // 8초 타임아웃 + 실패 시 1회 재시도. 네트워크 실패만 재시도(서버가 판정한 ok:false는 그대로).
 async function request(url, init) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return OFFLINE;
@@ -65,11 +70,14 @@ export async function call(name, body = {}) {
   const { data } = await withTimeout(client.auth.getSession(), AUTH_TIMEOUT_MS).catch(() => ({ data: {} })); // 만료면 여기서 갱신
   const token = data?.session?.access_token;
   if (!token) return OFFLINE;
-  return request(`${cfg.url}/functions/v1/${name}`, {
+  const m = METRICS_FNS.has(name) ? metricsSource?.() ?? null : null;
+  const res = await request(`${cfg.url}/functions/v1/${name}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, apikey: cfg.anonKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, appBuild: GAME_INFO.build }),
+    body: JSON.stringify({ ...body, ...(m ? { metrics: m.metrics } : {}), appBuild: GAME_INFO.build }),
   });
+  m?.done({ ok: !!res.ok, reached: res !== OFFLINE }); // 닿았으면 오류, ok면 어제 묶음까지 비운다(네트워크 실패만 남김)
+  return res;
 }
 
 // 시작할 때 한 번: 설정 읽기 -> 익명 로그인 -> /hello. 실패해도 던지지 않는다(오프라인으로 계속).

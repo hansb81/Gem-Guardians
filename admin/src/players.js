@@ -71,6 +71,12 @@ export async function detail(root, { id, query }) {
       h('h1', p.nickname ?? '(닉네임 없음)', ' ', h('span.muted', uid(id, { link: false }))),
       owner && h('div.row',
         h('a', { href: `#grant?to=${id}` }, h('button.primary', '보상 지급')),
+        // 지표에서 제외(docs/metrics.md §2-2): 쑹·테스터 기기 - 코호트·DAU·층 합계에서 빠진다(다음 밤 정리부터).
+        writeButton(p.metrics_excluded ? '지표 제외 해제' : '지표에서 제외', {
+          confirm: { title: p.metrics_excluded ? '지표 제외 해제' : '지표에서 제외', lines: [`대상: ${who}`, '다음 밤 정리(04:10 KST)부터 코호트·DAU·층 합계에 반영'] },
+          send: (reason) => write('metrics.exclude', { playerId: id, on: !p.metrics_excluded }, reason),
+          okText: p.metrics_excluded ? '지표 제외 해제됨' : '지표에서 제외됨', then: reload,
+        }),
         p.banned ? set('player.ban', { banned: false }, '정지 해제') : set('player.ban', { banned: true }, '정지', ['이 플레이어를 정지합니다(랭킹 제출·쿠폰 등 막힘)']))),
     tabs, body);
 
@@ -85,7 +91,8 @@ export async function detail(root, { id, query }) {
           '닉네임', p.nickname ?? '-', '플랫폼', p.platform ?? '-', '가입', kst(p.created_at), '마지막 접속', kst(p.last_seen_at),
           '앱 버전', p.app_version ?? '-', '계정 종류', kind, '정지', p.banned ? h('span.red', '정지') : '아님',
           '랭킹', p.rank_hidden ? h('span.warn', '숨김') : '보임', '탈퇴', p.deleted_at ? h('span.red', kst(p.deleted_at)) : '-',
-          'legacy_id', p.legacy_id ?? '-'),
+          'legacy_id', p.legacy_id ?? '-', '지표', p.metrics_excluded ? h('span.warn', '제외') : '포함',
+          '튜토리얼', p.tutorial_done_at ? `${kst(p.tutorial_done_at)}${p.tutorial_skipped ? ' (건너뜀)' : ''}` : '-'),
         h('div.panel', h('h2', '메모'), note, owner && h('div.row', { style: 'margin-top:6px' },
           writeButton('메모 저장', {
             confirm: () => ({ title: '메모 저장', lines: [`대상: ${who}`, `메모: ${note.value || '(비움)'}`], reason: '메모' }),

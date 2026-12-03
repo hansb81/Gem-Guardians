@@ -38,6 +38,7 @@ const sortKeys = (v: unknown): unknown =>
 
 const rpc = async (db: Db, fn: string, args: Record<string, unknown> = {}) => must(await db.rpc(fn, args));
 const str = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v : null);
+const dayOf = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
 const limitOf = (v: unknown, def = 100) => Math.min(500, Math.max(1, Number(v) || def));
 const tsOrNull = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
 // 최소 빌드(docs/app-update.md §4-3): 입력값(없으면 null)과 번들 키로 정한 자동값 중 큰 것. 잘못된 입력 = undefined.
@@ -494,6 +495,42 @@ export const ACTIONS: Record<string, Action> = {
       });
     },
   },
+
+  // 지표 탭(docs/metrics.md §5). {from, to: 'YYYY-MM-DD'(설치일 KST, 최대 400일), platform?: null|'all'|플랫폼}
+  "metrics.summary": {
+    role: "viewer",
+    run: async ({ body, db }) => {
+      const from = dayOf(body.from), to = dayOf(body.to);
+      const platform = body.platform == null || body.platform === "all" ? null : str(body.platform, 20);
+      if (!from || !to || from > to || Date.parse(to) - Date.parse(from) > 400 * 86400e3 ||
+        (platform !== null && !EVENT_PLATFORMS.includes(platform))) return fail("badRequest");
+      return rpc(db, "admin_metrics_summary", { p_from: from, p_to: to, p_platform: platform });
+    },
+  },
+
+  // {day, text} - 빈 글 = 지움
+  "metrics.note.set": {
+    role: "owner", write: true,
+    run: ({ uid, body, db, ip, requestId, reason }) => {
+      const day = dayOf(body.day);
+      const text = body.text == null ? "" : str(body.text, 200);
+      if (!day || text === null) return Promise.resolve(fail("badRequest"));
+      return rpc(db, "admin_kpi_note", { p_admin: uid, p_request: requestId, p_day: day, p_text: text, p_reason: reason, p_ip: ip });
+    },
+  },
+
+  // {playerId, on} - 테스터 기기 지표 제외
+  "metrics.exclude": {
+    role: "owner", write: true,
+    run: ({ uid, body, db, ip, requestId, reason }) => {
+      if (!isUuid(body.playerId) || typeof body.on !== "boolean") return Promise.resolve(fail("badRequest"));
+      return rpc(db, "admin_player_set", {
+        p_admin: uid, p_request: requestId, p_player: body.playerId, p_field: "metrics_excluded", p_value: body.on, p_reason: reason, p_ip: ip,
+      });
+    },
+  },
+
+  "metrics.sizes": { role: "viewer", run: ({ db }) => rpc(db, "admin_metrics_sizes") },
 
   // {level?, source?, uid?, since?, limit?}
   "log.list": {

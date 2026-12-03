@@ -32,7 +32,7 @@ const SKILL_BUTTONS = [
 // 치트 켜기/끄기(?dev=1에서 오른쪽 위 버튼) - 끄면 패널을 숨기고 H/K 키와 배속을 끈다. 이 기기에만 기억(저장 키 'devCheats').
 export const devCheats = { on: true };
 
-export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerSpecialFx, triggerCombo, triggerShuffle, addSpecial, ranking = null, server = null, cloud = null, mine = null, review = null, update = null }) {
+export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerSpecialFx, triggerCombo, triggerShuffle, addSpecial, ranking = null, server = null, cloud = null, mine = null, review = null, update = null, metrics = null }) {
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;top:0;left:0;z-index:9999;background:rgba(0,0,0,0.75);color:#fff;' +
@@ -277,6 +277,30 @@ export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerS
       };
       panel.append(b);
     }
+  }
+
+  // 지표(docs/metrics.md §3) - 다음에 보낼 묶음 보기(접었다 폈다), 강제 전송(개발이어도 한 번), 오류 일부러 내기.
+  if (metrics) {
+    const pre = document.createElement('pre');
+    pre.style.cssText = 'display:none;max-height:40vh;overflow:auto;margin:0;flex-basis:100%;white-space:pre-wrap;';
+    const show = document.createElement('button');
+    show.textContent = '지표 묶음 보기';
+    show.onclick = () => {
+      const on = pre.style.display === 'none';
+      pre.style.display = on ? 'block' : 'none';
+      if (on) pre.textContent = metrics.show();
+    };
+    const send = document.createElement('button');
+    send.textContent = '지표 강제 전송';
+    send.onclick = async () => {
+      send.textContent = `지표 강제 전송: ${(await metrics.send()) ?? '…'}`;
+      setTimeout(() => (send.textContent = '지표 강제 전송'), 3000);
+      if (pre.style.display !== 'none') pre.textContent = metrics.show();
+    };
+    const crash = document.createElement('button');
+    crash.textContent = '오류 내기';
+    crash.onclick = () => metrics.crash();
+    panel.append(show, send, crash, pre);
   }
 
   document.body.appendChild(panel);
