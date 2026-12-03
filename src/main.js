@@ -30,7 +30,7 @@ import { stageAttackMs } from './render/ui/stageGuardian.js';
 import { cycleFilter, resetFilter, dragList, scrollList } from './render/ui/spiritTab.js';
 import { Tutorial, shouldStartTutorial, completeTutorial } from './tutorial/tutorial.js';
 import { resolveFloorSpawns } from './core/balance/floorGen.js';
-import { platform, DEV_MODE, DEV_ALLOWED } from './platform/index.js';
+import { platform, DEV_MODE, DEV_ALLOWED, PLATFORM_ID } from './platform/index.js';
 import { restore, flushPendingPurchases, startPendingPurchases } from './shop/iap.js';
 import { storage } from './platform/storage.js';
 import { guardianFxSetting, lookGrade, fxTier } from './render/guardianFx.js';
@@ -40,7 +40,8 @@ import { titleLoginMode, linkFromTitle } from './game/titleLogin.js';
 import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
 import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
-import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient } from './net/api.js';
+import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient, setMetricsSource } from './net/api.js';
+import { metrics, installErrorHandlers } from './game/metrics.js';
 import { Account } from './net/account.js';
 import { pruneGrantedTx } from './core/inventory/inventory.js';
 import { kstDate } from './core/kst.js';
@@ -66,6 +67,19 @@ if (DEV_ALLOWED) {
     LANE_JITTER.elite = Math.round(Number(j) * 0.6);
   }
 }
+
+// 지표(docs/metrics.md §3): 오늘(KST, 서버 시각 보정) 카운터. hello(setupServer)보다 먼저 - 시작 세션이 첫 hello에 실린다.
+// 개발(?dev=1)·개발 서버·웹 localhost는 모으기만 하고 보내지 않는다(개발 패널 강제 전송은 예외).
+metrics.init({
+  now: () => Date.now() + (net.clockSkew || 0),
+  canSend: () => !DEV_MODE && !DEV_ALLOWED && !(PLATFORM_ID === 'web' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)),
+  getBestFloor: () => playerState.bestFloor,
+});
+installErrorHandlers();
+setMetricsSource(metrics.take);
+metrics.session();
+platform.lifecycle.onResume(() => metrics.session());
+platform.lifecycle.onPause(() => (metrics.commit(), storage.flush())); // boot.js의 flush가 먼저 돌 수 있어 한 번 더
 
 // 설정 > 언어에서 고른 값이 우선, 없으면 기기 언어(저장하지 않아 기기 언어를 바꾸면 따라간다).
 const savedLocale = storage.load('locale'); // 숨긴 언어(ja)를 골라 둔 사람은 처음처럼 기기 언어로
@@ -449,7 +463,11 @@ function tickTutorialStart() {
     enemyStat,
     practice: controller.practice,
     // 연습 모드는 세이브·보상 없이 메인 메뉴로(나가기와 같은 길 - retryFloor가 원래 층 전투로 되돌린다).
-    onComplete: (rewarded) => (controller.practice ? startExitToMenu() : completeTutorial(playerState, tutorialData.config, rewarded)),
+    onComplete: (rewarded) => {
+      if (controller.practice) return startExitToMenu();
+      metrics.tutorial(rewarded ? 'done' : 'skipped');
+      completeTutorial(playerState, tutorialData.config, rewarded);
+    },
   });
 }
 
@@ -990,6 +1008,21 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       addSpecial: devAddSpecial,
       ranking: ranking.service ? ranking.dev() : null,
       server: serverUi.devToggle,
+      // 지표: 강제 전송 = 다음 한 번은 개발 실행이어도 싣고 hello만 부른다(서버가 꺼져 있으면 offline).
+      metrics: {
+        show: () => JSON.stringify(metrics.peek(), null, 1),
+        send: async () => {
+          metrics.forceNext();
+          const r = await call('hello', { platform: PLATFORM_ID });
+          metrics.forceNext(false); // 서버가 꺼져 안 꺼냈으면 다음 실제 전송에 남지 않게
+          return r.ok ? 'ok' : r.reason;
+        },
+        // 숫자는 #로 바뀌어 같은 해시 - 세션당 한 번만 쌓인다. 거부된 Promise도 하나.
+        crash: () => {
+          setTimeout(() => { throw new Error(`지표 테스트 오류 ${Date.now()}`); });
+          Promise.reject(new Error('지표 테스트 거부'));
+        },
+      },
       update: {
         force: (level) => appUpdate.devForce(level),
         ready: () => {
@@ -2125,6 +2158,8 @@ function loop(now) {
   const rawDtMs = Math.min(64, now - lastTime);
   const dt = Math.min((now - lastTime) / 1000, MAX_DT_SEC) * timeScale;
   lastTime = now;
+  // 지표 playSec: 전투 화면 실제 초(배속 무관) - 일시정지·백그라운드·튜토리얼 다시 보기 제외, 경쟁 모드 포함.
+  if (scene === 'game' && !paused && !appHidden && controller && !controller.practice) metrics.tick(dt / timeScale);
   if (scene === 'title' || scene === 'menu') {
     if (updateRecheck) recheckUpdate();
     syncForceUpdate();
@@ -2276,6 +2311,10 @@ function loop(now) {
   if (bs?.status === 'failed' && lastBattleStatus !== 'failed') {
     submitLeaderboard();
     review.note('defeat');
+  }
+  // 지표 층 결과(일반 모드만 - 경쟁·연습 제외). 상태가 막 바뀐 프레임에 한 번.
+  if (bs && bs.status !== lastBattleStatus && (bs.status === 'cleared' || bs.status === 'failed') && !controller.comp && !controller.practice) {
+    metrics.floorEnd(controller.floor, bs.status === 'cleared');
   }
   lastBattleStatus = bs?.status ?? null;
   if (bs) {

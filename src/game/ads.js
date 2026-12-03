@@ -2,6 +2,7 @@
 import { platform } from '../platform/index.js';
 import { audio } from '../audio/AudioManager.js';
 import { review } from './reviewPrompt.js';
+import { metrics } from './metrics.js';
 
 async function withAdSound(show) {
   audio.pauseFor('ad');
@@ -20,4 +21,6 @@ const noted = (placement) => (r) => {
 
 export const showInterstitial = (placement) => withAdSound(() => platform.ads.showInterstitial(placement)).then(noted(placement));
 // 결과 { rewarded, shown } - shown=false면 못 띄움(호출부가 "불러오지 못했어요").
-export const showRewarded = (placement, opts) => withAdSound(() => platform.ads.showRewarded(placement, opts)).then(noted(placement));
+// 보상을 받았으면 지표 ads +1(docs/metrics.md §2-1).
+export const showRewarded = (placement, opts) =>
+  withAdSound(() => platform.ads.showRewarded(placement, opts)).then(noted(placement)).then((r) => (r?.rewarded && metrics.ad(), r));
