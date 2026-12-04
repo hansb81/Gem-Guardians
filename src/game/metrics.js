@@ -7,13 +7,13 @@ import { storage } from '../platform/storage.js';
 
 export const STORAGE_KEY = 'metrics';
 // 서버 server/supabase/functions/_shared/metrics.ts 검사와 같은 상한 - 넘으면 묶음째 버려지므로 보내기 전에 자른다.
-const LIMIT = { sessions: 1000, playSec: 86400, clears: 10000, fails: 10000, ads: 1000, bestFloor: 10000 };
+const LIMIT = { sessions: 1000, playSec: 86400, clears: 10000, fails: 10000, ads: 1000, bestFloor: 10000, missions: 4 };
 const FLOOR_MAX = 10000, FLOOR_VAL_MAX = 1000, FLOOR_KEYS_MAX = 200;
 const ERR_SEND = 5, ERR_QUEUE = 20, MSG_LEN = 300, STACK_LEN = 800;
 const SAVE_EVERY_SEC = 10; // playSec은 10초마다 저장(매 프레임 저장 안 함)
 const RESUME_SESSION_MS = 30e3; // 이만큼 백그라운드에 있다 돌아와야 세션 +1(광고·결제 창·탭 전환은 안 셈)
 
-export const emptyDay = (day) => ({ day, sessions: 0, playSec: 0, clears: 0, fails: 0, ads: 0, bestFloor: 0, floors: {}, tutorial: null });
+export const emptyDay = (day) => ({ day, sessions: 0, playSec: 0, clears: 0, fails: 0, ads: 0, bestFloor: 0, missions: 0, dChest: false, floors: {}, tutorial: null });
 const prevDay = (day) => new Date(Date.parse(day) - 86400e3).toISOString().slice(0, 10);
 const hasData = (d) => !!d && (d.sessions > 0 || d.playSec > 0 || d.clears > 0 || d.fails > 0 || d.ads > 0 || d.tutorial != null);
 
@@ -43,6 +43,7 @@ export function bundleOf(d, errors = []) {
   for (const k of Object.keys(LIMIT)) out[k] = Math.min(LIMIT[k], Math.max(0, Math.floor(d[k] || 0)));
   const keys = Object.keys(d.floors ?? {});
   out.floors = keys.length ? Object.fromEntries(keys.map((k) => [k, d.floors[k].map((v) => Math.min(FLOOR_VAL_MAX, v))])) : null;
+  out.dChest = d.dChest === true;
   out.tutorial = d.tutorial ?? null;
   out.errors = errors.map(({ message, stack }) => ({ message, stack }));
   return out;
@@ -129,6 +130,17 @@ export function createMetrics() {
     ad() {
       if (!ready()) return;
       cur().ads++;
+      save();
+    },
+    // 그날 받은 일일 임무 수(큰 값)·일일 상자 받음(docs/missions.md 8장). src/game/missions.js sync가 부른다.
+    missions(n, dChest) {
+      if (!ready()) return;
+      const t = cur();
+      const m = Math.max(t.missions ?? 0, n | 0);
+      const c = !!t.dChest || !!dChest;
+      if (m === t.missions && c === t.dChest) return;
+      t.missions = m;
+      t.dChest = c;
       save();
     },
     // 'done' | 'skipped' - 처음 한 번만(다시 보기 연습은 부르지 않음).

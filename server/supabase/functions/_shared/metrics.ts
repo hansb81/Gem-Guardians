@@ -7,11 +7,12 @@ import { must } from "./result.ts";
 type Db = any;
 export type Metrics = {
   day: string; sessions: number; playSec: number; clears: number; fails: number; ads: number; bestFloor: number;
+  missions: number; dChest: boolean;
   floors: Record<string, [number, number]> | null; tutorial: "done" | "skipped" | null; errors: { message: string; stack: string | null }[];
 };
 
 // 숫자 상한: 하루 합계로 말이 되는 범위.
-const MAX = { sessions: 1000, playSec: 86400, clears: 10000, fails: 10000, ads: 1000, bestFloor: 10000 } as const;
+const MAX = { sessions: 1000, playSec: 86400, clears: 10000, fails: 10000, ads: 1000, bestFloor: 10000, missions: 4 } as const;
 const MAX_FLOOR_KEYS = 200;
 const MAX_ERRORS = 5, MSG_LEN = 300, STACK_LEN = 800;
 const int = (v: unknown, max: number) => Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= max;
@@ -27,6 +28,8 @@ export function metricsOf(m: unknown, now = Date.now()): Metrics | null {
     if (!int(v, MAX[k])) return null;
     out[k] = v as number;
   }
+  if (o.dChest != null && typeof o.dChest !== "boolean") return null;
+  out.dChest = (o.dChest ?? false) as boolean;
   out.floors = null;
   if (o.floors != null) {
     if (typeof o.floors !== "object" || Array.isArray(o.floors)) return null;

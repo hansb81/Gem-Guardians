@@ -138,6 +138,18 @@
    "h": 24,
    "use": "눌림 상태"
   },
+  "btn_missions": {
+   "file": "btn_missions.png",
+   "w": 24,
+   "h": 24,
+   "use": "missions 아이콘 버튼 24x24(왼쪽 줄 4번째, docs/missions.md 7장)"
+  },
+  "btn_missions_pressed": {
+   "file": "btn_missions_pressed.png",
+   "w": 24,
+   "h": 24,
+   "use": "눌림 상태"
+  },
   "badge": {
    "file": "badge.png",
    "w": 8,
@@ -222,6 +234,12 @@
    "w": 24,
    "h": 24,
    "use": "우편함 팝업 윗변 가운데 문장 24x24"
+  },
+  "emblem_missions": {
+   "file": "emblem_missions.png",
+   "w": 24,
+   "h": 24,
+   "use": "임무 팝업 윗변 가운데 문장 24x24"
   },
   "icon_coupon": {
    "file": "icon_coupon.png",

@@ -38,10 +38,10 @@ export async function refreshSessionUser() {
 // enabled + 기능 스위치(/hello가 덮어씀).
 export const feature = (key) => net.enabled && !!net.features[key];
 
-// 지표 묶음(docs/metrics.md §3) - hello·save-put에만 싣는다. src/game/metrics.js take()가 { metrics, done(ok) } 또는 null.
+// 지표 묶음(docs/metrics.md §3) - hello·save-put·mission-claim에만 싣는다(mission-claim: 층 업적 판정 전에 서버 best_floor를 맞춘다). src/game/metrics.js take()가 { metrics, done(ok) } 또는 null.
 let metricsSource = null;
 export const setMetricsSource = (fn) => (metricsSource = fn);
-const METRICS_FNS = new Set(['hello', 'save-put']);
+const METRICS_FNS = new Set(['hello', 'save-put', 'mission-claim']);
 
 // 8초 타임아웃 + 실패 시 1회 재시도. 네트워크 실패만 재시도(서버가 판정한 ok:false는 그대로).
 async function request(url, init) {

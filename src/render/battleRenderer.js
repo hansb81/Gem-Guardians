@@ -386,6 +386,11 @@ export class BattleRenderer {
     }
   }
 
+  // 지역 이름 배너가 떠 있나(임무 완료 띠가 차례를 기다린다).
+  floorBannerActive(now) {
+    return this._floorBannerUntilMs > now;
+  }
+
   // 지역 이름 배너 - 2.2초 보이고 마지막 0.4초 동안 페이드아웃.
   _drawFloorStartBanner(ctx, track, now) {
     const remaining = this._floorBannerUntilMs - now;

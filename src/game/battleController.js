@@ -94,6 +94,7 @@ export class BattleController {
       this.items = comp ? new ItemController({ config: this.itemsConfig, player: { bestFloor: playerState.bestFloor, equipped: Object.keys(comp.kit), items: comp.kit, save() {} } }) : this._mainItems;
       this.items.resetFloor();
       this.items.battleState = this.battleState;
+      this.items.onUse = (id) => this.onItemUse?.(id, { practice }); // 임무 "아이템 사용"(main.js)
     }
     this._floorStarted = practice || !!comp; // 예약 아이템은 beginFloor()(첫 update = 소환 연출 시작)에서 소모한다. 연습·경쟁 모드는 소모 안 함.
     if (comp) comp.score = createScore(comp.cfg, this.enemies);
@@ -106,6 +107,7 @@ export class BattleController {
   beginFloor() {
     if (this._floorStarted) return;
     this._floorStarted = true;
+    this.onFloorBegin?.(this.floorTag); // 임무 "엘리트·보스 전투 참여"·"보스 층 도전"(연습·경쟁 판은 여기 안 옴)
     playerState.inventory.beginFloor(); // 층 중에 바꾼 장착(pendingHotbar·pendingSpirits)을 여기서 적용, 이후 변경은 다음 층으로.
     this._applySpirits();
     if (!this.items) return;

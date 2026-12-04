@@ -30,6 +30,7 @@ import { wrapText } from './wrapText.js';
 import { eventPeriodText, eventButtonState, canClaimEvent, isTap } from '../game/eventRules.js';
 import { launchWhenText } from './ui/rankingPopup.js';
 import { notify, dateText } from '../notify/notify.js';
+import { MISSIONS_POPUP_SIZE, drawMissionsPopup, missionsPointerDown } from './missionsPopup.js';
 
 const FALLBACK_BG = '#221c2b';
 const NATIVE_W = 180;
@@ -58,6 +59,7 @@ const DEFAULT_LAYOUT = {
   attendance: [20, 28, 48, 48],
   event: [20, 92, 48, 48],
   mail: [20, 156, 48, 48], // assets/ui/menu/manifest.json layoutA_screenPx - assets/menu/manifest.json엔 아직 없다.
+  missions: [20, 220, 48, 48], // 임무(docs/missions.md 7장) - 그림 menu/btn_missions
   settings: [472, 28, 48, 48],
   shop: [472, 92, 48, 48],
   mine: [472, 156, 48, 48], // 광산(docs/mine.md 15-3) - 글자 라벨 없음
@@ -95,6 +97,7 @@ const POPUP_SIZES = {
   help: [480, 820],
   about: [480, 820],
   attendance: [400, 180], // 서버가 켜져 있으면 ATT 높이(_popupCardBasis)
+  missions: MISSIONS_POPUP_SIZE, // 이벤트 팝업과 같은 틀(src/render/missionsPopup.js)
   event: [520, 640], // 폭 520 = 360dp 폰에서 320dp 배너(basis 480)+여백이 들어가게. 이벤트 목록은 스크롤, 광고 칸은 아래 고정.
   eventDetail: [500, 660], // 광고 없음(main.js syncPopupBanner는 popup === 'event'일 때만)
   mail: [400, 180],
@@ -330,6 +333,9 @@ export class MainMenuScreen {
     this._aboutWrap = null; // { key, lines } - 배율·언어가 같으면 줄바꿈 결과를 다시 쓴다.
     this._helpImages = {}; // 이름 -> 로드 상태(도움말을 처음 열 때 그 쪽 그림만 불러온다).
     this.mailBadge = () => false; // main.js: 서버가 켜져 있으면 "안 받은 우편 있음"
+    // 임무(src/game/missions.js) - main.js가 { view(), badge(), markSeen() }을 꽂는다. null = 임무 없음(버튼 안 그림).
+    this.missions = null;
+    this._msn = { tab: 'daily', chip: 'all', scroll: 0 }; // 임무 팝업 탭·업적 갈래 칩·업적 목록 스크롤(basis px)
     this.update = null; // main.js: src/game/appUpdate.js appUpdate - 업데이트 팝업 문구·버전
     this.updateRow = () => null; // main.js: 받을 수 있는 새 버전 표시 문자열(설정 빨간 점·게임 정보 줄) | null
     this.attendanceBadge = () => true; // main.js: 서버가 켜져 있으면 "오늘 받을 수 있음"
@@ -493,8 +499,9 @@ export class MainMenuScreen {
     this._drawBackground(ctx, offsetX, offsetY, scale, nowMs);
     this._drawChestOpen(ctx, offsetX, offsetY, scale, nowMs);
     this._drawUi(ctx, playerState);
-    this._drawToast(ctx, nowMs);
+    if (this.popup !== 'missions') this._drawToast(ctx, nowMs);
     if (this.popup) this._drawPopup(ctx, width, height);
+    if (this.popup === 'missions') this._drawToast(ctx, nowMs); // 임무 팝업 받기 실패·오프라인 안내는 팝업 위에
     ctx.restore();
     this._syncCouponInput(ctx.canvas);
     this._syncDeleteInput(ctx.canvas);
@@ -608,6 +615,7 @@ export class MainMenuScreen {
     this._drawIconButton(ctx, 'attendance', layout.attendance, COLORS.gold, this.attendanceBadge());
     this._drawIconButton(ctx, 'event', layout.event, COLORS.purple, this.eventBadge());
     this._drawIconButton(ctx, 'mail', layout.mail, COLORS.bone, this.mailBadge());
+    if (this.missions) this._drawIconButton(ctx, 'missions', layout.missions, COLORS.gold, this.missions.badge()); // 빨간 점 = 받을 상자·업적 또는 오늘 아직 안 열어 봄
     this._drawIconButton(ctx, 'settings', layout.settings, COLORS.bg3, !!this.updateRow());
     this._drawIconButton(ctx, 'shop', layout.shop, COLORS.blue, false);
     const mine = this.mine();
@@ -666,6 +674,14 @@ export class MainMenuScreen {
     if (badge) this._sprite(ctx, 'menu/badge.png', basisRect[0] + 36, basisRect[1] - 4);
   }
 
+  get _missionScroll() {
+    return this._msn.scroll;
+  }
+
+  set _missionScroll(v) {
+    this._msn.scroll = v;
+  }
+
   _drawPlayButton(ctx) {
     const rect = this._layout().playButton;
     const down = this._pressed === 'play';
@@ -712,10 +728,10 @@ export class MainMenuScreen {
 
     const [cx, cy, cw] = card;
     // 문장(48x48)을 윗변 가운데에 반쯤 걸쳐서. 전용 문장이 없는 팝업은 설정 문장을 쓴다. 제목은 금색 #f2d264.
-    const own = ['mode', 'coupon', 'attendance', 'event', 'mail'].includes(this.popup);
+    const own = ['mode', 'coupon', 'attendance', 'event', 'mail', 'missions'].includes(this.popup);
     const emblem = `menu/emblem_${own ? this.popup : 'settings'}.png`;
     if (!this._sprite(ctx, emblem, cx + cw / 2 - 24, cy - 24)) this._sprite(ctx, 'menu/emblem_settings.png', cx + cw / 2 - 24, cy - 24);
-    const title = t(`menu.${this._popupKey()}.title`);
+    const title = this.popup === 'missions' ? t('missions.title') : t(`menu.${this._popupKey()}.title`);
     this._text(ctx, title, cx + cw / 2, cy + 52, { size: 22, color: COLORS.title, align: 'center' });
 
     const close = this._closeRects(card);
@@ -739,6 +755,7 @@ export class MainMenuScreen {
     else if (this.popup === 'linkNudge') this._drawNudgePopup(ctx, card);
     else if (this.popup === 'updateForce' || this.popup === 'updateRecommend' || this.popup === 'updateReady') this._drawUpdatePopup(ctx, card);
     else if (this.popup === 'compLaunch') this._drawCompLaunchPopup(ctx, card);
+    else if (this.popup === 'missions' && this.missions) drawMissionsPopup(this, ctx, card, this.missions.view(), this._msn);
     else if (this.popup === 'pushAsk') this._drawPushAsk(ctx, card);
     else if (this.popup === 'pushRecheck' || this.popup === 'pushAdConfirm') this._drawPushTwo(ctx, card);
     else this._drawPlaceholderPopup(ctx, card);
@@ -2029,7 +2046,7 @@ export class MainMenuScreen {
 
   // 게임 정보가 열려 있으면 휠로 스크롤하고 true(main.js가 기본 동작을 막는다).
   handleWheel(deltaY) {
-    const key = { about: '_aboutScroll', event: '_eventScroll', eventDetail: '_noticeScroll', mail: '_mailScroll' }[this.popup];
+    const key = { about: '_aboutScroll', event: '_eventScroll', eventDetail: '_noticeScroll', mail: '_mailScroll', missions: '_missionScroll' }[this.popup];
     if (!key) return false;
     this[key] += deltaY * 0.5; // 범위는 그릴 때 자른다.
     return true;
@@ -2133,6 +2150,13 @@ export class MainMenuScreen {
     const split = BAR_ITEMS[1].iconX - 5;
     if (pressButton(x, y, this._toScreen([bx, by, split, bh]))) return 'openShopGold';
     if (pressButton(x, y, this._toScreen([bx + split, by, bw - split, bh]))) return 'openShopDia';
+    if (this.missions && pressButton(x, y, this._toScreen(layout.missions))) {
+      this._pressed = 'missions';
+      this.popup = 'missions';
+      this._msn = { tab: 'daily', chip: 'all', scroll: 0 };
+      this.missions.markSeen();
+      return null;
+    }
     for (const id of ['attendance', 'event', 'mail', 'settings']) {
       if (!pressButton(x, y, this._toScreen(layout[id]))) continue;
       this._pressed = id;
@@ -2178,6 +2202,7 @@ export class MainMenuScreen {
     }
 
     if (this.popup === 'updateForce' || this.popup === 'updateRecommend' || this.popup === 'updateReady') return this._updatePointerDown(x, y, card);
+    if (this.popup === 'missions') return this.missions ? missionsPointerDown(this, x, y, this._msn) : null;
     if (this.popup === 'help') {
       const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
       const pages = t('menu.help.pages');

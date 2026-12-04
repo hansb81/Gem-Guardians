@@ -183,6 +183,7 @@ export class ItemController {
 
   _consume(id) {
     this.inv.spend(id, 1);
+    if (this.config.items[id]?.group === 'hotbar') this.onUse?.(id); // 하단 바 아이템을 실제로 썼을 때(예약 실행 포함)
     this._lastUseAt[id] = this.gameState?.validSwapCount ?? 0;
     this._usesThisFloor[id] = (this._usesThisFloor[id] ?? 0) + 1;
   }

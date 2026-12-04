@@ -9,7 +9,7 @@ async function fetchJson(path) {
 
 export async function loadBalanceData() {
   try {
-    const [balance, enemies, obstacles, floorsData, items, shopCfg, products, ranking, mine, spirits] = await Promise.all([
+    const [balance, enemies, obstacles, floorsData, items, shopCfg, products, ranking, mine, spirits, missions] = await Promise.all([
       fetchJson('config/balance.json'),
       fetchJson('config/enemies.json'),
       fetchJson('config/obstacles.json'),
@@ -25,9 +25,11 @@ export async function loadBalanceData() {
       fetchJson('config/mine.json').then((m) => (m.enabled === false ? null : m)).catch(() => null),
       // 정령(config/spirits.json)도 없으면 정령만 없다.
       fetchJson('config/spirits.json').catch(() => null),
+      // 임무·업적(config/missions.json)도 없으면 임무만 없다.
+      fetchJson('config/missions.json').catch(() => null),
     ]);
     const shop = shopCfg && products ? { ...shopCfg, products } : null;
-    return { balance, enemies, obstacles, floorsData, items, shop, ranking, mine, spirits };
+    return { balance, enemies, obstacles, floorsData, items, shop, ranking, mine, spirits, missions };
   } catch {
     return null;
   }

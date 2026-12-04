@@ -42,6 +42,8 @@ import { continueOptions, recordUse } from './game/adContinue.js';
 import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
 import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient, setMetricsSource } from './net/api.js';
 import { metrics, installErrorHandlers, createFloorWatch } from './game/metrics.js';
+import { missions } from './game/missions.js';
+import { missionName, lineName } from './render/missionsPopup.js';
 import { Account } from './net/account.js';
 import { pruneGrantedTx } from './core/inventory/inventory.js';
 import { kstDate } from './core/kst.js';
@@ -577,6 +579,7 @@ function endCompRun() {
   run.done = true;
   const points = run.score.total;
   const wave = controller.battleState.wave;
+  missions.compEnd(wave);
   compResult = { title: t('comp.resultTitle'), notes: [t('comp.resultScore', { score: points.toLocaleString() }), t('comp.resultWave', { wave })], gold: 0, diamonds: 0, items: {}, skills: {}, flags: [] };
   call('rank-comp-finish', { runId: run.runId, points, floor: wave, log: run.input.log }).then((r) => {
     if (!r.ok) console.warn('경쟁 점수 제출 실패/보류', r);
@@ -863,6 +866,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
           hasRecord: !!mine?.me && mine.seasonId === season.id,
           seasonEnd: season.end,
         },
+        missions: missions.ready() ? (missions.sync(), { day: playerState.missions.day, dChest: playerState.missions.dChest }) : null,
       };
     },
   });
@@ -905,6 +909,30 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     });
     // 일반 모드 랭킹 = 클리어한 가장 높은 층(더 높을 때만 갱신, 도달 시각 기록).
     controller.onFloorClear = (floor) => ranking.service.submit('normal', { floor, at: ranking.service.now() });
+  }
+  // 임무·업적(docs/missions.md 6장) - 진행은 src/game/missions.js 한 곳에서. 날짜는 서버 보정 시각(hello 뒤 다시 맞춤).
+  if (balanceData.missions) {
+    missions.init(balanceData.missions, {
+      player: playerState,
+      now: () => Date.now() + (net.clockSkew || 0),
+      floorGold: () => normalFloorReward(balanceData, playerState.bestFloor),
+      compOpen: () => !!rankingCfg && !compLock(rankingCfg, playerState.bestFloor, true), // 온라인 여부와 무관하게 열린 단계면
+      call,
+      online: () => net.on,
+      practice: () => !!controller?.practice, // 튜토리얼 다시 보기는 안 센다
+      metrics: (n, dChest) => metrics.missions(n, dChest),
+      // 전투 완료 띠(전투 화면에서만): 임무는 끝날 때마다, 업적은 첫 조합 발동만.
+      onComplete: (c) => {
+        if (scene !== 'game') return;
+        if (c.kind === 'mission') renderer.missionBand.push(t('missions.band', { name: missionName(c) }));
+        else renderer.missionBand.push(t('missions.bandCombo', { name: lineName({ line: `combo_${c.comboKind}` }) }), true);
+      },
+    });
+    mainMenuScreen.missions = missions; // 메뉴 버튼·빨간 점·팝업(src/render/missionsPopup.js)
+    playerState.inventory.onChange(() => missions.sync()); // 출석·상점 무료 받기(att:·free:{오늘} tx)
+    serverUi.ready?.then(() => missions.sync());
+    controller.onFloorBegin = (tag) => missions.floorBegin(tag);
+    controller.onItemUse = () => missions.add('item');
   }
   // 퍼즐에서 잼이 터질 때마다 그 위치 -> 같은 색 탑으로 날아가는 빛줄기를 renderer에 스폰.
   battleBridge = new PuzzleBattleBridge(controller.battleState, {
@@ -1010,6 +1038,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       ranking: ranking.service ? ranking.dev() : null,
       server: serverUi.devToggle,
       // 지표: 강제 전송 = 다음 한 번은 개발 실행이어도 싣고 hello만 부른다(서버가 꺼져 있으면 offline).
+      missions: missions.ready() ? missions : null,
       metrics: {
         show: () => JSON.stringify(metrics.peek(), null, 1),
         send: async () => {
@@ -1075,6 +1104,10 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       addSpecial: devAddSpecial, // 스토어 스크린샷(tools/store_screenshots.mjs)
       triggerCombo: devTriggerCombo,
       back: () => backHandlers.some((h) => h()), // 뒤로가기 버튼 흉내(웹엔 없음).
+      menu: mainMenuScreen, // 메뉴 팝업 확인(임무 팝업 스크린샷 등)
+      get scene() { return scene; },
+      exitTitle, // 타이틀 넘기기(첫 실행 게스트 버튼과 같음)
+      missions,
       playerState,
       renderer,
       ranking,
@@ -1417,6 +1450,7 @@ function upgradeAllStatues() {
   const before = playerState.towerLevels.slice();
   const ok = controller.levelUpAllEven();
   if (!ok) { audio.play('gem_swap_fail'); return false; }
+  missions.add('upgrade');
   const upped = before.map((l, i) => (playerState.towerLevel(i) > l ? i : -1)).filter((i) => i >= 0);
   if (scene === 'game') for (const i of upped) renderer.triggerTowerTapFx(controller.battleState.towers[i].id, true, playerState.towerLevel(i));
   upgradeSfx.all(upped, upped.some((i) => towerLook(before[i]) !== towerLook(playerState.towerLevel(i))));
@@ -1437,6 +1471,7 @@ function upgradeStatue(index, max) {
   if (!controller) return false;
   const before = playerState.towerLevel(index);
   const ok = max ? controller.maxLevelUpTower(index) : controller.tryLevelUpTower(index);
+  if (ok) missions.add('upgrade');
   if (scene === 'game') renderer.triggerTowerTapFx(controller.battleState.towers[index].id, ok, playerState.towerLevel(index));
   if (ok) upgradeSfx.one(index, performance.now(), towerLook(before) !== towerLook(playerState.towerLevel(index)), max);
   else audio.play('gem_swap_fail');
@@ -1564,6 +1599,7 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (action === 'openShopGold') enterShop('dia', 'goldex');
     else if (action === 'openShopDia') enterShop('dia');
     else if (action === 'exitApp') platform.lifecycle.exit();
+    else if (action?.startsWith('msn')) missionAction(action);
     else if (!updateAction(action) && !accountAction(action)) serverUi.handleMenuAction(action);
     return;
   }
@@ -1839,10 +1875,46 @@ function routeFromNotification(route) {
       mainMenuScreen.popup = 'event';
       serverUi.handleMenuAction('open:event');
     }
+  } else if (route === 'missions' && mainMenuScreen.missions) {
+    mainMenuScreen.popup = 'missions'; // N7 일일 상자
+    mainMenuScreen.missions.markSeen();
   } else if (route === 'compRank' && ranking.service) {
     playerState.ranking.lastTab = 'comp';
     ranking.open();
   }
+}
+// 임무 팝업 받기(src/render/missionsPopup.js action). 임무 골드 = 기기 지급, 상자·업적 = 서버 mission-claim. 받은 것은 획득 팝업 하나로.
+async function missionAction(action) {
+  if (action === 'msnOffline') {
+    audio.play('gem_swap_fail');
+    mainMenuScreen.showToast(t('missions.offline'));
+    return;
+  }
+  let res;
+  if (action.startsWith('msnGold:')) {
+    const [, kind, slot] = action.split(':');
+    const r = missions.claimMission(kind, Number(slot));
+    res = { ok: r.ok, reason: r.reason, deltas: r.delta ? [r.delta] : [] };
+  } else if (action.startsWith('msnChest:')) res = await missions.claimServer(action.slice(9));
+  else res = await missions.claimServer('ach', action === 'msnAchAll' ? null : [action.slice(7)]);
+  const reward = rewardFromDelta(mergeDeltas(res.deltas ?? []));
+  if (reward) rewardPopup.show(reward);
+  else {
+    audio.play('gem_swap_fail');
+    mainMenuScreen.showToast(t(res.reason === 'offline' ? 'missions.offline' : 'missions.fail'));
+  }
+}
+// grant delta 여러 개 -> 하나(숫자는 더하고 정령 목록은 잇는다).
+function mergeDeltas(list) {
+  const out = {};
+  for (const d of list) {
+    for (const [k, v] of Object.entries(d ?? {})) {
+      if (typeof v === 'number') out[k] = (out[k] ?? 0) + v;
+      else if (Array.isArray(v)) out[k] = [...(out[k] ?? []), ...v];
+      else if (v && typeof v === 'object') out[k] = { ...out[k], ...v };
+    }
+  }
+  return out;
 }
 function openExitConfirm(kind) {
   mainMenuScreen.exitKind = kind;
@@ -2160,7 +2232,10 @@ function loop(now) {
   const dt = Math.min((now - lastTime) / 1000, MAX_DT_SEC) * timeScale;
   lastTime = now;
   // 지표 playSec: 전투 화면 실제 초(배속 무관) - 일시정지·백그라운드·튜토리얼 다시 보기 제외, 경쟁 모드 포함.
-  if (scene === 'game' && !paused && !appHidden && controller && !controller.practice) metrics.tick(dt / timeScale);
+  if (scene === 'game' && !paused && !appHidden && controller && !controller.practice) {
+    metrics.tick(dt / timeScale);
+    missions.tick(dt / timeScale); // 임무 "전투 화면에서 플레이"
+  }
   // 지표 층 결과: 일반 모드만, 패배는 이어하기 없이 끝났을 때(다시 하기·나가기) 1번.
   if (controller) floorWatch.update(controller.battleState, controller.floor, {
     normal: !controller.comp && !controller.practice,
@@ -2337,10 +2412,13 @@ function loop(now) {
   // 멈춰서 보상이 영원히 계산되지 않는다(이 상태 전환 프레임에는 팝업이 열려 있을 수 없으므로
   // prep 체크를 더해도 이 보상 계산 타이밍에는 영향이 없다).
   if (bs && controller && !paused && prep == null) tickBossStory(bs);
+  renderer.missionBand.hold = story.active; // 보스 대사 중엔 띠 대기
   if (!paused && reviewHold == null && prep == null && controller && !tutorial?.popup && !story.active) {
     battleBridge.update(gameState);
     // 조준 중엔 전투만 느리게(퍼즐은 정상 속도로 연쇄 마무리).
     controller.update(aim ? dt * controller.itemsConfig.targetingBattleTimeScale : dt);
+    missions.watchPuzzle(gameState); // 특수 잼·조합·연쇄
+    missions.watchBattle(controller.battleState); // 처치·특수 기술
   }
   if (tutorialRunning() && !paused && prep == null && !story.active) tutorial.update(dt * 1000);
 
