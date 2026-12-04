@@ -25,6 +25,7 @@ const TEST_MODULES = {
   t8: () => import('./tests/t8.js'), // 경쟁 모드 무한 웨이브 - all에는 안 넣음
   t9: () => import('./tests/t9.js'), // v13-6 아이템 하나씩 쓸모 - all에는 안 넣음(--itemset=none,scythe_h,...)
   t10: () => import('./tests/t10.js'), // v13-sw 벽 층 구매 가치 - all에는 안 넣음(--wallfloors=30,60,90)
+  t11: () => import('./tests/t11.js'), // 업적 도달 시점(docs/missions.md v1.2, 요청서 T9) - all에는 안 넣음(--floors=1-300)
 };
 
 async function main() {
@@ -81,6 +82,7 @@ async function main() {
   const dateTag = todayTag();
   // --out=<dir>: 단계별 비교 실행 결과를 reports/sim/summary.md와 섞지 않으려고 따로 저장.
   const REPORT_DIR = args.out ?? DEFAULT_REPORT_DIR;
+  env.reportDir = REPORT_DIR; // T11이 md를 직접 쓴다
 
   console.log(`tests=${args.tests.join(',')} players=${env.players.join(',')} seeds=${env.seeds} floors=${env.floorsRange.from}-${env.floorsRange.to} skills=${env.skillsMode} skillbuy=${env.skillBuy} towerbuy=${env.towerBuy} gate=${env.skillGate} dia=${env.dia} ads=${env.ads} flight=${env.flight ? 'on' : 'off'} emptySpawn=${env.emptySpawn} rainbowdef=${simRules.rainbowDef ?? `${RAINBOW_DEF_DEFAULT}(기본)`} spirits=${spiritMode}${spiritMode === 'prog' ? ` spiritbuy=${spiritBuy}${spiritEquip !== 'sum' ? ` spiritequip=${spiritEquip}` : ''}` : ''}`);
 

@@ -212,6 +212,7 @@ export function runFloorAttempt({
   let bombWallDamageTotal = 0; // 시한폭탄(obstacleExpire)이 성벽에 준 피해 총합.
   let bossSeen = false; // 보스가 성벽 줄에 닿은 적이 있는지(progress>=1 도달).
   let bossKilled = false;
+  let bossKills = 0; // T11 업적 "보스 처치"(보스 enemyDie 수)
   let bossKilledBeforeWall = null; // 보스가 있는 층에서만 세팅 - true면 닿기 전에 처치.
   let probeCounter = 0;
   const seenEvents = new Set();
@@ -317,6 +318,7 @@ export function runFloorAttempt({
         killGoldTotal += event.gold;
         score?.onKill(event.enemyType, event.rank);
         if (event.rank === 'boss') {
+          bossKills++;
           bossKilled = true;
           bossKilledBeforeWall = !bossSeen;
         }
@@ -377,6 +379,8 @@ export function runFloorAttempt({
     totalEnemies: battleState.totalEnemies,
     bossSeen,
     bossKilled,
+    bossKills,
+    wallHit: battleState.wallHit, // 성벽이 한 번이라도 맞았나(업적 "무피해 층 클리어")
     bossKilledBeforeWall,
     wallDamageByRole,
     wallDamageByRank,

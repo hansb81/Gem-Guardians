@@ -14,8 +14,22 @@ const q = (arr, p) => {
   return a[Math.min(a.length - 1, Math.floor(p * (a.length - 1) + 0.5))];
 };
 
-export async function run(env) {
+// 경쟁 판 하나(시드 s = 0부터). T11(업적 웨이브 도달 비율)도 쓴다.
+export function runComp(env, cfg, player, s) {
   const { balance, enemies, obstacles, floorsData, sim, battleEffects, summon, items } = env.configs;
+  const lv = cfg.towerLevel;
+  return runFloorAttempt({
+    balance, enemies, obstacles, obstaclesEnabled: true, floorsData, floorNumber: 1,
+    towerLevels: [lv, lv, lv, lv, lv], playerCfg: sim.players[player], modifierHooks: null,
+    ...env.skillArgsAt(9999), // 특수 기술 전부 해금 Lv 1(comp.skillLevel = 1)
+    seed: s + 1, dt: sim.dt, maxFloorSeconds: MAX_SEC, summon, battleEffects,
+    itemBot: { config: items, inventory: { ...cfg.kit }, equipped: Object.keys(cfg.kit) },
+    endless: { cfg, seed: 0x5eed0000 + s },
+  });
+}
+export const compConfig = () => ranking.comp;
+
+export async function run(env) {
   const base = ranking.comp;
   const grid = process.env.T8_GRID ? JSON.parse(process.env.T8_GRID) : [{}];
   const lv = base.towerLevel;
@@ -27,14 +41,7 @@ export async function run(env) {
     for (const player of env.players) {
       const res = [];
       for (let s = 0; s < env.seeds; s++) {
-        const r = runFloorAttempt({
-          balance, enemies, obstacles, obstaclesEnabled: true, floorsData, floorNumber: 1,
-          towerLevels: [lv, lv, lv, lv, lv], playerCfg: sim.players[player], modifierHooks: null,
-          ...env.skillArgsAt(9999), // 특수 기술 전부 해금 Lv 1(comp.skillLevel = 1)
-          seed: s + 1, dt: sim.dt, maxFloorSeconds: MAX_SEC, summon, battleEffects,
-          itemBot: { config: items, inventory: { ...cfg.kit }, equipped: Object.keys(cfg.kit) },
-          endless: { cfg, seed: 0x5eed0000 + s },
-        });
+        const r = runComp(env, cfg, player, s);
         res.push(r);
         csvRows.push({ grid: tag, player, seed: s + 1, status: r.status, minutes: (r.timeSec / 60).toFixed(2), wave: r.wave, waveFloor: waveFloor(cfg, r.wave), score: r.score, kills: r.scoreParts.kills, wallBonus: r.scoreParts.wallBonus });
       }

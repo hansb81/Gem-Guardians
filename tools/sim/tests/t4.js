@@ -64,7 +64,8 @@ export function spendGold(strategy, balance, towerLevels, gold, colorUsage) {
 // wallBuy(v13-sw T10) = { kind: 'continue'|'pack'|'exchange', floors: [30, 60, 90] }: 그 층에서 처음 진 순간 한 번만 산다/쓴다.
 // continue = 그 패배를 이어하기 1회(광고·깃털 같은 효과), pack = 보스 돌파 팩 아이템(products.json pack.boss grant.items)을 받아 다음 도전부터 장착해 씀
 // (남은 것은 그 층을 깨면 버림), exchange = 골드 교환 small(shop.json goldExchange[0]) 골드를 받아 바로 탑에 씀.
-export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'none', itemSet = null, wallBuy = null } = {}) {
+// onAttempt(T11 업적) = 도전마다(반복 사냥 포함) ({ floor, bestCleared, result, cumSec, towerLevels, spirits }) - 진행은 바꾸지 않는다.
+export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'none', itemSet = null, wallBuy = null, onAttempt = null } = {}) {
   const { balance, enemies, obstacles, floorsData, sim, battleEffects, summon, items: itemsCfg } = env.configs;
   const playerCfg = sim.players[player];
   const agg = newAgg();
@@ -342,6 +343,7 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
         spiritSlots: spiritsNow,
       });
       spiritGoldTotal += r.spiritGold;
+      onAttempt?.({ floor: floorNumber, bestCleared: floor - 1, result: r, cumSec: cumulativeTimeSec + r.timeSec, towerLevels, spirits: sp ? Object.keys(sp.inv.data.perm.spirits).length : 0 });
       if (env.spiritStats && sp) {
         const w = (wealthStat[Math.floor((floor - 1) / 10)] ??= { g: 0, m: 0, a: 0 });
         w.g += r.spiritGold;
