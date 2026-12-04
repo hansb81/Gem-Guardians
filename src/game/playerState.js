@@ -2,7 +2,7 @@
 // storage(src/platform/storage.js - 마켓 어댑터 저장소)로 한다 - docs/balance.md
 // §8 "저장: 최고 층, 현재 층, 골드, 탑 5개 레벨".
 import { storage } from '../platform/storage.js';
-import { towerLevelCost, maxTowerLevelUps, evenTowerLevelUps } from '../core/economy/economy.js';
+import { towerLevelCost, maxTowerLevelUps, evenTowerLevelUps, capGold } from '../core/economy/economy.js';
 import { normalizeShopSave, passActive } from '../core/shop/shop.js';
 import { kstDate } from '../core/kst.js';
 import { migrateSave, defaultSkillLevels, SAVE_VERSION } from '../core/inventory/inventory.js';
@@ -45,6 +45,7 @@ class PlayerState {
     this.loadFailed = saved == null && [STORAGE_KEY, ...LEGACY_KEYS].some((k) => storage.has(k));
     const { inv, saveVersion, ...rest } = migrateSave(saved, Math.floor(Date.now() / 1000)) ?? {};
     Object.assign(this, defaults(), rest);
+    this.gold = capGold(this.gold);
     if (!Array.isArray(this.towerLevels) || this.towerLevels.length !== TOWER_COUNT) {
       this.towerLevels = Array(TOWER_COUNT).fill(1);
     }
@@ -212,7 +213,7 @@ class PlayerState {
   }
 
   addGold(amount) {
-    this.gold += amount;
+    this.gold = capGold(this.gold + amount);
   }
 
   // 지금 층이 그 플레이어의 "맨 앞(bestFloor)"이면 처음 클리어 - 그래야 docs/balance.md §8의

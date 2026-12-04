@@ -321,3 +321,10 @@ test('패배 팝업 = 층 진행 중: 장착 변경은 pending, 부활하면 하
   c.update(0.016);
   assert.equal(inv.hotbar()[0], 'dye', '재도전 새 층에서 적용');
 });
+
+test('grant 골드는 GOLD_MAX(9e15)에서 자른다(우편·쿠폰·교환·광산이 거치는 길)', () => {
+  const { inv, wallet } = make();
+  wallet.gold = 8.9e15;
+  inv.grant({ gold: 5e14 }, { src: 'test' });
+  assert.equal(wallet.gold, 9e15);
+});
