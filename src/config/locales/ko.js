@@ -762,7 +762,9 @@ export const ko = {
       "special": "특수 잼",
       "combo": "조합",
       "comp": "경쟁",
-      "steady": "꾸준함"
+      "steady": "꾸준함",
+      "battle": "전투",
+      "play": "플레이"
     },
     "a": {
       "floor": "최고 층",
@@ -778,7 +780,15 @@ export const ko = {
       "combo": "{a} × {b}",
       "combo_all": "조합 10종 모두 발동",
       "comp": "경쟁 모드",
-      "dchest": "일일 상자 누적"
+      "dchest": "일일 상자 누적",
+      "kills": "몬스터 처치",
+      "elite": "엘리트 처치",
+      "nodmg": "무피해 층 클리어",
+      "skill": "기술 사용",
+      "item": "아이템 사용",
+      "chain": "한 번에 연쇄",
+      "season": "시즌 참가",
+      "wchest": "주간 상자 누적"
     },
     "step": {
       "floor": "{n}층 깨기",
@@ -793,7 +803,18 @@ export const ko = {
       "all": "10종",
       "comp_first": "첫 참가",
       "comp_wave": "웨이브 {n}",
-      "dchest": "{n}번"
+      "dchest": "{n}번",
+      "kills": "{n}마리",
+      "elite": "{n}번",
+      "nodmg": "{n}번",
+      "skill": "{n}번",
+      "item": "{n}번",
+      "chain": "{n}연쇄",
+      "season": "{n}주",
+      "wchest": "{n}번"
+    },
+    "desc": {
+      "nodmg": "성벽이 한 번도 맞지 않고 층 클리어 (최고 층 −20 이상)"
     },
     "next": "다음: {s}",
     "allSteps": "모든 단계 완료",

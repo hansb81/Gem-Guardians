@@ -12,12 +12,12 @@ test('서버 사본이 config와 같다', () => {
   assert.deepEqual(read('../server/supabase/functions/_shared/missions.json'), cfg);
 });
 
-// 4-6은 62라고 적었지만 표를 다 세면 61(조합 21에 '10종 모두'가 이미 들어 있음). 다이아·정령석 합계는 5-1과 같다.
-test('업적 61단계, id 중복 없음, 다이아 680·정령석 195(docs/missions.md 4장 표, 5-1)', () => {
-  assert.equal(steps.length, 61);
-  assert.equal(new Set(steps.map((s) => s.id)).size, 61);
-  assert.equal(sum('diamonds'), 680);
-  assert.equal(sum('spiritStones'), 195);
+// v1.2: 61 -> 100단계(4-6), 다이아·정령석 합계는 5-1과 같다.
+test('업적 100단계, id 중복 없음, 다이아 900·정령석 630(docs/missions.md 4장 표, 5-1)', () => {
+  assert.equal(steps.length, 100);
+  assert.equal(new Set(steps.map((s) => s.id)).size, 100);
+  assert.equal(sum('diamonds'), 900);
+  assert.equal(sum('spiritStones'), 630);
 });
 
 test('일일 4개·풀 12개, 요일 아이템 7개, 주간 5개, 보상 아이템 id는 items.json에 있다', () => {
@@ -32,7 +32,7 @@ test('일일 4개·풀 12개, 요일 아이템 7개, 주간 5개, 보상 아이�
 
 // ---------- B단계: 앱 로직(src/core/missions, src/game/missions.js) ----------
 import {
-  pickDaily, pickWeekly, rollMissions, isoWeekOf, normalizeMissions, normalizeAch, emptyAch, achStats, claimableAch,
+  pickDaily, pickWeekly, rollMissions, isoWeekOf, normalizeMissions, normalizeAch, emptyAch, achStats, claimableAch, noDmgCounts, countCompWeek,
 } from '../src/core/missions/missions.js';
 import { createMissions } from '../src/game/missions.js';
 import { Inventory } from '../src/game/inventory.js';
@@ -145,6 +145,66 @@ test('카운터: 특수 잼 4종(부스터·무지개 아이템으로 놓은 것
   assert.equal(prog.w_kills, 2);
 });
 
+test('v1.2 카운터: 연쇄는 최댓값, 기술·엘리트·아이템(경쟁 키트 제외), 무피해 -20 조건, 시즌 주는 같은 주 한 번', () => {
+  const { mt, player } = setup({ bestFloor: 61 }); // 깬 최고 층 60
+  const n = player.ach.n;
+  const gs = { effects: [], resolutions: [{ id: 1, cascadeIndex: 6 }] };
+  mt.watchPuzzle(gs);
+  gs.resolutions = [{ id: 2, cascadeIndex: 4 }];
+  mt.watchPuzzle(gs);
+  assert.equal(n.chainBest, 6); // 누적 아님
+  mt.watchBattle({ events: [{ type: 'skillCast' }, { type: 'skillCast' }] });
+  mt.floorBegin('normal');
+  mt.floorBegin('elite');
+  mt.floorBegin('boss');
+  mt.itemUse(false);
+  mt.itemUse(true); // 경쟁 고정 키트
+  assert.deepEqual([n.skills, n.elites, n.items], [2, 2, 1]);
+  if (player.missions.d.some((e) => e.id === 'd_item')) assert.equal(player.missions.d.find((e) => e.id === 'd_item').prog, 2); // 임무는 경쟁도 셈(D-6)
+  mt.floorClear(40, false); // 60 - 20 = 40 이상
+  mt.floorClear(39, false); // 너무 낮음
+  mt.floorClear(61, true); // 성벽 맞음
+  mt.floorClear(61, false);
+  assert.equal(n.noDmg, 2);
+  assert.deepEqual([noDmgCounts(10, 0, false), noDmgCounts(5, 30, false), noDmgCounts(10, 30, false)], [true, false, true]);
+  mt.compEnd(12);
+  mt.compEnd(8); // 같은 주
+  assert.deepEqual([n.compWeeks, n.compWeek, n.compWave], [1, '2026-W49', 12]);
+  assert.equal(countCompWeek(n, '2026-W50'), true);
+  assert.equal(countCompWeek(n, '2026-W50'), false);
+  assert.equal(n.compWeeks, 2);
+  const s = mt.stats();
+  assert.deepEqual([s.chainBest, s.skills, s.elites, s.items, s.noDmg, s.compWeeks, s.kills], [6, 2, 2, 1, 2, 2, 0]);
+  assert.ok(mt.claimableAch().includes('chain_5'));
+  // 옛 세이브(새 카운터 없음) = 0, 손상 값 정리
+  const old = normalizeAch({ n: { kills: 7, chainBest: -3, compWeek: 5 }, got: [] });
+  assert.deepEqual([old.n.kills, old.n.chainBest, old.n.compWeeks, old.n.compWeek, old.n.wChests], [7, 0, 0, null, 0]);
+});
+
+test('v1.2 주간 상자 누적: 서버가 지급을 확인했을 때만 +1, already는 안 셈', async () => {
+  const replies = [];
+  const { mt, player } = setup({ call: async (n) => (n === 'mission-claim' ? replies.shift() : { ok: true }) });
+  for (const e of player.missions.w) e.prog = e.target;
+  replies.push({ ok: true, granted: [], rejected: [{ key: player.missions.week, reason: 'already' }] });
+  await mt.claimServer('weekly');
+  assert.deepEqual([player.missions.wChest, player.ach.n.wChests], [true, 0]);
+  player.missions.wChest = false;
+  replies.push({ ok: true, granted: [{ txId: `msn:w:${player.missions.week}`, bundle: { diamonds: 40 } }], rejected: [] });
+  await mt.claimServer('weekly');
+  assert.deepEqual([player.missions.wChest, player.ach.n.wChests], [true, 1]);
+});
+
+test('v1.2 연습·경쟁: 연습은 새 카운터도 안 셈, 무피해는 경쟁 판에서 안 옴(main.js가 빼고 부름)', () => {
+  const { mt, player } = setup({ practice: true });
+  mt.watchPuzzle({ effects: [], resolutions: [{ id: 1, cascadeIndex: 9 }] });
+  mt.watchBattle({ events: [{ type: 'skillCast' }] });
+  mt.itemUse(false);
+  mt.floorClear(1, false);
+  const n = player.ach.n;
+  assert.deepEqual([n.skills, n.items, n.noDmg], [0, 0, 0]);
+  assert.equal(n.chainBest, 0);
+});
+
 test('튜토리얼 다시 보기(연습)는 안 센다', () => {
   const { mt, player } = setup({ practice: true });
   mt.watchPuzzle({ effects: [{ type: 'specialCreate', kind: 'line' }], resolutions: [] });
@@ -201,6 +261,9 @@ test('업적 소급: 깬 최고 층 0/55/120, 스토리 엔딩, 석상, 정령, 
   assert.deepEqual(floors(0), []);
   assert.deepEqual(floors(55), ['floor_10', 'floor_20', 'floor_30', 'floor_50']);
   assert.deepEqual(floors(120), ['floor_10', 'floor_20', 'floor_30', 'floor_50', 'floor_70', 'floor_100']);
+  assert.deepEqual(floors(300).slice(-3), ['floor_200', 'floor_250', 'floor_300']);
+  assert.deepEqual(claimableAch(cfg, ach, achStats({ bestFloor: 1, towerLevels: [210, 1, 1, 1, 1] }, ach)).filter((id) => id.startsWith('guard_one')),
+    ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_one_100', 'guard_one_200']);
   const s = achStats({ bestFloor: 1, towerLevels: [50, 36, 20, 20, 21], spirits: { a: {}, b: {}, c: {} }, storySeen: ['opening', 'ending'], compBestWave: 25 }, ach);
   const got = claimableAch(cfg, ach, s);
   assert.deepEqual(got, ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_all_20', 'spirit_3', 'story_opening', 'story_ending', 'comp_first', 'comp_wave_20']);
@@ -241,7 +304,7 @@ import { missionsLayout, MissionBand, resetText, stepText, lineName } from '../s
 test('업적 목록: 받을 것 -> 진행 중(가까운 순) -> 안 해 본 조합 -> 잠김 -> 다 받음, 경쟁 닫히면 잠김 칩', () => {
   setLocale('ko');
   const ach = emptyAch();
-  ach.got.push('boss_5', 'boss_20', 'boss_50');
+  ach.got.push(...cfg.achievements.find((l) => l.line === 'boss').steps.map((s) => s.id));
   ach.n.combo.line_line = 3;
   const rows = achRows(cfg, ach, achStats({ bestFloor: 12, towerLevels: [15, 15, 15, 15, 15] }, ach), { compOpen: false });
   assert.equal(rows[0].line, 'floor');
@@ -256,11 +319,27 @@ test('업적 목록: 받을 것 -> 진행 중(가까운 순) -> 안 해 본 조�
   const prog = rows.filter((r) => r.state === 'progress').map((r) => r.prog / r.target);
   assert.deepEqual(prog, [...prog].sort((a, b) => b - a));
   const chips = achChips(cfg, rows, { compOpen: false });
-  assert.equal(chips.length, 10);
+  assert.deepEqual(chips.map((c) => c.branch), ['all', 'floor', 'boss', 'guardian', 'spirit', 'story', 'special', 'combo', 'battle', 'play', 'comp', 'steady']);
   assert.deepEqual(chips.filter((c) => c.badge).map((c) => c.branch), ['all', 'floor', 'combo']);
   assert.deepEqual(chips.filter((c) => c.locked).map((c) => c.branch), ['comp']);
+  assert.equal(rows.find((r) => r.line === 'season').state, 'locked'); // 시즌 참가도 경쟁 갈래
   assert.equal(lineName({ line: 'combo_box_color' }), '박스 × 무지개');
   assert.equal(stepText(rows.find((r) => r.line === 'story')), '오프닝 보기');
+});
+
+test('업적 칩 12개 = 2줄 6칸, 패널(448)을 넘으니 가로 스크롤(범위 안으로 자름), 새 줄 문구', () => {
+  setLocale('ko');
+  const ach = emptyAch();
+  const rows = achRows(cfg, ach, achStats({ bestFloor: 1 }, ach));
+  const v = { online: true, busy: false, ach: { rows, chips: achChips(cfg, rows), claimable: 0 } };
+  const L = missionsLayout([0, 0], v, { tab: 'ach', chip: 'all', scroll: 0, chipScroll: 999 });
+  assert.equal(L.chipMax, 6 * 84 + 5 * 6 - 448);
+  assert.equal(L.chipScroll, L.chipMax);
+  assert.equal(L.chips[6].r[1], L.chips[0].r[1] + 40); // 7번째 칩 = 둘째 줄 첫 칸
+  assert.equal(L.chips[5].r[0] + 84, 36 + 448); // 맨 끝까지 밀면 마지막 칸 오른쪽 = 패널 오른쪽
+  const row = (line) => rows.find((r) => r.line === line);
+  assert.equal(lineName(row('nodmg')), '무피해 층 클리어');
+  assert.deepEqual(['kills', 'chain', 'season', 'wchest'].map((l) => stepText(row(l))), ['1000마리', '5연쇄', '4주', '4번']);
 });
 
 const fakeView = (o = {}) => {

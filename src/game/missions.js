@@ -3,7 +3,7 @@
 // BattleController 훅(층 시작·아이템 사용), main.js(석상 강화·경쟁 판·전투 시간). 출석·상점 무료는 grantedTx(att:·free:{오늘})로 판정.
 // 튜토리얼 다시 보기(practice)는 세지 않는다. 경쟁 모드는 센다(D-6). 날짜·주 = 서버 보정 시각(net.clockSkew) KST.
 import {
-  rollMissions, addProgress, markDone, isDone, chestReady, isoWeekOf, achStats, claimableAch, achRows, achChips,
+  rollMissions, addProgress, markDone, isDone, chestReady, isoWeekOf, achStats, claimableAch, achRows, achChips, noDmgCounts, countCompWeek,
 } from '../core/missions/missions.js';
 import { kstDate, addDays, KST_OFFSET_MS } from '../core/kst.js';
 
@@ -98,9 +98,11 @@ export function createMissions() {
           api.add('combo');
         }
       }
-      // 한 번에 3연쇄 이상 = resolution 하나당 1번.
+      // 한 번에 3연쇄 이상 = resolution 하나당 1번. 업적 "한 번에 연쇄"는 같은 연쇄 수의 최댓값.
       if (!gs.resolutions.length) chained.clear();
+      const n = P().ach.n;
       for (const r of gs.resolutions) {
+        if (r.cascadeIndex > n.chainBest) n.chainBest = r.cascadeIndex;
         if (r.cascadeIndex >= 3 && !chained.has(r.id)) {
           chained.add(r.id);
           api.add('chain');
@@ -117,7 +119,10 @@ export function createMissions() {
           api.count('kills');
           if (e.rank === 'boss') api.count('bossKills');
           api.add('kill');
-        } else if (e.type === 'skillCast') api.add('skill');
+        } else if (e.type === 'skillCast') {
+          api.count('skills');
+          api.add('skill');
+        }
       }
     },
     // 전투 화면 실제 초(일시정지·백그라운드·연습 제외 - main.js가 metrics.tick과 같은 조건으로 부른다).
@@ -130,13 +135,26 @@ export function createMissions() {
     },
     // 층 전투 시작(BattleController.beginFloor - 연습·경쟁 판은 안 옴). tag = 'normal' | 'elite' | 'boss'.
     floorBegin(tag) {
-      if (tag === 'elite' || tag === 'boss') api.add('eliteBattle');
+      if (tag === 'elite' || tag === 'boss') {
+        api.count('elites'); // 업적 "엘리트 처치" = 임무 d_elite와 같은 이벤트(엘리트·보스 층 시작)
+        api.add('eliteBattle');
+      }
       if (tag === 'boss') api.add('bossEnter');
     },
-    // 경쟁 판 끝(wave = 도달 웨이브).
+    // 층 클리어(BattleController.onFloorClear - 연습·경쟁 판은 안 옴). 업적 "무피해 층 클리어" = 성벽 무피해 + 깬 최고 층 - 20 이상.
+    floorClear(floor, wallHit) {
+      if (noDmgCounts(floor, P().bestFloor - 1, wallHit)) api.count('noDmg');
+    },
+    // 하단 바 아이템 사용. 임무는 경쟁 판도 세고(D-6), 업적은 경쟁 고정 키트를 안 센다.
+    itemUse(comp) {
+      api.add('item');
+      if (!comp) api.count('items');
+    },
+    // 경쟁 판 끝(wave = 도달 웨이브). 업적 "시즌 참가" = 판을 끝낸 서로 다른 ISO 주.
     compEnd(wave) {
       const n = P().ach.n;
       n.compWave = Math.max(n.compWave, Math.floor(wave) || 0);
+      countCompWeek(n, isoWeekOf(today()));
       api.add('compRun');
     },
 
@@ -218,7 +236,10 @@ export function createMissions() {
           addProgress(m, 'dChest');
         }
         m.dChest = true;
-      } else if (kind === 'weekly' && got.has(key)) m.wChest = true;
+      } else if (kind === 'weekly' && got.has(key)) {
+        if (!m.wChest && (res.granted ?? []).length) P().ach.n.wChests += 1;
+        m.wChest = true;
+      }
       else if (kind === 'ach') for (const id of key) if (got.has(id) && !P().ach.got.includes(id)) P().ach.got.push(id);
       api.sync();
       save();

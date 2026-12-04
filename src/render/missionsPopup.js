@@ -20,12 +20,12 @@ const C = {
 const TAB = { y: 76, h: 42, w: 154, gap: 5 };
 const BODY = { x: 24, y: 116, w: 472, h: 504 };
 const PANE = { x: 36, y: 128, w: 448, h: 480 };
-const CHIP = { w: 84, h: 34, gapX: 6, gapY: 6, perRow: 5 };
+const CHIP = { w: 84, h: 34, gapX: 6, gapY: 6, rows: 2 }; // 2줄, 넘치면 칩 줄째 가로 스크롤(st.chipScroll)
 const AROW = { h: 84, gap: 6 };
 const STAMP = 2; // events/stamp_claimed 34px x2
 
 // ---------- 배치(순수) ----------
-// 탭·상자·줄·칩·목록 사각형. st = { tab, chip, scroll }. 줄마다 btn(누를 곳)과 action(없으면 못 누름).
+// 탭·상자·줄·칩·목록 사각형. st = { tab, chip, scroll, chipScroll }. 줄마다 btn(누를 곳)과 action(없으면 못 누름).
 export function missionsLayout(card, v, st) {
   const [cx, cy] = card;
   const L = { tabs: MISSION_TABS.map((id, i) => ({ id, r: [cx + BODY.x + i * (TAB.w + TAB.gap), cy + TAB.y, TAB.w, TAB.h] })), body: [cx + BODY.x, cy + BODY.y, BODY.w, BODY.h] };
@@ -67,7 +67,11 @@ function chestButton(v, ch, w) {
 
 function achLayout(L, P, v, st) {
   L.kind = 'ach';
-  L.chips = v.ach.chips.map((c, i) => ({ c, r: [P.x + (i % CHIP.perRow) * (CHIP.w + CHIP.gapX), P.y + Math.floor(i / CHIP.perRow) * (CHIP.h + CHIP.gapY), CHIP.w, CHIP.h] }));
+  const cols = Math.ceil(v.ach.chips.length / CHIP.rows);
+  L.chipView = [P.x, P.y, PANE.w, CHIP.rows * (CHIP.h + CHIP.gapY) - CHIP.gapY];
+  L.chipMax = Math.max(0, cols * (CHIP.w + CHIP.gapX) - CHIP.gapX - PANE.w);
+  L.chipScroll = Math.max(0, Math.min(st.chipScroll ?? 0, L.chipMax));
+  L.chips = v.ach.chips.map((c, i) => ({ c, r: [P.x + (i % cols) * (CHIP.w + CHIP.gapX) - L.chipScroll, P.y + Math.floor(i / cols) * (CHIP.h + CHIP.gapY), CHIP.w, CHIP.h] }));
   L.notice = v.online ? null : 'offline';
   L.view = v.online ? [P.x, P.y + 82, PANE.w, 330] : [P.x, P.y + 116, PANE.w, 296];
   const rows = v.ach.rows.filter((r) => st.chip === 'all' || r.branch === st.chip);
@@ -123,7 +127,7 @@ export function stepText(row) {
   const id = s?.id ?? '';
   const key = row.line === 'floor' ? 'floor' : row.line === 'boss' ? 'boss' : row.line.startsWith('guard') ? 'guard' : row.line === 'spirit' ? 'spirit'
     : row.line === 'story' ? `story_${n}` : row.line.startsWith('sp_') ? 'sp' : row.line === 'combo_all' ? 'all'
-    : row.line.startsWith('combo_') ? (id.endsWith('_first') ? 'first' : 'master') : row.line === 'comp' ? (id === 'comp_first' ? 'comp_first' : 'comp_wave') : 'dchest';
+    : row.line.startsWith('combo_') ? (id.endsWith('_first') ? 'first' : 'master') : row.line === 'comp' ? (id === 'comp_first' ? 'comp_first' : 'comp_wave') : row.line; // 나머지(dchest·kills·season…)는 줄 이름 그대로
   return t(`missions.step.${key}`, { n });
 }
 
@@ -202,7 +206,9 @@ function notice(m, ctx, rect, kind) {
   m._text(ctx, text, rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, { size, align: 'center', color: off ? C.redL : C.grnL });
 }
 // 그림 이름(assets/ui/missions): 임무 m_<id>(주간 처치·특수 잼·강화·경쟁은 일일 것), 업적 갈래 cat_<갈래>(그림 없는 갈래 = cat_unknown).
-const CAT = { steady: 'streak' };
+// 갈래 -> 그림 이름(그림 이름이 갈래와 다른 것만). 업적 줄 아이콘은 LINE_ICON(줄)이 먼저, 없으면 갈래 것.
+const CAT = { steady: 'streak', battle: 'kills', play: 'skill' };
+const LINE_ICON = { kills: 'kills', elite: 'elite', nodmg: 'nodmg', skill: 'skill', item: 'item', chain: 'chain' };
 const W_REUSE = { w_kills: 'd_kills', w_specials: 'd_specials', w_upgrade: 'd_upgrade' };
 export const missionIcon = (e) => `m_${e.id === 'w_boss' && e.ev === 'compRun' ? 'd_comp' : W_REUSE[e.id] ?? e.id}`;
 
@@ -217,6 +223,7 @@ export function drawMissionsPopup(m, ctx, card, v, st) {
   const L = missionsLayout(card, v, st);
   m._lastMissions = L;
   st.scroll = L.scroll; // 끌기·휠로 넘친 스크롤을 범위 안으로
+  if (L.chipView) st.chipScroll = L.chipScroll;
   for (const { id, r } of L.tabs) {
     const on = st.tab === id;
     if (!m._nine(ctx, `upgrade/tab_${on ? 'on' : 'off'}.png`, r)) m._panel(ctx, r, on ? C.bg2 : C.bg1, C.bg3);
@@ -278,6 +285,11 @@ function scrollBar(m, ctx, L) {
 }
 
 function drawAch(m, ctx, L, v, st) {
+  const cv = m._toScreen([L.chipView[0] - 6, L.chipView[1] - 10, L.chipView[2] + 12, L.chipView[3] + 10]); // 빨간 점이 칩 위·오른쪽으로 삐져나온다
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(cv.x, cv.y, cv.width, cv.height);
+  ctx.clip();
   for (const { c, r } of L.chips) {
     const on = st.chip === c.branch;
     if (!m._nine(ctx, `missions/chip_${on ? 'on' : 'off'}.png`, r)) {
@@ -293,6 +305,7 @@ function drawAch(m, ctx, L, v, st) {
     } else m._text(ctx, label, r[0] + r[2] / 2, r[1] + r[3] / 2, { size: 13, align: 'center', color: on ? C.bone : C.dim });
     if (c.badge) m._sprite(ctx, 'menu/badge.png', r[0] + r[2] - 10, r[1] - 7);
   }
+  ctx.restore();
   if (L.notice) notice(m, ctx, [L.view[0], L.view[1] - 34, 448, 30], 'offline');
   const sv = m._toScreen(L.view);
   ctx.save();
@@ -316,7 +329,7 @@ function drawAchRow(m, ctx, it, x, y) {
   const done = row.state === 'done';
   ctx.globalAlpha = done ? 0.4 : 1;
   // 갈래 아이콘 = 임무 아이콘과 같은 틀(ach_*, 24px x2 = 48, 세로 가운데). 틀 그림이 없으면 틀 없는 cat_*, 그것도 없으면 cat_unknown.
-  const cat = row.state === 'unknown' ? 'unknown' : CAT[row.branch] ?? row.branch;
+  const cat = row.state === 'unknown' ? 'unknown' : LINE_ICON[row.line] ?? CAT[row.branch] ?? row.branch;
   art(m, ctx, `ach_${cat}`, [x + 8, y + (r[3] - 48) / 2, 48, 48], 2, [`cat_${cat}`, 'ach_unknown', 'cat_unknown']);
   const tx = x + 64; // 글자·막대·단계 점 왼쪽(아이콘 48 + 여백)
   m._text(ctx, row.state === 'unknown' ? t('missions.unknown') : lineName(row), tx, y + 14, { size: 14 });
@@ -326,7 +339,9 @@ function drawAchRow(m, ctx, it, x, y) {
   } else if (done) {
     m._text(ctx, t('missions.allSteps'), tx, y + 31, { size: 12, color: C.dim });
   } else {
-    m._text(ctx, t('missions.next', { s: stepText(row) }), tx, y + 31, { size: 12, color: C.dim });
+    // 무피해는 다음 단계 대신 세는 조건을 한 줄로(진행 막대에 숫자가 있다). 넘치면 글자를 줄인다.
+    const desc = row.line === 'nodmg' ? t('missions.desc.nodmg') : t('missions.next', { s: stepText(row) });
+    m._text(ctx, desc, tx, y + 31, { size: Math.max(9, Math.min(12, Math.floor((12 * 256) / m._measure(ctx, desc, 12)))), color: C.dim });
     if (row.state === 'unknown') m._text(ctx, t(`missions.hint.${row.stat.slice(6)}`), tx, y + 50, { size: 12, color: C.purL });
     else bar(m, ctx, [tx, y + 39, 250, 18], row.prog, row.target, `${Math.min(row.prog, row.target).toLocaleString('en-US')} / ${row.target.toLocaleString('en-US')}`);
     reward(m, ctx, row.step.bundle, it.btn[0] + it.btn[2] / 2, y + 21, 1.5); // 24px 아이콘: 위 끝 y+9 = 카드 테두리(8) 안, 아래 끝 y+33 < 버튼(y+36)
@@ -356,12 +371,11 @@ export function missionsPointerDown(m, x, y, st) {
     }
   }
   if (L.kind === 'ach') {
-    for (const { c, r } of L.chips) {
-      if (st.chip !== c.branch && hit(r)) {
-        st.chip = c.branch;
-        st.scroll = 0;
-        return null;
-      }
+    // 칩 줄: 누른 칩은 뗄 때(끌지 않았으면) 고른다 - 넘치면 가로로 끈다(mainMenuScreen handlePointerUp).
+    if (inside(L.chipView)) {
+      const chip = L.chips.find(({ r }) => hit(r))?.c.branch ?? null;
+      m._drag = { scrollFromX: x, scrollStart: st.chipScroll ?? 0, key: '_missionChipScroll', chip };
+      return null;
     }
     if (L.all.action && hit(L.all.r)) return (m._pressed = 'msnAchAll'), L.all.action;
     if (!inside(L.view)) return null;

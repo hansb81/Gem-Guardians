@@ -179,7 +179,8 @@ v1.2는 층 10 + 보스 6 + 수호자 9 + 정령 3 + 스토리 2 + 특수 잼 16
 ```
 missions: { day:'2026-12-03', d:[{id,target,prog,claimed} x4], dChest:false,
             week:'2026-W49', w:[... x5], wChest:false }
-ach: { n: { kills, bossKills, dChests,
+ach: { n: { kills, bossKills, dChests, compWave,
+            elites, noDmg, skills, items, chainBest(최댓값), compWeeks, compWeek(마지막 센 ISO 주), wChests,   // v1.2, 옛 세이브는 0
             sp: { line, box, bomb, color },
             combo: { line_line, line_bomb, bomb_bomb, box_box, box_line, box_bomb,
                      line_color, bomb_color, box_color, color_color } },

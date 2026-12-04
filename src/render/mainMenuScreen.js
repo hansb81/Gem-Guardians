@@ -335,7 +335,7 @@ export class MainMenuScreen {
     this.mailBadge = () => false; // main.js: 서버가 켜져 있으면 "안 받은 우편 있음"
     // 임무(src/game/missions.js) - main.js가 { view(), badge(), markSeen() }을 꽂는다. null = 임무 없음(버튼 안 그림).
     this.missions = null;
-    this._msn = { tab: 'daily', chip: 'all', scroll: 0 }; // 임무 팝업 탭·업적 갈래 칩·업적 목록 스크롤(basis px)
+    this._msn = { tab: 'daily', chip: 'all', scroll: 0, chipScroll: 0 }; // 임무 팝업 탭·업적 갈래 칩·업적 목록 스크롤·칩 줄 가로 스크롤(basis px)
     this.update = null; // main.js: src/game/appUpdate.js appUpdate - 업데이트 팝업 문구·버전
     this.updateRow = () => null; // main.js: 받을 수 있는 새 버전 표시 문자열(설정 빨간 점·게임 정보 줄) | null
     this.attendanceBadge = () => true; // main.js: 서버가 켜져 있으면 "오늘 받을 수 있음"
@@ -680,6 +680,14 @@ export class MainMenuScreen {
 
   set _missionScroll(v) {
     this._msn.scroll = v;
+  }
+
+  get _missionChipScroll() {
+    return this._msn.chipScroll;
+  }
+
+  set _missionChipScroll(v) {
+    this._msn.chipScroll = v;
   }
 
   _drawPlayButton(ctx) {
@@ -2153,7 +2161,7 @@ export class MainMenuScreen {
     if (this.missions && pressButton(x, y, this._toScreen(layout.missions))) {
       this._pressed = 'missions';
       this.popup = 'missions';
-      this._msn = { tab: 'daily', chip: 'all', scroll: 0 };
+      this._msn = { tab: 'daily', chip: 'all', scroll: 0, chipScroll: 0 };
       this.missions.markSeen();
       return null;
     }
@@ -2504,6 +2512,7 @@ export class MainMenuScreen {
   handlePointerMove(x, y) {
     if (!this._drag || !this._transform) return;
     if (this._drag.scrollFromY != null) this[this._drag.key] = this._drag.scrollStart - (y - this._drag.scrollFromY) / this._transform.k;
+    else if (this._drag.scrollFromX != null) this[this._drag.key] = this._drag.scrollStart - (x - this._drag.scrollFromX) / this._transform.k; // 임무 업적 칩 줄
     else this._applySliderAt(x, this._drag.geom);
   }
 
@@ -2519,6 +2528,8 @@ export class MainMenuScreen {
     const d = this._drag;
     if (up && this.popup === 'about' && d?.key === '_aboutScroll' && isTap(d.scrollFromY, y, this._transform.k)) this._openAboutLinkAt(y);
     if (up && this.popup === 'event' && d?.key === '_eventScroll' && isTap(d.scrollFromY, y, this._transform.k)) this._openEventAt(x, y);
+    // 업적 칩 줄을 끌지 않고 뗐으면(탭) 누른 칩으로.
+    if (up && this.popup === 'missions' && d?.chip && d.chip !== this._msn.chip && isTap(d.scrollFromX, x, this._transform.k)) Object.assign(this._msn, { chip: d.chip, scroll: 0 });
     this._pressed = null;
     this._drag = null;
     if (!altar && !chest && !crystal) return null;

@@ -769,7 +769,9 @@ export const ja = {
       "special": "Specials",
       "combo": "Combos",
       "comp": "Compete",
-      "steady": "Streak"
+      "steady": "Streak",
+      "battle": "Battle",
+      "play": "Play"
     },
     "a": {
       "floor": "Highest Floor",
@@ -785,7 +787,15 @@ export const ja = {
       "combo": "{a} × {b}",
       "combo_all": "Trigger all 10 combos",
       "comp": "Competitive Mode",
-      "dchest": "Daily Chests Opened"
+      "dchest": "Daily Chests Opened",
+      "kills": "Monster Slayer",
+      "elite": "Elite Hunter",
+      "nodmg": "Flawless Floors",
+      "skill": "Skills Used",
+      "item": "Items Used",
+      "chain": "Best Cascade",
+      "season": "Season Regular",
+      "wchest": "Weekly Chests Opened"
     },
     "step": {
       "floor": "Clear F{n}",
@@ -800,7 +810,18 @@ export const ja = {
       "all": "10 kinds",
       "comp_first": "First run",
       "comp_wave": "Wave {n}",
-      "dchest": "{n} chests"
+      "dchest": "{n} chests",
+      "kills": "{n} defeated",
+      "elite": "{n} battles",
+      "nodmg": "{n} floors",
+      "skill": "{n} uses",
+      "item": "{n} uses",
+      "chain": "{n}-cascade",
+      "season": "{n} weeks",
+      "wchest": "{n} chests"
+    },
+    "desc": {
+      "nodmg": "Clear a floor with no wall damage (best floor −20 or higher)"
     },
     "next": "Next: {s}",
     "allSteps": "All steps complete",

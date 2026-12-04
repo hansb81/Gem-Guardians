@@ -41,6 +41,7 @@ export class BattleState {
 
     this.wallMaxHealth = resolvedFloor.wallHp;
     this.wallHealth = this.wallMaxHealth;
+    this.wallHit = false; // 이 판에 성벽이 한 번이라도 피해를 받았나(업적 "무피해 층 클리어")
     this.status = 'active';
     // 모래시계(docs/items.md B2) 남은 정지 시간(초) - 일반 적/보스 따로.
     this._freeze = { normal: 0, boss: 0 };
@@ -99,6 +100,7 @@ export class BattleState {
 
   reset() {
     this.wallHealth = this.wallMaxHealth;
+    this.wallHit = false;
     this.status = 'active';
     this._freeze = { normal: 0, boss: 0 };
     this.wallShieldSec = 0;
@@ -159,6 +161,7 @@ export class BattleState {
     }
     const amount = Math.round(this.wallMaxHealth * pct);
     this.wallHealth = Math.max(0, this.wallHealth - amount);
+    if (amount > 0) this.wallHit = true;
     this._pushEvent('wallDamaged', { amount, remainingHealth: this.wallHealth, source: 'obstacle' });
     if (this._spirits) this._spiritPhoenix();
     if (this.wallHealth <= 0) this.status = 'failed';
@@ -1098,6 +1101,7 @@ export class BattleState {
             continue;
           }
           this.wallHealth = Math.max(0, this.wallHealth - enemy.wallDmg);
+          if (enemy.wallDmg > 0) this.wallHit = true;
           this._pushEvent('wallDamaged', {
             amount: enemy.wallDmg,
             remainingHealth: this.wallHealth,

@@ -932,7 +932,12 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     playerState.inventory.onChange(() => missions.sync()); // 출석·상점 무료 받기(att:·free:{오늘} tx)
     serverUi.ready?.then(() => missions.sync());
     controller.onFloorBegin = (tag) => missions.floorBegin(tag);
-    controller.onItemUse = () => missions.add('item');
+    controller.onItemUse = () => missions.itemUse(!!controller.comp);
+    const rankClear = controller.onFloorClear; // 랭킹(위)과 함께
+    controller.onFloorClear = (floor) => {
+      rankClear?.(floor);
+      if (!controller.comp) missions.floorClear(floor, controller.battleState.wallHit);
+    };
   }
   // 퍼즐에서 잼이 터질 때마다 그 위치 -> 같은 색 탑으로 날아가는 빛줄기를 renderer에 스폰.
   battleBridge = new PuzzleBattleBridge(controller.battleState, {

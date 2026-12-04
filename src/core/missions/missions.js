@@ -1,7 +1,8 @@
 // 일일·주간 임무 + 업적 규칙(docs/missions.md 2~4장, 6-1). 순수 함수 - 시각·세이브·서버는 src/game/missions.js가 넘긴다.
 // cfg = config/missions.json. 세이브 블록:
 //   missions = { day, d:[{id, target, prog, claimed, ev}], dChest, week, w:[...], wChest, seen(팝업을 마지막으로 연 KST 날짜 - 메뉴 빨간 점) }
-//   ach      = { n: { kills, bossKills, dChests, compWave, sp:{kind:n}, combo:{comboKind:n} }, got:[업적 id] }
+//   ach      = { n: { kills, bossKills, dChests, compWave, elites, noDmg, skills, items, chainBest(최댓값), compWeeks, compWeek(마지막 센 ISO 주),
+//                    wChests, sp:{kind:n}, combo:{comboKind:n} }, got:[업적 id] }. 없는 카운터(옛 세이브)는 0.
 import { createRng } from '../rng.js';
 import { SPECIAL_KIND, COMBO_KIND } from '../specials.js';
 
@@ -10,7 +11,7 @@ const DAY_MS = 86400e3;
 export const emptyMissions = () => ({ day: null, d: [], dChest: false, week: null, w: [], wChest: false, seen: null });
 export const emptyAch = () => ({
   n: {
-    kills: 0, bossKills: 0, dChests: 0, compWave: 0,
+    kills: 0, bossKills: 0, dChests: 0, compWave: 0, elites: 0, noDmg: 0, skills: 0, items: 0, chainBest: 0, compWeeks: 0, compWeek: null, wChests: 0,
     sp: Object.fromEntries(Object.values(SPECIAL_KIND).map((k) => [k, 0])),
     combo: Object.fromEntries(Object.values(COMBO_KIND).map((k) => [k, 0])),
   },
@@ -31,11 +32,13 @@ export function normalizeMissions(m) {
     week: typeof m.week === 'string' ? m.week : null, w: list(m.w), wChest: m.wChest === true, seen: typeof m.seen === 'string' ? m.seen : null };
 }
 
+const COUNTERS = ['kills', 'bossKills', 'dChests', 'compWave', 'elites', 'noDmg', 'skills', 'items', 'chainBest', 'compWeeks', 'wChests'];
 export function normalizeAch(a) {
   const out = emptyAch();
   if (!a || typeof a !== 'object') return out;
   const n = a.n ?? {};
-  for (const k of ['kills', 'bossKills', 'dChests', 'compWave']) out.n[k] = num(n[k]);
+  for (const k of COUNTERS) out.n[k] = num(n[k]);
+  out.n.compWeek = typeof n.compWeek === 'string' ? n.compWeek : null;
   for (const k of Object.keys(out.n.sp)) out.n.sp[k] = num(n.sp?.[k]);
   for (const k of Object.keys(out.n.combo)) out.n.combo[k] = num(n.combo?.[k]);
   out.got = Array.isArray(a.got) ? [...new Set(a.got.filter((x) => typeof x === 'string'))] : [];
@@ -135,7 +138,20 @@ export function achStats(save, ach) {
     comboKinds: Object.values(n.combo).filter((v) => v > 0).length,
     compBestWave: Math.max(n.compWave, num(save.compBestWave)),
     dChests: n.dChests,
+    kills: n.kills, elites: n.elites, noDmg: n.noDmg, skills: n.skills, items: n.items, chainBest: n.chainBest,
+    compWeeks: n.compWeeks, wChests: n.wChests,
   };
+}
+
+// 무피해 층 클리어로 셀 층인가: 성벽이 안 맞았고, 그 층 >= 깬 최고 층 - 20(docs/missions.md). 경쟁 판은 부르는 쪽이 뺀다.
+export const noDmgCounts = (floor, bestCleared, wallHit) => !wallHit && floor >= bestCleared - 20;
+
+// 경쟁 판을 끝낸 서로 다른 ISO 주 수 +1(같은 주는 한 번). 바뀌었으면 true.
+export function countCompWeek(n, week) {
+  if (!week || n.compWeek === week) return false;
+  n.compWeek = week;
+  n.compWeeks += 1;
+  return true;
 }
 
 const statOf = (stats, path) => path.split('.').reduce((o, k) => o?.[k], stats);
