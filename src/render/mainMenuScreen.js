@@ -246,7 +246,7 @@ const MAIL = { y: 92, rowH: 72, rows: 6, claim: [272, 10, 92, 44] };
 // 보상 없는 공지 우편(관리자 '공지만' = 번들 {}). 받으면 보상 팝업 없이(빈 delta) 읽음 처리만.
 const isNoticeMail = (m) => !!m.bundle && typeof m.bundle === 'object' && !Object.keys(m.bundle).length;
 const PLACEHOLDER = '#5a5266'; // 아이템 아이콘이 아직 안 불렸을 때 자리
-const TOAST = { y: 730, ms: 3000 };
+const TOAST = { y: 730, topY: 120, ms: 3000 }; // topY = 팝업 카드 위(임무 팝업 받기 안내)
 
 // slider_track manifest의 fill = { x: 2, y: 2, h: 4, padRight: 2 } 원본 px -> 화면 2배.
 const TRACK_FILL = { x: 4, y: 4, h: 8, padRight: 4 };
@@ -508,8 +508,9 @@ export class MainMenuScreen {
   }
 
   // 메뉴 한 줄 알림(예: 받지 못한 보상 복구). 타이틀에서 불려도 메뉴가 보일 때부터 TOAST.ms 동안.
-  showToast(text, game = false) {
-    this._toast = { text, until: null, game };
+  // top = 화면 위쪽(팝업 카드 위)에 띄운다.
+  showToast(text, game = false, top = false) {
+    this._toast = { text, until: null, game, top };
   }
 
   _drawToast(ctx, nowMs) {
@@ -520,7 +521,7 @@ export class MainMenuScreen {
       this._toast = null;
       return;
     }
-    this._text(ctx, tt.text, BASIS_W / 2, TOAST.y, { size: 15, align: 'center', color: COLORS.title });
+    this._text(ctx, tt.text, BASIS_W / 2, tt.top ? TOAST.topY : TOAST.y, { size: 15, align: 'center', color: COLORS.title });
   }
 
   // 메뉴 밖(전투 scene)에서 종료 확인 모달만 위에 덮어 그린다 - 입력도 같은 handlePointerDown으로 받는다.

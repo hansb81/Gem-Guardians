@@ -727,6 +727,7 @@ export const ko = {
     "allClaim": "모두 받기 ({n})",
     "allClaimNone": "받을 업적 없음",
     "fail": "받지 못했어요. 잠시 후 다시 해 주세요.",
+    "updateRequired": "업데이트가 필요해요",
     "m": {
       "d_login": "출석 보상 받기",
       "d_kills": "적 처치",
