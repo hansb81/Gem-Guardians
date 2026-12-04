@@ -106,8 +106,8 @@ Deno.test("v1.2 업적: 새 id 받기(보상은 서버 표), 층 300은 best_flo
   assertEquals([steps.length, new Set(steps.map((s) => s.id)).size, sum("diamonds"), sum("spiritStones")], [100, 100, 900, 630]);
   const pg = await setup();
   await pg.query("update public.players set best_floor = 299 where id = $1", [A]);
-  const r = await claim(pg, "ach", ["kills_1000", "item_200", "chain_12", "season_4", "wchest_52", "guard_one_200", "floor_250", "floor_300"]);
-  assertEquals(r.granted.map((g) => g.txId), ["ach:kills_1000", "ach:item_200", "ach:chain_12", "ach:season_4", "ach:wchest_52", "ach:guard_one_200", "ach:floor_250"]);
+  const r = await claim(pg, "ach", ["kills_1000", "item_200", "chain_12", "season_4", "wchest_52", "guard_one_140", "floor_250", "floor_300"]);
+  assertEquals(r.granted.map((g) => g.txId), ["ach:kills_1000", "ach:item_200", "ach:chain_12", "ach:season_4", "ach:wchest_52", "ach:guard_one_140", "ach:floor_250"]);
   assertEquals(r.granted.map((g) => g.bundle), [{ spiritStones: 5 }, { items: { scythe_h: 3 } }, { diamonds: 15 }, { spiritStones: 10 }, { diamonds: 20 }, { diamonds: 30 }, { diamonds: 30 }]);
   assertEquals(r.rejected, [{ key: "floor_300", reason: "floor" }]);
   await pg.query("update public.players set best_floor = 300 where id = $1", [A]);

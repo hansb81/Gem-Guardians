@@ -262,8 +262,8 @@ test('업적 소급: 깬 최고 층 0/55/120, 스토리 엔딩, 석상, 정령, 
   assert.deepEqual(floors(55), ['floor_10', 'floor_20', 'floor_30', 'floor_50']);
   assert.deepEqual(floors(120), ['floor_10', 'floor_20', 'floor_30', 'floor_50', 'floor_70', 'floor_100']);
   assert.deepEqual(floors(300).slice(-3), ['floor_200', 'floor_250', 'floor_300']);
-  assert.deepEqual(claimableAch(cfg, ach, achStats({ bestFloor: 1, towerLevels: [210, 1, 1, 1, 1] }, ach)).filter((id) => id.startsWith('guard_one')),
-    ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_one_100', 'guard_one_150', 'guard_one_200']);
+  assert.deepEqual(claimableAch(cfg, ach, achStats({ bestFloor: 1, towerLevels: [130, 1, 1, 1, 1] }, ach)).filter((id) => id.startsWith('guard_one')),
+    ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_one_100', 'guard_one_120']);
   const s = achStats({ bestFloor: 1, towerLevels: [50, 36, 20, 20, 21], spirits: { a: {}, b: {}, c: {} }, storySeen: ['opening', 'ending'], compBestWave: 25 }, ach);
   const got = claimableAch(cfg, ach, s);
   assert.deepEqual(got, ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_all_20', 'spirit_3', 'story_opening', 'story_ending', 'comp_first', 'comp_wave_12', 'comp_wave_16', 'comp_wave_20', 'comp_wave_25']);

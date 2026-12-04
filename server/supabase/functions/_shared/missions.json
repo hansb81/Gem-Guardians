@@ -68,8 +68,8 @@
       { "id": "guard_one_35", "target": 35, "bundle": { "diamonds": 20 } },
       { "id": "guard_one_50", "target": 50, "bundle": { "diamonds": 30 } },
       { "id": "guard_one_100", "target": 100, "bundle": { "diamonds": 10 } },
-      { "id": "guard_one_150", "target": 150, "bundle": { "diamonds": 20 } },
-      { "id": "guard_one_200", "target": 200, "bundle": { "diamonds": 30 } }
+      { "id": "guard_one_120", "target": 120, "bundle": { "diamonds": 20 } },
+      { "id": "guard_one_140", "target": 140, "bundle": { "diamonds": 30 } }
     ] },
     { "line": "guard_all", "branch": "guardian", "stat": "guardMinLevel", "steps": [
       { "id": "guard_all_20", "target": 20, "bundle": { "diamonds": 20 } },
@@ -159,9 +159,9 @@
       { "id": "kills_100000", "target": 100000, "bundle": { "diamonds": 10 } }
     ] },
     { "line": "elite", "branch": "battle", "stat": "elites", "steps": [
-      { "id": "elite_100", "target": 100, "bundle": { "spiritStones": 5 } },
-      { "id": "elite_500", "target": 500, "bundle": { "spiritStones": 10 } },
-      { "id": "elite_2000", "target": 2000, "bundle": { "spiritStones": 20 } }
+      { "id": "elite_50", "target": 50, "bundle": { "spiritStones": 5 } },
+      { "id": "elite_200", "target": 200, "bundle": { "spiritStones": 10 } },
+      { "id": "elite_700", "target": 700, "bundle": { "spiritStones": 20 } }
     ] },
     { "line": "nodmg", "branch": "battle", "stat": "noDmg", "steps": [
       { "id": "nodmg_10", "target": 10, "bundle": { "spiritStones": 5 } },

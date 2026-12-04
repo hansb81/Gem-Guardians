@@ -20,7 +20,7 @@ const PASS = [70, 74]; // 패스 하루 다이아
 const FLAG_PCT = 35;
 const COMP_SEEDS = 30;
 const COMP_RUNS_PER_WEEK = 3; // 주간 임무 w_boss(경쟁 열림) = 경쟁 3판
-const SLOW_OK = new Set(['floor_300', 'guard_one_200', 'comp_wave_25']); // 맨 위 단계는 1년+여도 "너무 느림" 표시 안 함
+const SLOW_OK = new Set(['floor_300', 'guard_one_140', 'comp_wave_25']); // 맨 위 단계는 1년+여도 "너무 느림" 표시 안 함
 const OFF_SIM = new Set(['compBestWave', 'compWeeks', 'dChests', 'wChests']); // 시뮬 진행 밖(날짜로 바로)
 const MAX_STATS = new Set(['bestFloor', 'guardMaxLevel', 'guardMinLevel', 'spirits', 'chainBest', 'comboKinds', 'storySeen']); // 늘려 잡지 않는 값
 
@@ -59,7 +59,8 @@ function timeline(env, player, seed, openFloor) {
       endMin = cumSec / 60;
       if (st.bestFloor >= openFloor && compOpenMinutes === Infinity) compOpenMinutes = endMin;
       for (const { line, step } of steps) if (!(step.id in reach) && reached(line, step)) reach[step.id] = { min: endMin };
-      for (const f of [100, 200]) if (!saves[f] && bestCleared >= f) saves[f] = { towerLevels: towerLevels.slice(), spirits, min: endMin };
+      // 299 = 300층 첫 도전(도착) 때 석상
+      for (const f of [100, 200, 299]) if (!saves[f] && bestCleared >= f) saves[f] = { towerLevels: towerLevels.slice(), spirits, min: endMin };
       snaps.push([endMin, steps.map(({ line }) => valueOf(st, line.stat))]);
     },
   });
@@ -144,7 +145,7 @@ export async function run(env) {
     const normalDay = PROFILES.find(([n]) => n === '보통')[1];
     const eliteAt = (day) => median(runs.map((r) => r.elitesAt((day * normalDay) / MUL)));
     const r10 = (v) => Math.max(10, Math.round(v / 10) * 10);
-    out.md.push(`## ${player}\n\n- 엘리트 처치 목표 제안(보통 ${normalDay}분, 7일 · 30일 · 100일 · 120일 처치 수): ${[7, 30, 100, 120].map((d) => `${d}일 ${Math.round(eliteAt(d))}`).join(' · ')} -> **${r10(eliteAt(7))} · ${r10(eliteAt(30))} · ${r10(eliteAt(110))}**\n\n### 표 1. 업적 100단계 도달 일 (1일차부터)\n` + mdTable(['업적 단계', '목표', '보상', ...PROFILES.map(([n]) => n), '표시'],
+    out.md.push(`## ${player}\n\n- 엘리트 처치 목표 제안(보통 ${normalDay}분, 7일 · 30일 · 100일 · 120일 처치 수): ${[7, 30, 100, 120].map((d) => `${d}일 ${Math.round(eliteAt(d))}`).join(' · ')} -> **${r10(eliteAt(7))} · ${r10(eliteAt(30))} · ${r10(eliteAt(110))}**\n- 300층 도착 때 석상 최고 Lv(시드별): ${runs.map((r) => (r.saves[299] ? Math.max(...r.saves[299].towerLevels) : '못 닿음')).join(' · ')}\n\n### 표 1. 업적 100단계 도달 일 (1일차부터)\n` + mdTable(['업적 단계', '목표', '보상', ...PROFILES.map(([n]) => n), '표시'],
       rows.map((r) => [r.step.id, r.step.target, bundleText(r.step.bundle), ...PROFILES.map(([n]) => show(r.days[n], r.est)), [r.fast && '너무 빠름', r.slow && '너무 느림', r.line.stat === 'wChests' && `격주 ${14 * r.step.target}일`].filter(Boolean).join(', ')])));
     for (const r of rows) out.csv.push({ player, id: r.step.id, line: r.line.line, target: r.step.target, diamonds: r.step.bundle.diamonds ?? 0, spiritStones: r.step.bundle.spiritStones ?? 0, ...Object.fromEntries(PROFILES.map(([n]) => [`day_${n}`, Number.isFinite(r.days[n]) ? r.days[n] : ''])), est: r.est ? 1 : 0, fast: r.fast ? 1 : 0, slow: r.slow ? 1 : 0 });
 
