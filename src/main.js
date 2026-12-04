@@ -917,6 +917,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       now: () => Date.now() + (net.clockSkew || 0),
       floorGold: () => normalFloorReward(balanceData, playerState.bestFloor),
       compOpen: () => !!rankingCfg && !compLock(rankingCfg, playerState.bestFloor, true), // 온라인 여부와 무관하게 열린 단계면
+      compLevel: () => rankingCfg?.comp?.towerLevel ?? null, // 웨이브 업적 설명 "석상 Lv20 고정"
       call,
       online: () => net.on,
       practice: () => !!controller?.practice, // 튜토리얼 다시 보기는 안 센다

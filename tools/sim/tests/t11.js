@@ -20,14 +20,13 @@ const PASS = [70, 74]; // 패스 하루 다이아
 const FLAG_PCT = 35;
 const COMP_SEEDS = 30;
 const COMP_RUNS_PER_WEEK = 3; // 주간 임무 w_boss(경쟁 열림) = 경쟁 3판
-const WAVES = [20, 30, 40, 50];
-const SLOW_OK = new Set(['floor_300', 'guard_one_300', 'comp_wave_50']); // 1년+여도 "너무 느림" 표시 안 함
+const SLOW_OK = new Set(['floor_300', 'guard_one_200', 'comp_wave_25']); // 맨 위 단계는 1년+여도 "너무 느림" 표시 안 함
 const OFF_SIM = new Set(['compBestWave', 'compWeeks', 'dChests', 'wChests']); // 시뮬 진행 밖(날짜로 바로)
 const MAX_STATS = new Set(['bestFloor', 'guardMaxLevel', 'guardMinLevel', 'spirits', 'chainBest', 'comboKinds', 'storySeen']); // 늘려 잡지 않는 값
 
 const sum = (o) => Object.values(o ?? {}).reduce((a, v) => a + v, 0);
 const valueOf = (st, path) => path.split('.').reduce((o, k) => o?.[k], st) ?? 0;
-const dayOf = (min, perDay) => (Number.isFinite(min) ? Math.floor(min / perDay) + 1 : Infinity);
+const dayOf = (min, perDay, mul = 1) => (Number.isFinite(min) ? Math.floor((min * mul) / perDay) + 1 : Infinity);
 
 // 시드 하나: 업적 단계 id -> 처음 이룬 플레이 분(est = 시뮬 끝 뒤 늘려 잡음).
 function timeline(env, player, seed, openFloor) {
@@ -49,7 +48,7 @@ function timeline(env, player, seed, openFloor) {
       st.guardMinLevel = Math.min(...towerLevels);
       st.spirits = spirits;
       st.kills += r.killedCount;
-      if (r.tag === 'elite' || r.tag === 'boss') st.elites++; // 게임: 엘리트·보스 층 시작마다(d_elite와 같은 이벤트)
+      st.elites += r.eliteKills; // 게임: 엘리트 적 처치(보스 제외)
       if (cleared && !r.wallHit && floor >= bestCleared - 20) st.noDmg++;
       st.skills += sum(r.skillCasts);
       st.items += sum(r.itemsUsed);
@@ -72,16 +71,26 @@ function timeline(env, player, seed, openFloor) {
     const rate = (v - at80[1][i]) / Math.max(1e-9, endMin - at80[0]);
     reach[step.id] = rate > 0 ? { min: endMin + (step.target - v) / rate, est: true } : { min: Infinity };
   });
-  return { reach, endMin, bestFloor: st.bestFloor, saves, compOpenMinutes };
+  // 엘리트 처치 수를 봇 분 m에서(시뮬 끝 뒤는 같은 기울기) - 목표 제안용
+  const ei = steps.findIndex(({ line }) => line.stat === 'elites');
+  const elitesAt = (m) => {
+    const s = snaps.find(([t]) => t >= m);
+    if (s) return s[1][ei];
+    const rate = (st.elites - at80[1][ei]) / Math.max(1e-9, endMin - at80[0]);
+    return st.elites + rate * (m - endMin);
+  };
+  return { reach, endMin, bestFloor: st.bestFloor, saves, compOpenMinutes, elitesAt };
 }
 
 export async function run(env) {
   const compCfg = compConfig();
+  const MUL = env.configs.sim.realTimeMul ?? 1; // 봇 분 x MUL = 실제 분
+  const WAVES = MISSIONS.achievements.find((l) => l.stat === 'compBestWave').steps.map((s) => s.target).filter((t) => t > 1);
   const openFloor = (compCfg.unlockBestFloor ?? 20) - 1; // bestFloor(다음 층) >= unlockBestFloor = 깬 층 19
   const steps = MISSIONS.achievements.flatMap((line) => line.steps.map((step, i) => ({ line, step, i })));
   const out = { md: [], csv: [], comp: [] };
   const date = todayTag();
-  out.md.push(`# 업적 도달 시점 T11 (${date})\n\n- 진행: T4 even, 아이템 boss 정책, 1-${env.floorsRange.to}층, 시드 1..${env.seeds}(중앙값), 플레이어 ${env.players.join(', ')}\n- 경쟁: T8 판 석상 Lv${compCfg.towerLevel} 키트 ${JSON.stringify(compCfg.kit)}, 시드 ${COMP_SEEDS}, 주 ${COMP_RUNS_PER_WEEK}판(주간 임무)\n- 하루 플레이: ${PROFILES.map(([n, m]) => `${n} ${m}분`).join(' · ')}. 날짜 = 전투 시간 누적 / 하루 분 + 1. ~ = 시뮬 끝(${env.floorsRange.to}층·벽) 뒤 마지막 20% 기울기로 늘려 잡은 값\n`);
+  out.md.push(`# 업적 도달 시점 T11 (${date})\n\n- 진행: T4 even, 아이템 boss 정책, 1-${env.floorsRange.to}층, 시드 1..${env.seeds}(중앙값), 플레이어 ${env.players.join(', ')}\n- 경쟁: T8 판 석상 Lv${compCfg.towerLevel} 키트 ${JSON.stringify(compCfg.kit)}, 시드 ${COMP_SEEDS}, 주 ${COMP_RUNS_PER_WEEK}판(주간 임무)\n- 하루 플레이: ${PROFILES.map(([n, m]) => `${n} ${m}분`).join(' · ')}. 날짜 = 봇 전투 시간 누적 x realTimeMul ${MUL} / 하루 분 + 1. 봇 조합 찾기(--comboseek) ${env.comboSeek ? 'on' : 'off'}. ~ = 시뮬 끝(${env.floorsRange.to}층·벽) 뒤 마지막 20% 기울기로 늘려 잡은 값\n`);
 
   for (const player of env.players) {
     // 경쟁 웨이브 도달 비율(표 3)
@@ -111,7 +120,7 @@ export async function run(env) {
         if (line.stat === 'dChests') d = step.target;
         else if (line.stat === 'wChests') d = 7 * step.target;
         else if (line.stat === 'compWeeks' || line.stat === 'compBestWave') {
-          const open = dayOf(compOpenMin, perDay);
+          const open = dayOf(compOpenMin, perDay, MUL);
           if (line.stat === 'compWeeks') d = open + 7 * (step.target - 1);
           else {
             const p = pWave[step.target] ?? 0;
@@ -121,7 +130,7 @@ export async function run(env) {
         } else {
           const m = minOf(step.id);
           est = m.est;
-          d = dayOf(m.min, perDay);
+          d = dayOf(m.min, perDay, MUL);
         }
         days[name] = d;
       }
@@ -131,7 +140,11 @@ export async function run(env) {
     }
     const show = (d, est) => (!Number.isFinite(d) ? '미도달' : d > YEAR ? '1년+' : `${est ? '~' : ''}${d}`);
     const bundleText = (b) => [b.diamonds && `다이아 ${b.diamonds}`, b.spiritStones && `정령석 ${b.spiritStones}`, ...Object.entries(b.items ?? {}).map(([k, n]) => `${k} ${n}`)].filter(Boolean).join(' + ');
-    out.md.push(`## ${player}\n\n### 표 1. 업적 100단계 도달 일 (1일차부터)\n` + mdTable(['업적 단계', '목표', '보상', ...PROFILES.map(([n]) => n), '표시'],
+    // 엘리트 처치 목표 제안: 보통 프로필 7일 · 30일 · 110일에 쌓인 실제 처치 수(10 단위 반올림)
+    const normalDay = PROFILES.find(([n]) => n === '보통')[1];
+    const eliteAt = (day) => median(runs.map((r) => r.elitesAt((day * normalDay) / MUL)));
+    const r10 = (v) => Math.max(10, Math.round(v / 10) * 10);
+    out.md.push(`## ${player}\n\n- 엘리트 처치 목표 제안(보통 ${normalDay}분, 7일 · 30일 · 100일 · 120일 처치 수): ${[7, 30, 100, 120].map((d) => `${d}일 ${Math.round(eliteAt(d))}`).join(' · ')} -> **${r10(eliteAt(7))} · ${r10(eliteAt(30))} · ${r10(eliteAt(110))}**\n\n### 표 1. 업적 100단계 도달 일 (1일차부터)\n` + mdTable(['업적 단계', '목표', '보상', ...PROFILES.map(([n]) => n), '표시'],
       rows.map((r) => [r.step.id, r.step.target, bundleText(r.step.bundle), ...PROFILES.map(([n]) => show(r.days[n], r.est)), [r.fast && '너무 빠름', r.slow && '너무 느림', r.line.stat === 'wChests' && `격주 ${14 * r.step.target}일`].filter(Boolean).join(', ')])));
     for (const r of rows) out.csv.push({ player, id: r.step.id, line: r.line.line, target: r.step.target, diamonds: r.step.bundle.diamonds ?? 0, spiritStones: r.step.bundle.spiritStones ?? 0, ...Object.fromEntries(PROFILES.map(([n]) => [`day_${n}`, Number.isFinite(r.days[n]) ? r.days[n] : ''])), est: r.est ? 1 : 0, fast: r.fast ? 1 : 0, slow: r.slow ? 1 : 0 });
 

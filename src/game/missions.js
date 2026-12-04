@@ -11,7 +11,7 @@ const DAY_MS = 86400e3;
 const PLAY_COMMIT_SEC = 10; // 전투 시간은 10초마다 넣는다(매 프레임 저장 안 함)
 
 // env = { player(playerState), now() 서버 보정 ms, floorGold(), compOpen(), call(name, body), online(), practice(), metrics(n, dChest),
-//         onComplete({ kind:'mission', id, week } | { kind:'combo', comboKind }) - 전투 완료 띠(main.js) }
+//         compLevel() 경쟁 석상 고정 Lv, onComplete({ kind:'mission', id, week } | { kind:'combo', comboKind }) - 전투 완료 띠(main.js) }
 export function createMissions() {
   let cfg = null;
   let env = null;
@@ -118,6 +118,7 @@ export function createMissions() {
         if (e.type === 'enemyDie' && !e.tutorial) {
           api.count('kills');
           if (e.rank === 'boss') api.count('bossKills');
+          else if (e.rank === 'elite') api.count('elites'); // 업적 "엘리트 처치" = 엘리트 적 처치 수(보스 제외). 임무 d_elite는 층 시작으로 따로
           api.add('kill');
         } else if (e.type === 'skillCast') {
           api.count('skills');
@@ -135,10 +136,7 @@ export function createMissions() {
     },
     // 층 전투 시작(BattleController.beginFloor - 연습·경쟁 판은 안 옴). tag = 'normal' | 'elite' | 'boss'.
     floorBegin(tag) {
-      if (tag === 'elite' || tag === 'boss') {
-        api.count('elites'); // 업적 "엘리트 처치" = 임무 d_elite와 같은 이벤트(엘리트·보스 층 시작)
-        api.add('eliteBattle');
-      }
+      if (tag === 'elite' || tag === 'boss') api.add('eliteBattle');
       if (tag === 'boss') api.add('bossEnter');
     },
     // 층 클리어(BattleController.onFloorClear - 연습·경쟁 판은 안 옴). 업적 "무피해 층 클리어" = 성벽 무피해 + 깬 최고 층 - 20 이상.
@@ -284,7 +282,7 @@ export function createMissions() {
         online, busy,
         d: { resetMs: toMidnight, chest: chest(m.d, m.dChest, { spiritStones: cfg.daily.chest.spiritStones, items: cfg.daily.chest.itemsByIsoDay[dow] }), rows: rowsOf(m.d, cfg.daily.goldFloorMul) },
         w: { resetMs: toMonday, chest: chest(m.w, m.wChest, cfg.weekly.chest), rows: rowsOf(m.w, cfg.weekly.goldFloorMul) },
-        ach: { rows, chips: achChips(cfg, rows, { compOpen }), claimable: api.claimableAch().length },
+        ach: { rows, chips: achChips(cfg, rows, { compOpen }), claimable: api.claimableAch().length, compLv: env.compLevel?.() ?? null },
       };
       viewCache = { key, v };
       return v;

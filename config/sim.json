@@ -1,6 +1,8 @@
 {
   "_doc": "밸런스 시뮬레이션 설정 (tools/sim 전용, 게임은 안 씀). docs/simulation.md 참고.",
   "seeds": 5,
+  "realTimeMul": 3,
+  "_realTimeMul": "봇 플레이 분 -> 실제 분 계수(T11 날짜). 봇 normal 100층 1.5시간 x 3 = 약 4.5시간(기획 목표 5~10시간 쪽). 실제 지표가 쌓이면 다시 맞춘다.",
   "dt": 0.05,
   "bossFailFarmRuns": 2,
   "maxFloorSeconds": 600,

@@ -145,7 +145,7 @@ test('카운터: 특수 잼 4종(부스터·무지개 아이템으로 놓은 것
   assert.equal(prog.w_kills, 2);
 });
 
-test('v1.2 카운터: 연쇄는 최댓값, 기술·엘리트·아이템(경쟁 키트 제외), 무피해 -20 조건, 시즌 주는 같은 주 한 번', () => {
+test('v1.2 카운터: 연쇄는 최댓값, 기술·엘리트 처치(보스 제외, 층 시작은 안 셈)·아이템(경쟁 키트 제외), 무피해 -20 조건, 시즌 주는 같은 주 한 번', () => {
   const { mt, player } = setup({ bestFloor: 61 }); // 깬 최고 층 60
   const n = player.ach.n;
   const gs = { effects: [], resolutions: [{ id: 1, cascadeIndex: 6 }] };
@@ -153,7 +153,7 @@ test('v1.2 카운터: 연쇄는 최댓값, 기술·엘리트·아이템(경쟁 �
   gs.resolutions = [{ id: 2, cascadeIndex: 4 }];
   mt.watchPuzzle(gs);
   assert.equal(n.chainBest, 6); // 누적 아님
-  mt.watchBattle({ events: [{ type: 'skillCast' }, { type: 'skillCast' }] });
+  mt.watchBattle({ events: [{ type: 'skillCast' }, { type: 'skillCast' }, { type: 'enemyDie', rank: 'elite' }, { type: 'enemyDie', rank: 'elite' }, { type: 'enemyDie', rank: 'boss' }, { type: 'enemyDie', rank: 'elite', tutorial: true }] });
   mt.floorBegin('normal');
   mt.floorBegin('elite');
   mt.floorBegin('boss');
@@ -174,7 +174,7 @@ test('v1.2 카운터: 연쇄는 최댓값, 기술·엘리트·아이템(경쟁 �
   assert.equal(countCompWeek(n, '2026-W50'), false);
   assert.equal(n.compWeeks, 2);
   const s = mt.stats();
-  assert.deepEqual([s.chainBest, s.skills, s.elites, s.items, s.noDmg, s.compWeeks, s.kills], [6, 2, 2, 1, 2, 2, 0]);
+  assert.deepEqual([s.chainBest, s.skills, s.elites, s.items, s.noDmg, s.compWeeks, s.kills, s.bossKills], [6, 2, 2, 1, 2, 2, 3, 1]);
   assert.ok(mt.claimableAch().includes('chain_5'));
   // 옛 세이브(새 카운터 없음) = 0, 손상 값 정리
   const old = normalizeAch({ n: { kills: 7, chainBest: -3, compWeek: 5 }, got: [] });
@@ -197,11 +197,11 @@ test('v1.2 주간 상자 누적: 서버가 지급을 확인했을 때만 +1, alr
 test('v1.2 연습·경쟁: 연습은 새 카운터도 안 셈, 무피해는 경쟁 판에서 안 옴(main.js가 빼고 부름)', () => {
   const { mt, player } = setup({ practice: true });
   mt.watchPuzzle({ effects: [], resolutions: [{ id: 1, cascadeIndex: 9 }] });
-  mt.watchBattle({ events: [{ type: 'skillCast' }] });
+  mt.watchBattle({ events: [{ type: 'skillCast' }, { type: 'enemyDie', rank: 'elite' }] });
   mt.itemUse(false);
   mt.floorClear(1, false);
   const n = player.ach.n;
-  assert.deepEqual([n.skills, n.items, n.noDmg], [0, 0, 0]);
+  assert.deepEqual([n.skills, n.items, n.noDmg, n.elites], [0, 0, 0, 0]);
   assert.equal(n.chainBest, 0);
 });
 
@@ -263,10 +263,10 @@ test('업적 소급: 깬 최고 층 0/55/120, 스토리 엔딩, 석상, 정령, 
   assert.deepEqual(floors(120), ['floor_10', 'floor_20', 'floor_30', 'floor_50', 'floor_70', 'floor_100']);
   assert.deepEqual(floors(300).slice(-3), ['floor_200', 'floor_250', 'floor_300']);
   assert.deepEqual(claimableAch(cfg, ach, achStats({ bestFloor: 1, towerLevels: [210, 1, 1, 1, 1] }, ach)).filter((id) => id.startsWith('guard_one')),
-    ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_one_100', 'guard_one_200']);
+    ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_one_100', 'guard_one_150', 'guard_one_200']);
   const s = achStats({ bestFloor: 1, towerLevels: [50, 36, 20, 20, 21], spirits: { a: {}, b: {}, c: {} }, storySeen: ['opening', 'ending'], compBestWave: 25 }, ach);
   const got = claimableAch(cfg, ach, s);
-  assert.deepEqual(got, ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_all_20', 'spirit_3', 'story_opening', 'story_ending', 'comp_first', 'comp_wave_20']);
+  assert.deepEqual(got, ['guard_one_20', 'guard_one_35', 'guard_one_50', 'guard_all_20', 'spirit_3', 'story_opening', 'story_ending', 'comp_first', 'comp_wave_12', 'comp_wave_16', 'comp_wave_20', 'comp_wave_25']);
   ach.got.push('story_opening');
   assert.ok(!claimableAch(cfg, ach, s).includes('story_opening'));
   assert.ok(!claimableAch(cfg, ach, achStats({ bestFloor: 1, storySeen: ['opening'] }, ach)).includes('story_ending'));
@@ -299,7 +299,7 @@ test('알림 N7: 오늘 상자 안 받았으면 20:00 한 번, 받았으면 없�
 
 // ---------- C단계: 팝업 배치·업적 목록·완료 띠 ----------
 import { achRows, achChips } from '../src/core/missions/missions.js';
-import { missionsLayout, MissionBand, resetText, stepText, lineName } from '../src/render/missionsPopup.js';
+import { missionsLayout, MissionBand, resetText, stepText, lineName, achDesc } from '../src/render/missionsPopup.js';
 
 test('업적 목록: 받을 것 -> 진행 중(가까운 순) -> 안 해 본 조합 -> 잠김 -> 다 받음, 경쟁 닫히면 잠김 칩', () => {
   setLocale('ko');
@@ -340,6 +340,12 @@ test('업적 칩 12개 = 2줄 6칸, 패널(448)을 넘으니 가로 스크롤(�
   const row = (line) => rows.find((r) => r.line === line);
   assert.equal(lineName(row('nodmg')), '무피해 층 클리어');
   assert.deepEqual(['kills', 'chain', 'season', 'wchest'].map((l) => stepText(row(l))), ['1000마리', '5연쇄', '4주', '4번']);
+  // 둘째 줄: 무피해 = 조건, 경쟁 웨이브 = 다음 + 고정 Lv(첫 참가는 그냥 다음), 나머지 = 다음
+  assert.equal(achDesc(row('nodmg'), 20), '성벽이 한 번도 맞지 않고 층 클리어 (최고 층 −20 이상)');
+  const comp = row('comp');
+  assert.equal(achDesc(comp, 20), '다음: 첫 참가');
+  assert.equal(achDesc({ ...comp, step: { id: 'comp_wave_12', target: 12 } }, 20), '다음: 웨이브 12 · 석상 Lv20 고정 · 실력 업적');
+  assert.equal(achDesc(row('kills'), 20), '다음: 1000마리');
 });
 
 const fakeView = (o = {}) => {

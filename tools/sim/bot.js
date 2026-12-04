@@ -10,7 +10,7 @@ import { resolveSpecialCombo, SPECIAL_KIND } from '../../src/core/specials.js';
 import { isSwappable } from '../../src/core/obstacles/obstacles.js';
 import { createRng } from '../../src/core/rng.js';
 
-export const WEIGHTS = { special: 5, bomb: 10, danger: 3 };
+export const WEIGHTS = { special: 5, bomb: 10, danger: 3, combo: 30 }; // combo = comboSeek일 때만(특수 잼 둘을 바로 붙이는 수)
 export const DANGER_PROGRESS = 0.75;
 
 function wouldMatch(board, r1, c1, r2, c2) {
@@ -77,7 +77,10 @@ function cloneForProbe(gameState, obstaclesConfig, probeSeed) {
 const PROBE_DT_SEC = 5; // 어떤 애니메이션 단계든 한 번의 update()로 넘길 만큼 큰 값(§A4 참고).
 const PROBE_MAX_ITERS = 60; // 연쇄가 60단계를 넘는 일은 없다 - 안전판.
 
-function scoreCandidate(gameState, obstaclesConfig, move, probeSeed, dangerColor, bombAware) {
+function scoreCandidate(gameState, obstaclesConfig, move, probeSeed, dangerColor, bombAware, comboSeek) {
+  const a = comboSeek ? gameState.board.getSpecial(move.r1, move.c1) : null;
+  const b = a ? gameState.board.getSpecial(move.r2, move.c2) : null;
+  const comboScore = b && resolveSpecialCombo(a, b) != null ? WEIGHTS.combo : 0;
   const clone = cloneForProbe(gameState, obstaclesConfig, probeSeed);
   clone.trySwap(move.r1, move.c1, move.r2, move.c2);
   if (clone.resolutions.length === 0) return null; // 방어적 - isProductiveSwap이 보장하므로 실제로는 안 걸림.
@@ -110,14 +113,14 @@ function scoreCandidate(gameState, obstaclesConfig, move, probeSeed, dangerColor
 
   const dangerColorCleared = dangerColor != null ? colorCounts[dangerColor] ?? 0 : 0;
   const bombScore = bombAware ? bombsDefused * WEIGHTS.bomb : 0;
-  const score = cellsCleared + specialsCreated * WEIGHTS.special + bombScore + dangerColorCleared * WEIGHTS.danger;
+  const score = cellsCleared + specialsCreated * WEIGHTS.special + bombScore + dangerColorCleared * WEIGHTS.danger + comboScore;
   return { move, score };
 }
 
 // pick: 'best'(최고 점수) / 'top3'(상위 3개 중 rng로 하나) / 'random'(채점 없이 전부 중 하나).
 // bombAware=false면 시한폭탄 해제는 점수에 들어가지 않는다(가중치를 주지 않을 뿐 - obstacles.json
 // 자체 규칙은 항상 그대로 적용된다).
-export function chooseMove(gameState, { obstaclesConfig, pick, bombAware, rng, dangerColor, probeSeedBase }) {
+export function chooseMove(gameState, { obstaclesConfig, pick, bombAware, rng, dangerColor, probeSeedBase, comboSeek = false }) {
   const candidates = findCandidateMoves(gameState);
   if (candidates.length === 0) return null;
 
@@ -127,7 +130,7 @@ export function chooseMove(gameState, { obstaclesConfig, pick, bombAware, rng, d
 
   const scored = candidates
     .map((move, idx) =>
-      scoreCandidate(gameState, obstaclesConfig, move, probeSeedBase + idx + 1, dangerColor, bombAware)
+      scoreCandidate(gameState, obstaclesConfig, move, probeSeedBase + idx + 1, dangerColor, bombAware, comboSeek)
     )
     .filter(Boolean)
     .sort((a, b) => b.score - a.score);

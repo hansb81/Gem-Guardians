@@ -18,7 +18,7 @@ import { battleSpirits, supportMods } from '../../src/core/spirits/spirits.js';
 
 // --rainbowdef=sum|pershot|split(run.js가 채운다, v13-1): 무지개 1발의 방어력 처리(battleState applyGemClear). null = 게임 기본값.
 // spirits = --spirits 옵션(수호자 순서 5칸: null 또는 { id, lv, star }). 기본 null = 정령 없음(docs/spirits.md 0-5).
-export const simRules = { rainbowDef: null, spirits: null, spiritsConfig: null }; // spiritsConfig = config/spirits.json
+export const simRules = { rainbowDef: null, spirits: null, spiritsConfig: null, comboSeek: false }; // comboSeek = 봇 조합 점수(--comboseek=on, 측정 전용) // spiritsConfig = config/spirits.json
 
 export function runFloorAttempt({
   balance,
@@ -213,6 +213,7 @@ export function runFloorAttempt({
   let bossSeen = false; // 보스가 성벽 줄에 닿은 적이 있는지(progress>=1 도달).
   let bossKilled = false;
   let bossKills = 0; // T11 업적 "보스 처치"(보스 enemyDie 수)
+  let eliteKills = 0; // T11 업적 "엘리트 처치"(엘리트 enemyDie 수, 보스 제외)
   let bossKilledBeforeWall = null; // 보스가 있는 층에서만 세팅 - true면 닿기 전에 처치.
   let probeCounter = 0;
   const seenEvents = new Set();
@@ -250,6 +251,7 @@ export function runFloorAttempt({
         obstaclesConfig: obstaclesConfigForBoard ?? null,
         pick: playerCfg.pick,
         bombAware: playerCfg.bombAware,
+        comboSeek: simRules.comboSeek,
         rng: decisionRng,
         dangerColor: dangerColorIndex,
         probeSeedBase: deriveSeed(seed, floorNumber, 1000 + probeCounter),
@@ -317,6 +319,7 @@ export function runFloorAttempt({
         if (wealth) spiritGold += event.gold * spiritsConfig.roles.wealth.killGold * wealth.mul; // 소수는 층 끝에서 내림(게임의 이월과 같은 합)
         killGoldTotal += event.gold;
         score?.onKill(event.enemyType, event.rank);
+        if (event.rank === 'elite') eliteKills++;
         if (event.rank === 'boss') {
           bossKills++;
           bossKilled = true;
@@ -380,6 +383,7 @@ export function runFloorAttempt({
     bossSeen,
     bossKilled,
     bossKills,
+    eliteKills,
     wallHit: battleState.wallHit, // 성벽이 한 번이라도 맞았나(업적 "무피해 층 클리어")
     bossKilledBeforeWall,
     wallDamageByRole,

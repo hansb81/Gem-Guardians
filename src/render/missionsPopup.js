@@ -121,6 +121,12 @@ export function lineName(row) {
   if (m) return t('missions.a.combo', { a: t(`missions.gem.${m[1]}`), b: t(`missions.gem.${m[2]}`) });
   return t(`missions.a.${row.line}`);
 }
+// 업적 줄 둘째 줄: 무피해·경쟁 웨이브(첫 참가 다음부터)는 조건, 나머지는 "다음: 단계".
+export function achDesc(row, compLv) {
+  if (row.line === 'nodmg') return t('missions.desc.nodmg');
+  if (row.line === 'comp' && row.step?.id !== 'comp_first' && compLv != null) return t('missions.desc.compWave', { lv: compLv, s: stepText(row) });
+  return t('missions.next', { s: stepText(row) });
+}
 export function stepText(row) {
   const s = row.step;
   const n = s?.target;
@@ -315,14 +321,14 @@ function drawAch(m, ctx, L, v, st) {
   for (const it of L.rows) {
     const [x, y, , h] = it.r;
     if (y + h < L.view[1] || y > L.view[1] + L.view[3]) continue;
-    drawAchRow(m, ctx, it, x, y);
+    drawAchRow(m, ctx, it, x, y, v.ach);
   }
   ctx.restore();
   scrollBar(m, ctx, L);
   button(m, ctx, L.all.r, L.all.look, L.all.label, 'msnAchAll');
 }
 
-function drawAchRow(m, ctx, it, x, y) {
+function drawAchRow(m, ctx, it, x, y, ach) {
   const { row } = it;
   const r = it.r;
   if (!m._nine(ctx, `upgrade/${row.state === 'claim' ? 'card_selected' : 'card'}.png`, r)) m._panel(ctx, r, C.bg2, C.bg3);
@@ -339,8 +345,8 @@ function drawAchRow(m, ctx, it, x, y) {
   } else if (done) {
     m._text(ctx, t('missions.allSteps'), tx, y + 31, { size: 12, color: C.dim });
   } else {
-    // 무피해는 다음 단계 대신 세는 조건을 한 줄로(진행 막대에 숫자가 있다). 넘치면 글자를 줄인다.
-    const desc = row.line === 'nodmg' ? t('missions.desc.nodmg') : t('missions.next', { s: stepText(row) });
+    // 무피해·경쟁 웨이브는 다음 단계 대신 조건을 한 줄로(진행 막대에 숫자가 있다). 넘치면 글자를 줄인다.
+    const desc = achDesc(row, ach?.compLv);
     m._text(ctx, desc, tx, y + 31, { size: Math.max(9, Math.min(12, Math.floor((12 * 256) / m._measure(ctx, desc, 12)))), color: C.dim });
     if (row.state === 'unknown') m._text(ctx, t(`missions.hint.${row.stat.slice(6)}`), tx, y + 50, { size: 12, color: C.purL });
     else bar(m, ctx, [tx, y + 39, 250, 18], row.prog, row.target, `${Math.min(row.prog, row.target).toLocaleString('en-US')} / ${row.target.toLocaleString('en-US')}`);

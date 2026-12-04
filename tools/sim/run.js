@@ -36,6 +36,7 @@ async function main() {
   if (args.rainbowdef != null && !['sum', 'pershot', 'split'].includes(args.rainbowdef)) throw new Error(`--rainbowdef는 sum|pershot|split: ${args.rainbowdef}`);
   simRules.rainbowDef = args.rainbowdef ?? null;
   simRules.spiritsConfig = configs.spirits;
+  simRules.comboSeek = !!args.comboseek; // --comboseek=on: 봇이 특수 잼 조합 수에 점수(측정 전용, 기본 꺼짐)
   // --spirits=off|prog|<고정 목록>, 기본 prog(v13-3, tools/sim/spiritProg.js: 진행 테스트가 얻고·끼우고·키운다). off = 정령 커밋 전 동작.
   const spiritMode = args.spirits ?? 'prog';
   simRules.spirits = spiritMode === 'off' || spiritMode === 'prog' ? null : parseSpirits(spiritMode, configs.spirits);
@@ -77,6 +78,7 @@ async function main() {
     idleDayHours: args.idleDayHours,
     spiritStats: args.spiritstats, // --spiritstats=on(v13-8): T4 정령 골드 효율·레벨업 멈춘 이유 csv(t4spiriteff, t4spiritstat). 기본 off = 기존 출력 그대로
     stonesPerDay: args.stonesPerDay, // --stonesPerDay: 하루 정령석 수입(T4 정령 진행, 0 = 없음)
+    comboSeek: !!args.comboseek, // T11 머리말 표시용(봇 동작은 simRules.comboSeek)
     emptySpawn: args.emptySpawn ?? configs.balance.floorShape.emptySpawn ?? 'off', // 빈 전장 즉시 등장: 기본 = balance.json floorShape.emptySpawn(게임 그대로), --emptySpawn=off|on|predict로 덮어쓰기
   };
   const dateTag = todayTag();

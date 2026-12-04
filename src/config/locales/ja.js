@@ -821,7 +821,8 @@ export const ja = {
       "wchest": "{n} chests"
     },
     "desc": {
-      "nodmg": "Clear a floor with no wall damage (best floor −20 or higher)"
+      "nodmg": "Clear a floor with no wall damage (best floor −20 or higher)",
+      "compWave": "Next: {s} · Guardians fixed at Lv{lv} · pure skill"
     },
     "next": "Next: {s}",
     "allSteps": "All steps complete",
