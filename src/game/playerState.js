@@ -12,6 +12,7 @@ import { createRng } from '../core/rng.js';
 import { migrateTutorialSave } from '../tutorial/tutorial.js';
 import { normalizeMine, syncUnlocks } from '../core/mine/mine.js';
 import { normalizeStory } from '../core/story.js';
+import { normalizeMissions, normalizeAch } from '../core/missions/missions.js';
 
 // 키 v2: 상점(shop) 추가 때 올린 저장 키. 예전 키(v1)만 있으면 그걸 읽어 v2 키로 저장한다.
 // 저장 형식 버전(saveVersion)은 키와 별개 - 2 = 아이템·장착·예약·젬 스킬이 inv 묶음(docs/inventory.md 2장).
@@ -67,6 +68,9 @@ class PlayerState {
     this.mine = normalizeMine(this.mine);
     // 스토리(docs/story.md) 본 항목 - 지난 층 채우기는 config를 읽은 뒤 initStory.
     this.story = { seen: Array.isArray(this.story?.seen) ? this.story.seen : [] };
+    // 임무·업적(docs/missions.md 6-1) - 블록이 없던 저장은 빈 블록(고르기·소급은 config를 읽은 뒤 src/game/missions.js).
+    this.missions = normalizeMissions(this.missions);
+    this.ach = normalizeAch(this.ach);
     // 인앱 리뷰(docs/in-app-review.md, src/game/reviewPrompt.js). installedAt·sessions는 이 기록이 생긴 버전부터 센다.
     this.reviewPrompt = { attempts: 0, lastAttemptAt: 0, firedTriggers: [], pendingTrigger: null, ...this.reviewPrompt };
     this.installedAt ??= Date.now();
@@ -101,6 +105,8 @@ class PlayerState {
       nudges: this.nudges,
       mine: this.mine,
       story: this.story,
+      missions: this.missions,
+      ach: this.ach,
       reviewPrompt: this.reviewPrompt,
       installedAt: this.installedAt,
       sessions: this.sessions,

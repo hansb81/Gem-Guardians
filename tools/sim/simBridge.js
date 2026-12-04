@@ -25,6 +25,8 @@ export class SimBridge {
     this.stats = {
       colorCounts: Object.fromEntries(GEM_TYPES.map((g) => [g.id, 0])),
       specialsCreated: 0,
+      specialsByKind: {}, // T11 업적: 종류별(시작 부스터로 놓은 잼 제외 - 게임 src/game/missions.js와 같음)
+      combosByKind: {}, // T11 업적: 조합 종류별
       maxCascadeIndex: 0,
       cascadeSamples: [], // 스왑마다 "이 Resolution이 도달한 최대 cascadeIndex" 기록(평균 연쇄용).
       bombsDefused: 0,
@@ -57,7 +59,9 @@ export class SimBridge {
         this.stats.bombsExpired++;
       } else if (effect.type === 'specialCreate') {
         this.stats.specialsCreated++;
+        if (!effect.placed) this.stats.specialsByKind[effect.kind] = (this.stats.specialsByKind[effect.kind] ?? 0) + 1;
       } else if (effect.type === 'specialActivate' || effect.type === 'comboActivate') {
+        if (effect.type === 'comboActivate') this.stats.combosByKind[effect.comboKind] = (this.stats.combosByKind[effect.comboKind] ?? 0) + 1;
         for (const cell of effect.affected) this._specialTagged.add(keyOf(cell.row, cell.col));
         if (effect.type === 'specialActivate' && effect.kind === 'color') {
           for (const cell of effect.affected) this._rainbowTagged.add(cell.row * cols + cell.col);

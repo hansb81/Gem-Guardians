@@ -12,8 +12,9 @@ const DAYS = 8;
 // shortcut: 기획 "1~3일째"를 오늘 포함으로 읽음(오늘 출석·패스를 안 받고 나간 경우도 19·20시에 알림) - 빼려면 1부터.
 const RECENT_DAYS = 3;
 const RETURN_DAY = 7; // N6 복귀
-// 광고성 같은 날 우선순위(앞이 이김). N6는 기획 표에 없어 맨 뒤.
-const AD_ORDER = ['n4', 'n5', 'n1b', 'n1', 'n6'];
+// 광고성 같은 날 우선순위(앞이 이김). N6는 기획 표에 없어 맨 뒤. N7(일일 상자, docs/missions.md 7장)은 출석(N1) 다음 -
+// 출석을 안 받았으면 일일 임무 1번 칸도 남아 있으니 출석 알림 하나로 둘 다 알린다.
+const AD_ORDER = ['n4', 'n5', 'n1b', 'n1', 'n7', 'n6'];
 const INFO_ORDER = ['n3', 'n2'];
 
 // KST 날짜 + 시:분 -> UTC ms.
@@ -48,6 +49,7 @@ function attToday(att, today) {
  *   passes?: Record<string,{endDay:string|null, claimedDay:string|null}>, graceDays?: number,
  *   events?: {id:string, kind:string, title:any, startsAt?:number|null, endsAt?:number|null, claimed?:boolean, expired?:boolean}[],
  *   comp?: {open:boolean, hasRecord:boolean, seasonEnd:number}|null,
+ *   missions?: {day:string, dChest:boolean}|null,  일일 임무(오늘 KST) - 상자를 안 받았으면 오늘 20:00 N7
  *   localHour?: (ms:number) => number,   기기 현지 시(0~23) - 테스트가 해외 시간대를 넣는다
  *   locale?: string,
  * }} state
@@ -104,6 +106,9 @@ export function planNotifications(state, nowMs, prefs) {
           add('n1b', 'events', kstAt(day, 19), t('notify.n1b.title', { n: before + 1 }), t('notify.n1b.body', { bonus: bundleText(state.att.streakBonus) }), 'attendance');
         } else add('n1', 'events', kstAt(day, 19), t('notify.n1.title'), t('notify.n1.body'), 'attendance');
       }
+      // N7 일일 상자 20:00 - 오늘만, 하루 1번(오늘 상자를 아직 안 받음).
+      const ms = state.missions;
+      if (k === 0 && ms && ms.day === today && !ms.dChest) add('n7', 'events', kstAt(day, 20), t('notify.n7.title'), t('notify.n7.body'), 'missions');
       // N6 복귀 - 마지막 실행 7일 뒤 12:30, 1번.
       if (k === RETURN_DAY) add('n6', 'events', kstAt(day, 12, 30), t('notify.n6.title'), t('notify.n6.body'), 'menu');
     }
@@ -138,6 +143,7 @@ export function planTestNotifications(fromMs, bonus) {
     ['n4', 'events', 'event:test', t('notify.n4.title', { name: 'TEST' }), t('notify.n4.body')],
     ['n5', 'events', 'compRank', t('notify.n5.title'), t('notify.n5.body')],
     ['n6', 'events', 'menu', t('notify.n6.title'), t('notify.n6.body')],
+    ['n7', 'events', 'missions', t('notify.n7.title'), t('notify.n7.body')],
   ];
   return kinds.map(([kind, channel, route, title, body], i) => ({
     id: NOTIFY_ID_MAX - i,

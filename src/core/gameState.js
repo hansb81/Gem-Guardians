@@ -485,6 +485,7 @@ export class GameState {
         direction: null,
         color: COLORLESS,
         cascadeIndex: 1,
+        placed: true, // 아이템으로 놓음 - 임무·업적 "특수 잼 만들기"에 안 센다(src/game/missions.js)
         durationMs: ANIMATION_DURATIONS_MS.specialCreate,
       });
     });
@@ -561,6 +562,7 @@ export class GameState {
       direction: board.specials[board.index(cell.row, cell.col)].direction,
       color: board.get(cell.row, cell.col),
       cascadeIndex: 1,
+      placed: true, // 시작 부스터 - 임무·업적에 안 센다
       durationMs: ANIMATION_DURATIONS_MS.specialCreate,
     }));
     const shuffle = this.effects.find((e) => e.type === 'shuffle');

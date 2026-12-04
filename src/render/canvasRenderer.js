@@ -24,6 +24,7 @@ import { DETONATION_CONFIG } from '../config/detonation.js';
 import { TutorialRenderer } from './tutorialRenderer.js';
 import { fmt } from './shopText.js';
 import { formatNum } from './formatNum.js';
+import { MissionBand } from './missionsPopup.js';
 
 const RAINBOW = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6'];
 const DEFAULT_MAX_PARTICLES = 240;
@@ -181,6 +182,7 @@ export class CanvasRenderer {
 
     // 하단 아이템 바/조준(docs/items.md). itemAssets = { icons: Map<id, imgState>, hit: imgState }.
     this.itemBar = new ItemBarRenderer();
+    this.missionBand = new MissionBand(); // 전투 완료 띠(임무·첫 조합) - main.js가 push, hold = 스토리 대사 중
     this.itemAssets = null;
     this._itemFx = []; // 망치 번쩍 / 낫 세그먼트 - { kind, cells, ageMs }
     this.tutorial = new TutorialRenderer(); // 에셋은 main.js가 load()
@@ -446,6 +448,9 @@ export class CanvasRenderer {
     }
 
     ctx.restore();
+
+    // 임무 완료 띠 - 지역 이름 배너·스토리 대사가 떠 있는 동안은 다음 띠를 시작하지 않는다(겹치지 않게 차례로).
+    if (battleState) this.missionBand.draw(ctx, layout.battle, now, this.missionBand.hold || this._battleRenderer.floorBannerActive(now), this.assets);
 
     // 팝업(일시정지/승리/패배/탑 강화)은 화면 흔들림 영향을 받지 않도록 shake translate 밖에서 그린다.
     this._drawPopup(width, height, battleState, paused, clearReward, prepOpen, itemUi);

@@ -32,7 +32,7 @@ const SKILL_BUTTONS = [
 // 치트 켜기/끄기(?dev=1에서 오른쪽 위 버튼) - 끄면 패널을 숨기고 H/K 키와 배속을 끈다. 이 기기에만 기억(저장 키 'devCheats').
 export const devCheats = { on: true };
 
-export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerSpecialFx, triggerCombo, triggerShuffle, addSpecial, ranking = null, server = null, cloud = null, mine = null, review = null, update = null, metrics = null }) {
+export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerSpecialFx, triggerCombo, triggerShuffle, addSpecial, ranking = null, server = null, cloud = null, mine = null, review = null, update = null, metrics = null, missions = null }) {
   const panel = document.createElement('div');
   panel.style.cssText =
     'position:fixed;top:0;left:0;z-index:9999;background:rgba(0,0,0,0.75);color:#fff;' +
@@ -301,6 +301,45 @@ export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerS
     crash.textContent = '오류 내기';
     crash.onclick = () => metrics.crash();
     panel.append(show, send, crash, pre);
+  }
+
+  // 임무·업적(docs/missions.md) - 화면(C단계) 전 확인용. 상태 보기, 진행 +10, 날짜 +1일, 주 +1, 업적 전부 달성 표시, 상자·업적 받기.
+  if (missions) {
+    const pre = document.createElement('pre');
+    pre.style.cssText = 'display:none;max-height:40vh;overflow:auto;margin:0;flex-basis:100%;white-space:pre-wrap;';
+    const refresh = () => {
+      if (pre.style.display !== 'none') pre.textContent = JSON.stringify(missions.dev.state(), null, 1);
+    };
+    const btn = (label, fn) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onclick = async () => {
+        const r = await fn();
+        if (r !== undefined) {
+          b.textContent = `${label}: ${typeof r === 'object' ? r.reason ?? (r.ok ? 'ok' : '?') : r}`;
+          setTimeout(() => (b.textContent = label), 3000);
+        }
+        refresh();
+      };
+      panel.append(b);
+    };
+    btn('임무 보기', () => {
+      pre.style.display = pre.style.display === 'none' ? 'block' : 'none';
+    });
+    btn('임무 진행 +10', () => missions.dev.addAll(10));
+    btn('날짜 +1일', () => missions.dev.shiftDays(1));
+    btn('주 +1', () => missions.dev.shiftDays(7));
+    btn('업적 전부 달성', () => missions.dev.allAch(true));
+    btn('임무 골드 받기', () => {
+      const m = playerState.missions;
+      let n = 0;
+      for (const k of ['d', 'w']) m[k].forEach((_, i) => (n += missions.claimMission(k, i).ok ? 1 : 0));
+      return n;
+    });
+    btn('일일 상자', () => missions.claimServer('daily'));
+    btn('주간 상자', () => missions.claimServer('weekly'));
+    btn('업적 모두 받기', () => missions.claimServer('ach'));
+    panel.append(pre);
   }
 
   document.body.appendChild(panel);

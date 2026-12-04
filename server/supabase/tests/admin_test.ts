@@ -739,3 +739,30 @@ Deno.test("지표: summary·sizes는 viewer, exclude·note는 owner + 감사, �
   assertEquals((await rows(pg, "select action from public.admin_audit order by id")).map((r) => r.action),
     ["player.metrics_excluded", "metrics.note.set", "metrics.note.set"]);
 });
+
+// ---------- 임무·업적(docs/missions.md 6-2) ----------
+Deno.test("claims-pending: mission-claim이 만든 msn:d·msn:w·ach 줄을 돌려준다(min_build 미만 빌드에는 안 보임), 지급 확인 뒤 빠짐", async () => {
+  const pg = await setup();
+  const db = fakeDb(pg);
+  const MISSIONS = JSON.parse(await Deno.readTextFile(new URL("missions.json", cfg)));
+  const build = MISSIONS.minBuild;
+  await pg.query("update public.players set best_floor = 30 where id = $1", [A]);
+  const at = new Date().toISOString();
+  const day = (await rows(pg, "select to_char(public.save_kst_date($1::timestamptz), 'YYYY-MM-DD') d", [at]))[0].d;
+  const week = (await rows(pg, "select public.comp_season($1::timestamptz) w", [at]))[0].w;
+  const claim = (kind: string, key: unknown) =>
+    db.rpc("mission_claim", { p_player: A, p_kind: kind, p_key: key, p_conf: MISSIONS, p_build: build }) as Promise<{ data: { granted: { txId: string; bundle: unknown }[] } }>;
+  const got = [
+    ...(await claim("daily", day)).data.granted,
+    ...(await claim("weekly", week)).data.granted,
+    ...(await claim("ach", ["floor_10", "boss_5"])).data.granted,
+  ];
+  assertEquals(got.map((g) => g.txId), [`msn:d:${day}`, `msn:w:${week}`, "ach:floor_10", "ach:boss_5"]);
+  const pending = (await claimsPending(db, A, build)).claims;
+  assertEquals(pending.map((c) => c.txId).sort(), got.map((g) => g.txId).sort());
+  for (const c of pending) assertEquals(c.bundle, got.find((g) => g.txId === c.txId)!.bundle);
+  assertEquals(pending.map((c) => c.kind).sort(), ["ach", "ach", "msn", "msn"]);
+  assertEquals((await claimsPending(db, A, build - 1)).claims, []); // 옛 앱은 못 받음(버리지 않게)
+  await db.rpc("claims_granted", { p_player: A, p_tx_ids: got.map((g) => g.txId) });
+  assertEquals((await claimsPending(db, A, build)).claims, []);
+});

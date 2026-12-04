@@ -1,0 +1,209 @@
+{
+  "_doc": "일일·주간 임무 + 업적(docs/missions.md 2~4장, v1.1). 목표 숫자는 임시 - 시뮬로 다시 맞춘다(9장 D). 상자·업적 보상은 서버가 판정·지급(SQL mission_claim) - 이 파일은 server/supabase/functions/_shared/missions.json 과 같아야 한다(tests/missions.test.js가 비교). minBuild = 임무 화면(D단계)이 실제로 들어가는 앱 빌드 번호 하나 - 상자·업적 tx(msn:d·msn:w·ach)의 claims.min_build와 서버 updateRequired 판정이 이 값만 쓴다(docs/app-update.md 4-3). 그 빌드에 임무가 안 들어가면 다음 번호로 바꾼다. ev = 진행이 오르는 기기 이벤트(src/core/missions/missions.js). goldFloorMul = 임무 하나 골드 = 층 기준 골드(normalFloorReward) x 이 값, 기기 지급(tx msn:g). daily.chest.itemsByIsoDay = 월(0)~일(6) KST, 상자 = spiritStones + 그날 items. unlock(일일 고르는 순간 판정): compOpen = 경쟁 모드가 열려 있음, hotbarItem = 하단 바에 1개 이상 있는 아이템이 하나라도 있음. weekly w_boss.after = 주간을 고르는 순간 경쟁 모드가 열려 있으면 ev·target을 이것으로. achievements = 줄(line)마다 단계(steps) - 한 단계 id가 tx 'ach:{id}'. stat bestFloor = 깬 최고 층(bestFloor - 1). branch 'floor'만 서버가 players.best_floor로 목표를 확인한다.",
+  "minBuild": 17,
+  "daily": {
+    "count": 4,
+    "goldFloorMul": 1,
+    "pool": [
+      { "id": "d_login", "target": 1, "branch": "fixed", "ev": "att" },
+      { "id": "d_kills", "target": 120, "branch": "battle", "ev": "kill" },
+      { "id": "d_elite", "target": 3, "branch": "battle", "ev": "eliteBattle" },
+      { "id": "d_play", "target": 600, "branch": "battle", "ev": "playSec", "unit": "sec" },
+      { "id": "d_comp", "target": 1, "branch": "battle", "ev": "compRun", "unlock": { "compOpen": true } },
+      { "id": "d_specials", "target": 12, "branch": "puzzle", "ev": "special" },
+      { "id": "d_combo", "target": 2, "branch": "puzzle", "ev": "combo" },
+      { "id": "d_chain", "target": 5, "branch": "puzzle", "ev": "chain" },
+      { "id": "d_skill", "target": 6, "branch": "puzzle", "ev": "skill" },
+      { "id": "d_item", "target": 2, "branch": "growth", "ev": "item", "unlock": { "hotbarItem": true } },
+      { "id": "d_upgrade", "target": 3, "branch": "growth", "ev": "upgrade" },
+      { "id": "d_free", "target": 1, "branch": "growth", "ev": "free" }
+    ],
+    "chest": {
+      "spiritStones": 3,
+      "itemsByIsoDay": [
+        { "hourglass": 1 },
+        { "scythe_h": 2 },
+        { "repair": 1 },
+        { "hammer": 2 },
+        { "shuffle": 2 },
+        { "barrier": 1 },
+        { "drum": 1 }
+      ]
+    }
+  },
+  "weekly": {
+    "goldFloorMul": 3,
+    "list": [
+      { "id": "w_days", "target": 5, "ev": "dChest" },
+      { "id": "w_kills", "target": 1500, "ev": "kill" },
+      { "id": "w_specials", "target": 120, "ev": "special" },
+      { "id": "w_upgrade", "target": 20, "ev": "upgrade" },
+      { "id": "w_boss", "target": 5, "ev": "bossEnter", "after": { "compOpen": true, "ev": "compRun", "target": 3 } }
+    ],
+    "chest": { "diamonds": 40, "spiritStones": 10, "items": { "rainbow": 1 } }
+  },
+  "achievements": [
+    { "line": "floor", "branch": "floor", "stat": "bestFloor", "steps": [
+      { "id": "floor_10", "target": 10, "bundle": { "diamonds": 10 } },
+      { "id": "floor_20", "target": 20, "bundle": { "diamonds": 10 } },
+      { "id": "floor_30", "target": 30, "bundle": { "diamonds": 15 } },
+      { "id": "floor_50", "target": 50, "bundle": { "diamonds": 20 } },
+      { "id": "floor_70", "target": 70, "bundle": { "diamonds": 25 } },
+      { "id": "floor_100", "target": 100, "bundle": { "diamonds": 30 } },
+      { "id": "floor_150", "target": 150, "bundle": { "diamonds": 30 } },
+      { "id": "floor_200", "target": 200, "bundle": { "diamonds": 30 } },
+      { "id": "floor_250", "target": 250, "bundle": { "diamonds": 30 } },
+      { "id": "floor_300", "target": 300, "bundle": { "diamonds": 40 } }
+    ] },
+    { "line": "boss", "branch": "boss", "stat": "bossKills", "steps": [
+      { "id": "boss_5", "target": 5, "bundle": { "spiritStones": 5 } },
+      { "id": "boss_20", "target": 20, "bundle": { "spiritStones": 10 } },
+      { "id": "boss_50", "target": 50, "bundle": { "spiritStones": 20 } },
+      { "id": "boss_100", "target": 100, "bundle": { "spiritStones": 30 } },
+      { "id": "boss_200", "target": 200, "bundle": { "spiritStones": 40 } },
+      { "id": "boss_500", "target": 500, "bundle": { "spiritStones": 60 } }
+    ] },
+    { "line": "guard_one", "branch": "guardian", "stat": "guardMaxLevel", "steps": [
+      { "id": "guard_one_20", "target": 20, "bundle": { "diamonds": 10 } },
+      { "id": "guard_one_35", "target": 35, "bundle": { "diamonds": 20 } },
+      { "id": "guard_one_50", "target": 50, "bundle": { "diamonds": 30 } },
+      { "id": "guard_one_100", "target": 100, "bundle": { "diamonds": 10 } },
+      { "id": "guard_one_120", "target": 120, "bundle": { "diamonds": 20 } },
+      { "id": "guard_one_140", "target": 140, "bundle": { "diamonds": 30 } }
+    ] },
+    { "line": "guard_all", "branch": "guardian", "stat": "guardMinLevel", "steps": [
+      { "id": "guard_all_20", "target": 20, "bundle": { "diamonds": 20 } },
+      { "id": "guard_all_35", "target": 35, "bundle": { "diamonds": 40 } },
+      { "id": "guard_all_50", "target": 50, "bundle": { "diamonds": 60 } }
+    ] },
+    { "line": "spirit", "branch": "spirit", "stat": "spirits", "steps": [
+      { "id": "spirit_3", "target": 3, "bundle": { "spiritStones": 10 } },
+      { "id": "spirit_10", "target": 10, "bundle": { "spiritStones": 20 } },
+      { "id": "spirit_15", "target": 15, "bundle": { "spiritStones": 40 } }
+    ] },
+    { "line": "story", "branch": "story", "stat": "storySeen", "steps": [
+      { "id": "story_opening", "target": "opening", "bundle": { "diamonds": 5 } },
+      { "id": "story_ending", "target": "ending", "bundle": { "diamonds": 50, "spiritStones": 20 } }
+    ] },
+    { "line": "sp_line", "branch": "special", "stat": "sp.line", "steps": [
+      { "id": "sp_line_1", "target": 50, "bundle": { "items": { "booster_line": 2 } } },
+      { "id": "sp_line_2", "target": 500, "bundle": { "items": { "booster_line": 5 } } },
+      { "id": "sp_line_3", "target": 2000, "bundle": { "diamonds": 20 } },
+      { "id": "sp_line_4", "target": 10000, "bundle": { "spiritStones": 20 } }
+    ] },
+    { "line": "sp_box", "branch": "special", "stat": "sp.box", "steps": [
+      { "id": "sp_box_1", "target": 50, "bundle": { "items": { "hammer": 3 } } },
+      { "id": "sp_box_2", "target": 500, "bundle": { "items": { "hammer": 5 } } },
+      { "id": "sp_box_3", "target": 2000, "bundle": { "diamonds": 20 } },
+      { "id": "sp_box_4", "target": 10000, "bundle": { "spiritStones": 20 } }
+    ] },
+    { "line": "sp_bomb", "branch": "special", "stat": "sp.bomb", "steps": [
+      { "id": "sp_bomb_1", "target": 30, "bundle": { "items": { "booster_bomb": 1 } } },
+      { "id": "sp_bomb_2", "target": 300, "bundle": { "items": { "booster_bomb": 3 } } },
+      { "id": "sp_bomb_3", "target": 1000, "bundle": { "diamonds": 20 } },
+      { "id": "sp_bomb_4", "target": 5000, "bundle": { "spiritStones": 20 } }
+    ] },
+    { "line": "sp_color", "branch": "special", "stat": "sp.color", "steps": [
+      { "id": "sp_color_1", "target": 10, "bundle": { "items": { "rainbow": 1 } } },
+      { "id": "sp_color_2", "target": 100, "bundle": { "items": { "rainbow": 3 } } },
+      { "id": "sp_color_3", "target": 500, "bundle": { "diamonds": 20 } },
+      { "id": "sp_color_4", "target": 2000, "bundle": { "spiritStones": 20 } }
+    ] },
+    { "line": "combo_line_line", "branch": "combo", "stat": "combo.line_line", "steps": [
+      { "id": "combo_line_line_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_line_line_master", "target": 30, "bundle": { "items": { "booster_line": 3 } } }
+    ] },
+    { "line": "combo_line_bomb", "branch": "combo", "stat": "combo.line_bomb", "steps": [
+      { "id": "combo_line_bomb_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_line_bomb_master", "target": 30, "bundle": { "items": { "booster_bomb": 2 } } }
+    ] },
+    { "line": "combo_bomb_bomb", "branch": "combo", "stat": "combo.bomb_bomb", "steps": [
+      { "id": "combo_bomb_bomb_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_bomb_bomb_master", "target": 20, "bundle": { "items": { "booster_bomb": 2 } } }
+    ] },
+    { "line": "combo_box_box", "branch": "combo", "stat": "combo.box_box", "steps": [
+      { "id": "combo_box_box_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_box_box_master", "target": 30, "bundle": { "items": { "hammer": 5 } } }
+    ] },
+    { "line": "combo_box_line", "branch": "combo", "stat": "combo.box_line", "steps": [
+      { "id": "combo_box_line_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_box_line_master", "target": 20, "bundle": { "items": { "booster_line": 3 } } }
+    ] },
+    { "line": "combo_box_bomb", "branch": "combo", "stat": "combo.box_bomb", "steps": [
+      { "id": "combo_box_bomb_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_box_bomb_master", "target": 20, "bundle": { "items": { "booster_bomb": 2 } } }
+    ] },
+    { "line": "combo_line_color", "branch": "combo", "stat": "combo.line_color", "steps": [
+      { "id": "combo_line_color_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_line_color_master", "target": 10, "bundle": { "items": { "rainbow": 2 } } }
+    ] },
+    { "line": "combo_bomb_color", "branch": "combo", "stat": "combo.bomb_color", "steps": [
+      { "id": "combo_bomb_color_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_bomb_color_master", "target": 10, "bundle": { "items": { "rainbow": 2 } } }
+    ] },
+    { "line": "combo_box_color", "branch": "combo", "stat": "combo.box_color", "steps": [
+      { "id": "combo_box_color_first", "target": 1, "bundle": { "diamonds": 5 } },
+      { "id": "combo_box_color_master", "target": 5, "bundle": { "items": { "rainbow": 2 } } }
+    ] },
+    { "line": "combo_color_color", "branch": "combo", "stat": "combo.color_color", "steps": [
+      { "id": "combo_color_color_first", "target": 1, "bundle": { "diamonds": 10 } },
+      { "id": "combo_color_color_master", "target": 3, "bundle": { "diamonds": 30 } }
+    ] },
+    { "line": "combo_all", "branch": "combo", "stat": "comboKinds", "steps": [
+      { "id": "combo_all", "target": 10, "bundle": { "diamonds": 30 } }
+    ] },
+    { "line": "kills", "branch": "battle", "stat": "kills", "steps": [
+      { "id": "kills_1000", "target": 1000, "bundle": { "spiritStones": 5 } },
+      { "id": "kills_5000", "target": 5000, "bundle": { "spiritStones": 10 } },
+      { "id": "kills_20000", "target": 20000, "bundle": { "spiritStones": 20 } },
+      { "id": "kills_100000", "target": 100000, "bundle": { "diamonds": 10 } }
+    ] },
+    { "line": "elite", "branch": "battle", "stat": "elites", "steps": [
+      { "id": "elite_50", "target": 50, "bundle": { "spiritStones": 5 } },
+      { "id": "elite_200", "target": 200, "bundle": { "spiritStones": 10 } },
+      { "id": "elite_700", "target": 700, "bundle": { "spiritStones": 20 } }
+    ] },
+    { "line": "nodmg", "branch": "battle", "stat": "noDmg", "steps": [
+      { "id": "nodmg_10", "target": 10, "bundle": { "spiritStones": 5 } },
+      { "id": "nodmg_50", "target": 50, "bundle": { "spiritStones": 10 } },
+      { "id": "nodmg_200", "target": 200, "bundle": { "spiritStones": 20 } }
+    ] },
+    { "line": "skill", "branch": "play", "stat": "skills", "steps": [
+      { "id": "skill_100", "target": 100, "bundle": { "spiritStones": 5 } },
+      { "id": "skill_1000", "target": 1000, "bundle": { "spiritStones": 10 } },
+      { "id": "skill_5000", "target": 5000, "bundle": { "spiritStones": 20 } }
+    ] },
+    { "line": "item", "branch": "play", "stat": "items", "steps": [
+      { "id": "item_30", "target": 30, "bundle": { "items": { "hammer": 3 } } },
+      { "id": "item_200", "target": 200, "bundle": { "items": { "scythe_h": 3 } } },
+      { "id": "item_1000", "target": 1000, "bundle": { "items": { "rainbow": 2 } } }
+    ] },
+    { "line": "chain", "branch": "play", "stat": "chainBest", "steps": [
+      { "id": "chain_5", "target": 5, "bundle": { "spiritStones": 5 } },
+      { "id": "chain_10", "target": 10, "bundle": { "spiritStones": 10 } },
+      { "id": "chain_12", "target": 12, "bundle": { "diamonds": 15 } }
+    ] },
+    { "line": "comp", "branch": "comp", "stat": "compBestWave", "steps": [
+      { "id": "comp_first", "target": 1, "bundle": { "diamonds": 10 } },
+      { "id": "comp_wave_12", "target": 12, "bundle": { "diamonds": 20 } },
+      { "id": "comp_wave_16", "target": 16, "bundle": { "diamonds": 30 } },
+      { "id": "comp_wave_20", "target": 20, "bundle": { "diamonds": 20 } },
+      { "id": "comp_wave_25", "target": 25, "bundle": { "diamonds": 30 } }
+    ] },
+    { "line": "season", "branch": "comp", "stat": "compWeeks", "steps": [
+      { "id": "season_4", "target": 4, "bundle": { "spiritStones": 10 } },
+      { "id": "season_12", "target": 12, "bundle": { "spiritStones": 20 } },
+      { "id": "season_26", "target": 26, "bundle": { "spiritStones": 40 } }
+    ] },
+    { "line": "dchest", "branch": "steady", "stat": "dChests", "steps": [
+      { "id": "dchest_7", "target": 7, "bundle": { "spiritStones": 10 } },
+      { "id": "dchest_30", "target": 30, "bundle": { "spiritStones": 20 } },
+      { "id": "dchest_100", "target": 100, "bundle": { "spiritStones": 40 } }
+    ] },
+    { "line": "wchest", "branch": "steady", "stat": "wChests", "steps": [
+      { "id": "wchest_4", "target": 4, "bundle": { "diamonds": 5 } },
+      { "id": "wchest_12", "target": 12, "bundle": { "diamonds": 10 } },
+      { "id": "wchest_52", "target": 52, "bundle": { "diamonds": 20 } }
+    ] }
+  ]
+}

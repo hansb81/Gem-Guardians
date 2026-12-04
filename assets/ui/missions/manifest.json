@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "scale": 2,
+  "note": "임무 팝업 그림(docs/missions.md 7장, src/render/missionsPopup.js). 파일을 넣고 files에 이름·크기를 적으면 자동으로 쓰인다(없으면 회색 자리 표시). native 1x, 화면 2배 정수 배율. slice = 9-slice 사방 px. 이름 목록은 README.md.",
+  "files": {
+    "ach_boss": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_chain": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_combo": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_comp": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_elite": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_floor": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_guardian": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_item": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_kills": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_nodmg": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_skill": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_special": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_spirit": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_story": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_streak": {
+      "w": 24,
+      "h": 24
+    },
+    "ach_unknown": {
+      "w": 24,
+      "h": 24
+    },
+    "cat_boss": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_chain": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_combo": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_comp": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_elite": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_floor": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_guardian": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_item": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_kills": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_nodmg": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_skill": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_special": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_spirit": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_story": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_streak": {
+      "w": 16,
+      "h": 16
+    },
+    "cat_unknown": {
+      "w": 16,
+      "h": 16
+    },
+    "chest_daily_closed": {
+      "w": 42,
+      "h": 42
+    },
+    "chest_daily_open": {
+      "w": 42,
+      "h": 42
+    },
+    "chest_weekly_closed": {
+      "w": 48,
+      "h": 48
+    },
+    "chest_weekly_open": {
+      "w": 48,
+      "h": 48
+    },
+    "m_d_chain": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_combo": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_comp": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_elite": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_free": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_item": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_kills": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_login": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_play": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_skill": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_specials": {
+      "w": 24,
+      "h": 24
+    },
+    "m_d_upgrade": {
+      "w": 24,
+      "h": 24
+    },
+    "m_w_boss": {
+      "w": 24,
+      "h": 24
+    },
+    "m_w_days": {
+      "w": 24,
+      "h": 24
+    }
+  }
+}

@@ -111,7 +111,7 @@ export function tintSheet(img, maskColors, ramp) {
 // onProgress(loadedCount, totalCount)를 받아 로드 진행률을 알려준다.
 // 반환값: CanvasRenderer.setAssets()에 그대로 꽂아 쓸 수 있는 형태.
 export async function loadAssets(onProgress) {
-  const [manifest, gemManifest, effectsConfig, sfxManifest, towerManifest, statueManifest, uiManifest, menuUiManifest, uiFont, obstacleManifest, effectFxManifest, bgManifest, enemiesConfig, summonManifest, skillManifest, shopUiManifest, rankingUiManifest, monsterFxManifest, guardianFxManifest, guardianAtkManifest, spiritManifest] = await Promise.all([
+  const [manifest, gemManifest, effectsConfig, sfxManifest, towerManifest, statueManifest, uiManifest, menuUiManifest, uiFont, obstacleManifest, effectFxManifest, bgManifest, enemiesConfig, summonManifest, skillManifest, shopUiManifest, rankingUiManifest, missionsUiManifest, monsterFxManifest, guardianFxManifest, guardianAtkManifest, spiritManifest] = await Promise.all([
     fetchJson('assets/manifest.json'),
     fetchJson('assets/gems/manifest.json'),
     fetchJson('src/config/effects.json'),
@@ -129,6 +129,7 @@ export async function loadAssets(onProgress) {
     fetchJson('assets/skills/manifest.json'),
     fetchJson('assets/ui/shop/manifest.json'),
     fetchJson('assets/ui/ranking/manifest.json'),
+    fetchJson('assets/ui/missions/manifest.json'), // 임무 팝업 - files에 적힌 그림만(없으면 자리 표시)
     fetchJson('assets/effects/monster/manifest.json'),
     fetchJson('assets/guardians/fx/manifest.json'),
     fetchJson('assets/guardians/fx/attack_manifest.json'),
@@ -220,6 +221,12 @@ export async function loadAssets(onProgress) {
     const path = `ranking/${name}.png`;
     const slice = meta.slice3h ? [meta.slice3h.left, 0, meta.slice3h.right, 0] : meta.slice ? [meta.slice, meta.slice, meta.slice, meta.slice] : undefined;
     uiManifest.assets[path] = { ...meta, slice };
+    jobs.push({ bucket: 'ui', key: path, src: `assets/ui/${path}` });
+  }
+  // 임무 팝업(assets/ui/missions) - files[name] -> 키 "missions/<name>.png". slice(숫자) = 사방 같은 9-slice.
+  for (const [name, meta] of Object.entries(missionsUiManifest.files ?? {})) {
+    const path = `missions/${name}.png`;
+    uiManifest.assets[path] = { ...meta, slice: meta.slice ? [meta.slice, meta.slice, meta.slice, meta.slice] : undefined };
     jobs.push({ bucket: 'ui', key: path, src: `assets/ui/${path}` });
   }
   for (const [variant, relPath] of Object.entries(uiFont.variants ?? {})) {
