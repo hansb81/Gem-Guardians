@@ -51,7 +51,8 @@ export async function detail(root, { id, query }) {
   const r = await call('player.get', { id });
   if (!r.ok) return root.replaceChildren(h('div.red', reasonText(r)));
   const p = r.player;
-  const reload = () => detail(root, { id, query });
+  // 탭은 replaceState로 해시만 바꾸므로 query를 매번 해시에서 다시 읽는다.
+  const reload = () => detail(root, { id, query: new URLSearchParams(location.hash.split('?')[1] ?? '') });
   const tab = TABS.includes(query.get('tab')) ? query.get('tab') : '요약';
   const body = h('div');
   const tabs = h('div.tabs', TABS.map((t) => h('button', {
