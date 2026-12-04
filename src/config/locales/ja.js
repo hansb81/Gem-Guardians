@@ -734,6 +734,7 @@ export const ja = {
     "allClaim": "Claim All ({n})",
     "allClaimNone": "Nothing to claim",
     "fail": "Couldn't claim. Please try again later.",
+    "updateRequired": "Please update the app to claim",
     "m": {
       "d_login": "Claim the attendance reward",
       "d_kills": "Defeat enemies",

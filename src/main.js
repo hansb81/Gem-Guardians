@@ -1893,7 +1893,7 @@ function routeFromNotification(route) {
 async function missionAction(action) {
   if (action === 'msnOffline') {
     audio.play('gem_swap_fail');
-    mainMenuScreen.showToast(t('missions.offline'));
+    mainMenuScreen.showToast(t('missions.offline'), false, true);
     return;
   }
   let res;
@@ -1907,7 +1907,9 @@ async function missionAction(action) {
   if (reward) rewardPopup.show(reward);
   else {
     audio.play('gem_swap_fail');
-    mainMenuScreen.showToast(t(res.reason === 'offline' ? 'missions.offline' : 'missions.fail'));
+    // 서버가 앱 빌드를 거절(updateRequired, config/missions.json minBuild)하면 업데이트 안내. 임무 팝업 위라 위쪽에.
+    const key = res.reason === 'offline' ? 'missions.offline' : res.reason === 'updateRequired' ? 'missions.updateRequired' : 'missions.fail';
+    mainMenuScreen.showToast(t(key), false, true);
   }
 }
 // grant delta 여러 개 -> 하나(숫자는 더하고 정령 목록은 잇는다).
