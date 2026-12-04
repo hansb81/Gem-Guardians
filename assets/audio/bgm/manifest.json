@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "tracks": {
     "bgm_title": {
       "files": {
@@ -56,7 +56,8 @@
       "fadeOutMs": 800,
       "scenes": [
         "ingame"
-      ]
+      ],
+      "theme": "temple"
     },
     "bgm_boss": {
       "files": {
@@ -76,6 +77,74 @@
       "scenes": [
         "ingame-boss"
       ]
+    },
+    "bgm_crypt": {
+      "files": {
+        "ogg": "bgm_crypt.ogg",
+        "mp3": "bgm_crypt.mp3"
+      },
+      "loop": true,
+      "loopStartSec": 0,
+      "loopEndSec": 78.367347,
+      "loopEndFrames": 3456000,
+      "sampleRate": 44100,
+      "bpm": 98,
+      "bars": 32,
+      "volume": 1.0,
+      "fadeInMs": 1000,
+      "fadeOutMs": 800,
+      "scenes": [
+        "ingame"
+      ],
+      "theme": "crypt"
+    },
+    "bgm_tomb": {
+      "files": {
+        "ogg": "bgm_tomb.ogg",
+        "mp3": "bgm_tomb.mp3"
+      },
+      "loop": true,
+      "loopStartSec": 0,
+      "loopEndSec": 71.111111,
+      "loopEndFrames": 3136000,
+      "sampleRate": 44100,
+      "bpm": 108,
+      "bars": 32,
+      "volume": 1.0,
+      "fadeInMs": 1000,
+      "fadeOutMs": 800,
+      "scenes": [
+        "ingame"
+      ],
+      "theme": "tomb"
+    },
+    "bgm_lava": {
+      "files": {
+        "ogg": "bgm_lava.ogg",
+        "mp3": "bgm_lava.mp3"
+      },
+      "loop": true,
+      "loopStartSec": 0,
+      "loopEndSec": 80.0,
+      "loopEndFrames": 3528000,
+      "sampleRate": 44100,
+      "bpm": 120,
+      "bars": 40,
+      "volume": 1.0,
+      "fadeInMs": 1000,
+      "fadeOutMs": 800,
+      "scenes": [
+        "ingame"
+      ],
+      "theme": "lava"
     }
-  }
+  },
+  "ingameByTheme": {
+    "temple": "bgm_battle",
+    "crypt": "bgm_crypt",
+    "tomb": "bgm_tomb",
+    "lava": "bgm_lava",
+    "abyss": "bgm_battle"
+  },
+  "ingameNote": "Normal floors: track = ingameByTheme[background theme of the floor] (same lookup as assets/backgrounds manifest: themeOrder[floor((f-1)/10) % 5]). Boss floors: bgm_boss. abyss has no own track yet -> bgm_battle."
 }

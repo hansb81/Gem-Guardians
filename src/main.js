@@ -16,7 +16,7 @@ import { BattleController } from './game/battleController.js';
 import { playerState } from './game/playerState.js';
 import { setupDevPanel, devCheats } from './game/devPanel.js';
 import { setupSfxTestPanel } from './game/sfxTestPanel.js';
-import { audio, bgmForScene } from './audio/AudioManager.js';
+import { audio, bgmForScene, setBgmBackgrounds } from './audio/AudioManager.js';
 import { ANIMATION_DURATIONS_MS } from './config/animation.js';
 import { computeScreenFit, FRAME_LOGICAL_W } from './render/screenFit.js';
 import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
@@ -163,8 +163,11 @@ let bossSeen = false; // 이 층에서 살아 있는 보스를 봤는지 - 보�
 function playGameBgm(crossfadeMs) {
   const floor = controller?.currentFloor;
   audio.playBgm(bgmForScene('game', floor), { crossfadeMs });
-  // 보스 바로 전 층(9층대)에서 보스 곡을 미리 받는다.
-  if (floor && (floor.floor + 1) % controller.balance.floorShape.bossEvery === 0) audio.preloadBgm('bgm_boss');
+  // 보스 바로 전 층(9층대)에서 보스 곡과 다음 구간 첫 층 곡을 미리 받는다.
+  if (floor && (floor.floor + 1) % controller.balance.floorShape.bossEvery === 0) {
+    audio.preloadBgm('bgm_boss');
+    audio.preloadBgm(bgmForScene('game', { floor: floor.floor + 2 }));
+  }
 }
 // 메뉴 <-> 인게임 화면 전환 페이드 - { phase: 'out'|'in', elapsedMs, halfMs, onBlack }. 검게
 // 덮고(out) 완전히 검은 프레임에 onBlack()으로 scene을 바꾼 뒤 다시 밝혀 온다(in).
@@ -2498,6 +2501,7 @@ Promise.all([
 ])
   .then(([assets]) => {
     renderer.setAssets(assets);
+    setBgmBackgrounds(assets.bgManifest);
     titleScreen.uiAssets = assets;
     assetsReady = true;
     renderer.tutorial.load();
