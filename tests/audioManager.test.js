@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { AudioManager, pickFile, bgmForScene } from '../src/audio/AudioManager.js';
+import { AudioManager, pickFile, bgmForScene, setBgmBackgrounds } from '../src/audio/AudioManager.js';
 import { initStorage, storage } from '../src/platform/storage.js';
 import { getFloor } from '../src/core/balance/floorGen.js';
 
@@ -165,16 +165,29 @@ test('playBgm: suspended면 예약만 하고, unlock()의 resume 직후 마지�
   delete globalThis.AudioContext;
 });
 
-test('bgmForScene: 타이틀/메뉴, 10·20층은 보스 곡, 나머지 층은 일반 곡', () => {
+test('bgmForScene: 타이틀/메뉴, 보스 층은 보스 곡, 일반 층은 배경 테마 곡(50층마다 반복)', () => {
   const load = (name) => JSON.parse(readFileSync(join(__dirname, '..', 'config', name), 'utf8'));
   const [B, E, O, F] = ['balance.json', 'enemies.json', 'obstacles.json', 'floors.json'].map(load);
   const floor = (f) => getFloor(B, E, O, F, f);
+  const asset = (p) => JSON.parse(readFileSync(join(__dirname, '..', 'assets', ...p), 'utf8'));
+  new AudioManager().setBgmManifest(asset(['audio', 'bgm', 'manifest.json']));
+  setBgmBackgrounds(asset(['backgrounds', 'manifest.json']));
   assert.equal(bgmForScene('title'), 'bgm_title');
   assert.equal(bgmForScene('menu', floor(10)), 'bgm_menu');
-  assert.equal(bgmForScene('game', floor(10)), 'bgm_boss');
-  assert.equal(bgmForScene('game', floor(20)), 'bgm_boss');
-  for (const f of [1, 9, 11, 19, 21]) assert.equal(bgmForScene('game', floor(f)), 'bgm_battle', `floor ${f}`);
+  for (const f of [10, 20, 30]) assert.equal(bgmForScene('game', floor(f)), 'bgm_boss', `floor ${f}`);
+  const want = { 1: 'bgm_battle', 11: 'bgm_crypt', 25: 'bgm_tomb', 39: 'bgm_lava', 45: 'bgm_battle', 51: 'bgm_battle', 61: 'bgm_crypt' };
+  for (const [f, key] of Object.entries(want)) assert.equal(bgmForScene('game', floor(Number(f))), key, `floor ${f}`);
   assert.equal(bgmForScene('shop'), null); // 메뉴 안 화면은 지금 곡을 잇는다.
+  setBgmBackgrounds(null); // 배경 manifest가 없으면 일반 곡
+  assert.equal(bgmForScene('game', floor(11)), 'bgm_battle');
+});
+
+test('preloadBgm: 디코드 캐시는 최근 3곡만, 들리는 곡은 안 버린다', () => {
+  const audio = new AudioManager();
+  audio.setBgmManifest({ tracks: {} });
+  audio._bgmKey = 'a';
+  for (const k of ['a', 'b', 'c', 'b', 'd']) audio.preloadBgm(k);
+  assert.deepEqual([...audio._bgmBuffers.keys()], ['a', 'b', 'd']); // c가 가장 오래됨(b는 다시 불러 최근)
 });
 
 test('pauseFor/resumeFor: 사유별로 세어 겹쳐도 마지막 resume 때만 BGM이 돌아온다', () => {

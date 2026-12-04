@@ -5,6 +5,7 @@
 // 에셋 로드/디코드가 실패해도 throw하지 않는다 - 소리만 없고 게임은 그대로 진행한다.
 import { storage } from '../platform/storage.js';
 import { platform, PLATFORM_ID } from '../platform/index.js';
+import { pickBackgroundSheetName } from '../config/backgroundSheet.js';
 
 // Android WebView: 한 번 지지직거리기 시작하면 재실행 전까지 안 낫는다(내부 테스트 AAB, 2026-11-19).
 // 그래서 버퍼를 키우고(latencyHint), 백그라운드·광고에서 돌아올 때 resume 대신 AudioContext를 새로 만든다.
@@ -13,13 +14,26 @@ const ANDROID = PLATFORM_ID === 'android' || PLATFORM_ID === 'onestore';
 const DEFAULTS = { sfxVolume: 0.8, bgmVolume: 0.6 };
 const SFX_DIR = 'assets/sfx';
 const BGM_DIR = 'assets/audio/bgm';
+const BGM_CACHE = 3; // 디코드된 곡(수 MB씩)은 최근 3곡만 들고 있는다.
+
+// 일반 층 곡 = bgm manifest.ingameByTheme[배경 테마]. 테마는 배경 시트와 같은 함수로 고른다.
+// bg는 assets/backgrounds/manifest.json(main이 에셋 로드 뒤 넣는다), byTheme은 bgm manifest를 받을 때 채운다.
+// 둘 중 하나라도 없으면 bgm_battle.
+const bgmThemes = { bg: null, byTheme: null };
+export function setBgmBackgrounds(bgManifest) {
+  bgmThemes.bg = bgManifest?.themeOrder ? bgManifest : null;
+}
 
 // 씬 -> 곡 key. floor는 controller.currentFloor(floorGen 결과) - 보스 층 판정은 floor.tag 그대로.
 // 상점·설정 같은 메뉴 안 화면은 null(지금 곡을 이어서 튼다).
 export function bgmForScene(scene, floor) {
   if (scene === 'title') return 'bgm_title';
   if (scene === 'menu') return 'bgm_menu';
-  if (scene === 'game') return floor?.tag === 'boss' ? 'bgm_boss' : 'bgm_battle';
+  if (scene === 'game') {
+    if (floor?.tag === 'boss') return 'bgm_boss';
+    const theme = floor && bgmThemes.bg ? pickBackgroundSheetName(bgmThemes.bg, floor.floor).theme : null;
+    return bgmThemes.byTheme?.[theme] ?? 'bgm_battle';
+  }
   return null;
 }
 
@@ -71,23 +85,28 @@ export class AudioManager {
   // 테스트/외부 주입용. 없으면 첫 playBgm/preloadBgm 때 manifest.json을 받는다.
   setBgmManifest(manifest) {
     this._bgmTrackMap = manifest?.tracks ?? {};
+    bgmThemes.byTheme = manifest?.ingameByTheme ?? null;
     this._bgmTracks = Promise.resolve(this._bgmTrackMap);
   }
 
   bgmTracks() {
     this._bgmTracks ??= fetch(`${BGM_DIR}/manifest.json`)
       .then((r) => r.json())
-      .then((m) => (this._bgmTrackMap = m.tracks ?? {}))
+      .then((m) => {
+        bgmThemes.byTheme = m.ingameByTheme ?? null;
+        return (this._bgmTrackMap = m.tracks ?? {});
+      })
       .catch(() => ({}));
     return this._bgmTracks;
   }
 
   // 받아서 디코드(캐시). ogg 먼저, 못 열면 mp3. 실패하면 null(그 곡만 무음).
+  // 캐시는 최근에 preload/play한 BGM_CACHE곡만 - 들리는 곡·들려야 할 곡은 넘쳐도 안 버린다.
   preloadBgm(key) {
-    if (!this._bgmBuffers.has(key)) {
-      this._bgmBuffers.set(
-        key,
-        this.bgmTracks().then(async (tracks) => {
+    let p = this._bgmBuffers.get(key);
+    if (p) this._bgmBuffers.delete(key); // 맨 뒤(가장 최근)로
+    else
+      p = this.bgmTracks().then(async (tracks) => {
           const cfg = tracks[key];
           const ctx = this._context();
           if (!cfg || !ctx) return null;
@@ -98,17 +117,22 @@ export class AudioManager {
               const res = await fetch(`${BGM_DIR}/${file}`);
               if (!res.ok) continue;
               const buf = await ctx.decodeAudioData(await res.arrayBuffer());
-              this._bgmDecoded.set(key, buf);
+              if (this._bgmBuffers.has(key)) this._bgmDecoded.set(key, buf); // 받는 사이 밀려났으면 안 남긴다.
               return buf;
             } catch {
               // 이 브라우저가 ogg를 못 연다 - mp3로.
             }
           }
           return null;
-        })
-      );
+        });
+    this._bgmBuffers.set(key, p);
+    for (const k of this._bgmBuffers.keys()) {
+      if (this._bgmBuffers.size <= BGM_CACHE) break;
+      if (k === key || k === this._bgmKey || k === this._bgmCur?.key) continue;
+      this._bgmBuffers.delete(k);
+      this._bgmDecoded.delete(k);
     }
-    return this._bgmBuffers.get(key);
+    return p;
   }
 
   // 같은 key가 이미 재생(또는 예약) 중이면 아무것도 안 한다. 아니면 지금 곡에서 crossfadeMs로
