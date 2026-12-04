@@ -153,6 +153,17 @@ Deno.test("summary는 서버가 계산(기기가 보낸 summary 무시), 이상�
   assertEquals(z.s, { bestFloor: 0, floor: 0, diamonds: 0, gold: 0, towerSum: 3, tutorialDone: false });
 });
 
+Deno.test("summary gold는 9e15로 자른다(1e15 이상도 0이 아님), 다른 필드는 1e15 이상이면 0 그대로", async () => {
+  const pg = await setup();
+  const g = async (d: string) => ((await rows(pg, `select public.save_summary('${d}'::jsonb) s`))[0].s as Record<string, unknown>);
+  assertEquals((await g('{"gold":2e15,"diamonds":2e15}')).gold, 2e15);
+  assertEquals((await g('{"gold":2e15,"diamonds":2e15}')).diamonds, 0);
+  assertEquals((await g('{"gold":5e17}')).gold, 9e15);
+  assertEquals((await g('{"gold":123.9}')).gold, 123);
+  assertEquals((await g('{"gold":-1}')).gold, 0);
+  assertEquals((await g('{"gold":"5"}')).gold, 0);
+});
+
 Deno.test("다른 플레이어 save는 못 읽음(save-get은 내 것만, 앱 JWT는 표 직접 못 읽음)", async () => {
   const pg = await setup();
   await put(pg, A, { baseRev: 0 });

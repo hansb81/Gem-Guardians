@@ -43,16 +43,19 @@ test('bossHpMulAt: softWallAdd는 1~100층에서만 더하고 101층 이후 같�
   assert.equal(bossHpMulAt(B, 130), 0.9);
 });
 
-test('bossHpMulAt: cycleMulByBand(v13-9)는 그 100층 구간만 cycleMul을 바꾸고 101-200층·키 없는 구간은 cycleMul', () => {
+test('bossHpMulAt: cycleMulByBand(v13-9)는 층 이하 가장 큰 구간 키 값, 첫 키 전(101-200층)은 cycleMul', () => {
   const B = bal({ cycleMul: 0.9, cycleMulByBand: { _doc: 'x', 201: 0.8, 401: 1.1 } });
   assert.equal(bossHpMulAt(B, 180), 0.8 * 0.9);
   assert.equal(bossHpMulAt(B, 200), 0.76 * 0.9);
   assert.equal(bossHpMulAt(B, 201), 0.8); // 1-100층 1번 자리 키 없음 -> 1.0 x 0.8
   assert.equal(bossHpMulAt(B, 280), 0.8 * 0.8);
   assert.equal(bossHpMulAt(B, 300), 0.76 * 0.8);
-  assert.equal(bossHpMulAt(B, 380), 0.8 * 0.9); // 301 키 없음
+  assert.equal(bossHpMulAt(B, 380), 0.8 * 0.8); // 301 키 없음 -> 201 값 유지
   assert.equal(bossHpMulAt(B, 480), 0.8 * 1.1);
   assert.equal(bossHpMulAt(B, 250), 0.8); // 50 키 없음(150 직접 키는 150층만)
+  assert.equal(bossHpMulAt(B, 501), 1.1); // 마지막 키(401) 뒤도 그 값
+  assert.equal(bossHpMulAt(B, 980), 0.8 * 1.1);
+  assert.equal(bossHpMulAt(bal({ cycleMul: 0.9, cycleMulByBand: { _doc: 'x' } }), 501), 0.9); // 숫자 키 없음 -> cycleMul
 });
 
 test('wallDmgRaw: dmgGrowthAfter200(v13-9)은 201층부터만, 200층까지는 그대로', () => {

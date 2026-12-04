@@ -4,6 +4,7 @@
 import {
   ITEM_CAP, HOTBAR_LEN, LOG_MAX, normalizeInv, addCapped, nextSkillLevel, equipInto, swapInto, RETIRED_ITEMS,
 } from '../core/inventory/inventory.js';
+import { capGold } from '../core/economy/economy.js';
 import { grantSpirit, levelUpCost, equipSpiritInto, ensureStartSpirit, bossSpiritBundle, bossSpiritTx, START_SPIRIT_TX } from '../core/spirits/spirits.js';
 
 const OK = Object.freeze({ ok: true, reason: null });
@@ -353,7 +354,7 @@ export class Inventory {
   _applyBundle(bundle = {}) {
     const d = {};
     if (bundle.gold) {
-      this.wallet.gold += bundle.gold;
+      this.wallet.gold = capGold(this.wallet.gold + bundle.gold);
       d.gold = bundle.gold;
     }
     if (bundle.diamonds) {

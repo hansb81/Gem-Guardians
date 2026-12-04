@@ -3,6 +3,10 @@
 
 import { getFloor, unitStats } from '../balance/floorGen.js';
 
+// 지갑 골드 상한 - Number.MAX_SAFE_INTEGER(9.007e15)보다 작게(서버 save_gold와 같은 값). 더할 때·불러올 때 이 함수로 자른다.
+export const GOLD_MAX = 9e15;
+export const capGold = (gold) => (gold > GOLD_MAX ? GOLD_MAX : gold); // 상한만 - 나머지 값은 그대로 둔다
+
 // 탑 공격력 = baseAtk x atkGrowthPerLevel^(레벨-1).
 export function towerAttack(balance, level) {
   const { baseAtk, atkGrowthPerLevel } = balance.tower;

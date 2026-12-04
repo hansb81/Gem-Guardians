@@ -272,8 +272,10 @@ def boss_hp_mul_at(B, f):
         return t.get(str(f), 1) + m.get('softWallAdd', {}).get(str(f), 0)
     if str(f) in t:
         return t[str(f)]
-    band = str((f - 1) // 100 * 100 + 1)  # v13-9 cycleMulByBand: key = band start floor
-    return t.get(str((f - 1) % 100 + 1), 1) * m.get('cycleMulByBand', {}).get(band, m.get('cycleMul', 1))
+    # v13-9 cycleMulByBand: largest numeric key <= f (kept after the last key), else cycleMul
+    bands = [int(k) for k in m.get('cycleMulByBand', {}) if k.isdigit() and int(k) <= f]
+    mul = m['cycleMulByBand'][str(max(bands))] if bands else m.get('cycleMul', 1)
+    return t.get(str((f - 1) % 100 + 1), 1) * mul
 
 
 def unit_stats(B, E, floor, spawn):

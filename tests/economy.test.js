@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { towerAttack, towerLevelCost, maxTowerLevelUps, evenTowerLevelUps, clearBonus } from '../src/core/economy/economy.js';
+import { towerAttack, towerLevelCost, maxTowerLevelUps, evenTowerLevelUps, clearBonus, capGold, GOLD_MAX } from '../src/core/economy/economy.js';
 
 const balance = {
   tower: { baseAtk: 10, atkGrowthPerLevel: 1.05, maxLevel: 200, levelCost: { base: 20, growth: 1.06 } },
@@ -58,4 +58,11 @@ test('evenTowerLevelUps: 가장 낮은 석상부터 골고루, 골드 모자라�
   assert.deepEqual(evenTowerLevelUps(balance, [3, 3], c(3) - 1), { levels: [3, 3], cost: 0, count: 0 });
   const capped = { tower: { ...balance.tower, maxLevel: 2 } };
   assert.deepEqual(evenTowerLevelUps(capped, [2, 1], 1e12).levels, [2, 2]);
+});
+
+test('capGold: GOLD_MAX(9e15, 안전 정수 아래)를 넘으면 상한, 아래는 그대로', () => {
+  assert.ok(GOLD_MAX < Number.MAX_SAFE_INTEGER);
+  assert.equal(capGold(GOLD_MAX + 1e12), GOLD_MAX);
+  assert.equal(capGold(GOLD_MAX), GOLD_MAX);
+  assert.equal(capGold(123), 123);
 });

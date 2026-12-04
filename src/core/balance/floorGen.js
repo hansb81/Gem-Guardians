@@ -72,15 +72,22 @@ function pickWeighted(rng, items) {
 // 보스 HP 층 배율(floorShape.bossMul). 그 층 키가 있으면 그 값. 101층부터 키가 없으면 보스 순서가 10층마다 같은 자리로
 // 다시 돌므로 1~100층의 같은 자리 값(((f-1) % 100) + 1) x cycleMul, 그 키도 없으면 1.0 x cycleMul. 1~100층에서 키가 없으면 1.0.
 // softWallAdd(v13-sw 소프트 벽)는 1~100층에서만 더한다 - 101층 이후 같은 자리 규칙은 hpMulByFloor만 쓴다.
-// cycleMulByBand(v13-9): 키 = 100층 구간 시작 층(201·301·...), 그 구간은 cycleMul 대신 이 값. 키가 없는 구간은 cycleMul.
+// cycleMulByBand(v13-9): 키 = 100층 구간 시작 층(201·301·...). 층보다 작거나 같은 가장 큰 키의 값을 cycleMul 대신 쓴다
+// (마지막 키 뒤 구간도 그 값 유지). 그런 키가 없으면(101-200층 등) cycleMul.
 const BOSS_CYCLE_FLOORS = 100; // floors.json 범위 = 보스 10종 x 10층 한 바퀴
 export function bossHpMulAt(B, f) {
   const m = B.floorShape.bossMul;
   const t = m.hpMulByFloor ?? {};
   if (f <= BOSS_CYCLE_FLOORS) return (t[f] ?? 1) + (m.softWallAdd?.[f] ?? 0);
   if (t[f] != null) return t[f];
-  const band = Math.floor((f - 1) / BOSS_CYCLE_FLOORS) * BOSS_CYCLE_FLOORS + 1;
-  return (t[((f - 1) % BOSS_CYCLE_FLOORS) + 1] ?? 1) * (m.cycleMulByBand?.[band] ?? m.cycleMul ?? 1);
+  return (t[((f - 1) % BOSS_CYCLE_FLOORS) + 1] ?? 1) * (bandMul(m.cycleMulByBand, f) ?? m.cycleMul ?? 1);
+}
+
+// 층 f 이하인 가장 큰 숫자 키의 값(_doc 등 숫자 아닌 키는 무시), 없으면 undefined.
+function bandMul(byBand, f) {
+  let best = 0;
+  for (const k in byBand) if (+k <= f && +k > best) best = +k;
+  return best ? byBand[best] : undefined;
 }
 
 // 몬스터 id -> 역할 스탯 + 몬스터 자체 덮어쓰기(hp/def/travelTime/wallDmg/gold/threat/weight/unlockFloor).
