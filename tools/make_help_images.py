@@ -81,7 +81,8 @@ def tiles(canvas, x0, y0, n, pitch):
 
 def save(name, canvas):
     OUT.mkdir(parents=True, exist_ok=True)
-    canvas = canvas.crop(canvas.getbbox())
+    if name != 'status.png':  # 아이콘 띠는 칸 위치가 규칙이라 그대로 둔다
+        canvas = canvas.crop(canvas.getbbox())
     canvas.save(OUT / name)
     print(name, canvas.size)
 
@@ -234,7 +235,26 @@ def items():
     return c
 
 
+# ---- 8. 상태 아이콘 줄(세로 띠, 칸 10x10): 감속, 독, 경직, 표식, 표식x2 ----
+# 그림 한 장이 아니라 문단마다 한 칸씩 왼쪽에 3배로 그린다(mainMenuScreen HELP.icon*). 칸 크기가 규칙이라 자르지 않는다.
+def status():
+    c = Image.new('RGBA', (10, 50))
+    for i in range(5):  # status_icons 8x8 프레임 순서 그대로
+        paste(c, frame('skills/sheets/status_icons.png', i, 8), 1, i * 10 + 1)
+    return c
+
+
+# ---- 9. 보스 면역·약점: 윗줄 = 다섯 색 면역, 아랫줄 = 다섯 색 약점. 작아서 2배로 키워 저장(화면 4배) ----
+def marks():
+    c = Image.new('RGBA', (57, 22))
+    for f in (0, 1):  # boss_icons: 0 면역, 1 약점. skillFx.drawBossIcons와 같은 겹침: 젬 (1,1), 아이콘 (0,0)
+        for i, col in enumerate(['red', 'blue', 'yellow', 'green', 'purple']):
+            paste(c, mini(col), i * 12 + 1, f * 13 + 1)
+            paste(c, frame('skills/sheets/boss_icons.png', f, 9), i * 12, f * 13)
+    return c.resize((114, 44), Image.NEAREST)
+
+
 if __name__ == '__main__':
     for name, fn in [('puzzle.png', puzzle), ('specials.png', specials), ('combos.png', combos), ('battle.png', battle),
-                     ('skills.png', skills), ('obstacles.png', obstacles), ('items.png', items)]:
+                     ('skills.png', skills), ('obstacles.png', obstacles), ('items.png', items), ('status.png', status), ('marks.png', marks)]:
         save(name, fn())
