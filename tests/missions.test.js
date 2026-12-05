@@ -375,7 +375,7 @@ test('팝업 배치: 일일 4줄은 스크롤 없이 패널 안(안내 줄이 �
   assert.equal(resetText(3 * 86400e3 + 7 * 3600e3 + 12 * 60e3, true), '월요일 초기화까지 3일 07:12');
 });
 
-test('완료 띠: 1.5초씩 차례로, 다른 띠가 떠 있으면 시작 안 함', () => {
+test('완료 띠: 2.2초씩 차례로, 다른 띠가 떠 있으면 시작 안 함', () => {
   const b = new MissionBand();
   const ctx = { save() {}, restore() {}, fillRect() {}, measureText: () => ({ width: 10 }), set font(_) {}, fillText() {}, strokeText() {} };
   const rect = { x: 0, y: 0, width: 540, height: 300 };
@@ -385,10 +385,10 @@ test('완료 띠: 1.5초씩 차례로, 다른 띠가 떠 있으면 시작 안 �
   assert.equal(b._cur, null); // 막힘
   b.draw(ctx, rect, 100, false, null);
   assert.equal(b._cur.text, 'a');
-  b.draw(ctx, rect, 1500, false, null);
+  b.draw(ctx, rect, 2200, false, null);
   assert.equal(b._cur.text, 'a');
-  b.draw(ctx, rect, 1601, false, null);
+  b.draw(ctx, rect, 2301, false, null);
   assert.equal(b._cur.text, 'b');
-  b.draw(ctx, rect, 3200, false, null);
+  b.draw(ctx, rect, 4600, false, null);
   assert.equal(b.active, false);
 });

@@ -397,8 +397,11 @@ export function missionsPointerDown(m, x, y, st) {
 }
 
 // ---------- 전투 완료 띠 ----------
-// 위쪽 작은 띠 1.5초. 여러 개면 순서대로, 지역 이름 배너(battleRenderer floor banner)가 떠 있는 동안은 기다린다.
-const BAND_MS = 1500;
+// 전투 영역 위쪽 작은 띠 2.2초(위에서 내려와 살짝 튕기며 멈춤). 여러 개면 순서대로, 지역 이름 배너(battleRenderer floor banner)가 떠 있는 동안은 기다린다.
+const BAND_MS = 2200;
+const BAND_IN_MS = 260; // 내려오며 나타남
+const BAND_OUT_MS = 320; // 흐려지며 사라짐
+const BAND_DROP = 22; // 내려오는 거리(basis px)
 const BAND_MAX = 6; // 쌓인 띠가 너무 많으면 오래된 것부터 버린다
 export class MissionBand {
   constructor() {
@@ -424,16 +427,21 @@ export class MissionBand {
       this._cur = { ...this._q.shift(), start: now };
     }
     const k = rect.width / 540;
-    const p = (now - this._cur.start) / BAND_MS;
-    const alpha = p < 0.1 ? p / 0.1 : p > 0.85 ? (1 - p) / 0.15 : 1;
+    const ms = now - this._cur.start;
+    const alpha = ms < BAND_IN_MS ? ms / BAND_IN_MS : ms > BAND_MS - BAND_OUT_MS ? (BAND_MS - ms) / BAND_OUT_MS : 1;
+    // easeOutBack - 제자리보다 10%쯤 더 내려갔다가 돌아온다.
+    const u = Math.min(1, ms / BAND_IN_MS) - 1;
+    const drop = (2.70158 * u * u * u + 1.70158 * u * u) * BAND_DROP * k;
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.font = getFontString(14 * k);
     const tw = ctx.measureText(this._cur.text).width;
-    const w = Math.min(rect.width - 16 * k, Math.max(320 * k, tw + 40 * k));
-    const h = 38 * k;
-    const x = Math.round(rect.x + (rect.width - w) / 2);
-    const y = Math.round(rect.y + rect.height * 0.3 - (p < 0.1 ? (1 - p / 0.1) * 8 * k : 0));
+    // 좌우 여백을 정수로 잡고 폭을 거기서 구한다 - 띠 가운데가 화면 가운데와 정확히 같다(폭을 먼저 잡으면 0.5px 어긋날 수 있다).
+    const margin = Math.round((rect.width - Math.min(rect.width - 16 * k, Math.max(320 * k, tw + 40 * k))) / 2);
+    const w = rect.width - margin * 2;
+    const h = Math.round(38 * k);
+    const x = rect.x + margin;
+    const y = Math.round(rect.y + rect.height * 0.3 + drop);
     const path = `missions/${this._cur.ach ? 'band_ach' : 'band'}.png`;
     const st = getUi(assets, path);
     const slice = getUiMeta(assets, path)?.slice;
@@ -449,7 +457,8 @@ export class MissionBand {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = this._cur.ach ? C.purL : C.goldL;
-    drawText(ctx, this._cur.text, x + w / 2, y + h / 2, { outline: true, outlineColor: C.outline, outlineWidth: Math.max(1, 1.5 * k) });
+    // +1.5k: Galmuri11은 baseline 'middle'에서 글자가 14px 기준 1.5px 위로 치우친다(실측).
+    drawText(ctx, this._cur.text, x + w / 2, y + h / 2 + 1.5 * k, { outline: true, outlineColor: C.outline, outlineWidth: Math.max(1, 1.5 * k) });
     ctx.restore();
   }
 }
