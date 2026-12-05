@@ -190,8 +190,8 @@ const SETTINGS = {
 };
 // 도움말 팝업(카드 왼쪽 위 기준, 카드 480x820). 본문은 locale의 menu.help.pages(쪽마다 { title, image?, body: [문단] }).
 // image = assets/ui/help/<이름>.png(tools/make_help_images.py로 만든 설명 그림, 원본 1px = 화면 2px).
-// 튜토리얼 다시 보기 버튼은 docs/tutorial.md 5장대로 도움말 화면에 둔다.
 // icons = 세로 아이콘 띠(칸 iconCell px 정사각). 문단 i의 첫 줄 왼쪽에 i번째 칸을 그리고 본문을 iconIndent만큼 들여 쓴다(칸보다 뒤 문단은 아이콘 없음).
+// 튜토리얼 다시 보기 버튼은 docs/tutorial.md 5장대로 도움말 화면에 둔다.
 const HELP = {
   headY: 100,
   bodyX: 30,
@@ -202,10 +202,10 @@ const HELP = {
   textSize: 14,
   imageScale: 2,
   imageGap: 24, // 그림 아래 ~ 첫 줄 가운데
-  prev: [30, 690, 130, 46],
   iconCell: 10,
   iconScale: 3,
   iconIndent: 40,
+  prev: [30, 690, 130, 46],
   next: [320, 690, 130, 46],
   replay: [30, 750, 205, 46],
   story: [245, 750, 205, 46], // 이야기 다시 보기(docs/story.md) - 본 것이 없으면 흐리게
@@ -1934,6 +1934,10 @@ export class MainMenuScreen {
       drawImageSnapped(ctx, pic.img, offsetX + (cx + (cw - w) / 2) * k, offsetY + y * k, w * k, h * k);
       y += h + HELP.imageGap;
     }
+    const strip = page.icons ? this._helpImage(page.icons) : null;
+    const indent = page.icons ? HELP.iconIndent : 0;
+    let para = 0;
+    let first = true;
     for (const line of this._helpLines(ctx, page)) {
       if (line === null) {
         y += HELP.paraGap;
@@ -1947,6 +1951,9 @@ export class MainMenuScreen {
         const d = c * HELP.iconScale;
         drawImageSnapped(ctx, strip.img, 0, para * c, c, c, offsetX + (cx + HELP.bodyX) * k, offsetY + (y - HELP.lineH / 2) * k, d * k, d * k);
       }
+      first = false;
+      this._text(ctx, line, cx + HELP.bodyX + indent, y, { size: HELP.textSize });
+      y += HELP.lineH;
     }
 
     const last = pages.length - 1;
@@ -1986,19 +1993,12 @@ export class MainMenuScreen {
     }
     ctx.restore();
     const row = this.updateRow();
-    const strip = page.icons ? this._helpImage(page.icons) : null;
-    const indent = page.icons ? HELP.iconIndent : 0;
-    let para = 0;
-    let first = true;
     if (row) {
       const b = ABOUT_UPD.btn;
       this._text(ctx, t('menu.updateRecommend.row', { version: row }), cx + ABOUT_UPD.textX, cy + ABOUT_UPD.textY, { size: 14, color: COLORS.title });
       this._drawButton(ctx, [cx + b[0], cy + b[1], b[2], b[3]], 'aboutUpd', 'btn_primary', t('menu.updateRecommend.ok'));
     }
     if (this.server) this._drawAboutNet(ctx, card);
-      first = false;
-      this._text(ctx, line, cx + HELP.bodyX + indent, y, { size: HELP.textSize });
-      y += HELP.lineH;
   }
 
   // 회원 번호 칸 + [복사](게임 정보·계정 팝업 공용). c·cp = 카드 왼쪽 위 기준 rect.
