@@ -56,7 +56,7 @@ PC 브라우저 기준(폭 1200 이상), 휴대폰에서는 한 줄로 쌓이게
    - [미리보기] → "OOO 외 N명에게 다이아 500, 망치 5 / 우편 / 만료 12-13" 확인창 → [보내기]
 5. **우편함** — 보낸 우편 목록(개인·전체), 받은 사람 수, 만료, [회수]. **[전체 발송]** 은 여기서만 (§5-3 2단계 확인).
 6. **결제** — `v_purchases_recent` 필터(마켓·상태·기간), 주문번호 검색, 환불 목록(`v_refunds`), 일별 매출(`v_sales_daily`). 실제 정산은 마켓 정산서가 기준이라는 안내 한 줄.
-7. **쿠폰** — `v_coupon_stats` 목록, [새 쿠폰](공용 코드) / [일회용 묶음 만들기](개수 → CSV 다운로드), [끄기/켜기]. 번들 검사는 기존 `coupon_bundle_ok` 그대로.
+7. **쿠폰** — `v_coupon_stats` 목록, [새 쿠폰](공용 코드) / [일회용 묶음 만들기](개수 → CSV 다운로드), [끄기/켜기], [수정](캠페인의 코드 전부 - 제목·보상·끝나는 날·플랫폼·메모, 코드가 하나면 전체 한도도. 이미 받은 사람은 받을 때 보상 그대로), [삭제](한 번도 안 쓰인 것만 - 쓰인 쿠폰은 끄기만). 번들 검사는 기존 `coupon_bundle_ok` 그대로.
 8. **로그·감사** — `server_log`(level·source·기간 필터), `admin_audit`(누가 언제 무엇을, 전·후 값).
 9. **랭킹**(2026-11-27 추가, 비정상 계정 찾기) — 일반 최고 층 / 경쟁 시즌 순위 상위 100~500명. 게임 순위표와 달리 숨김·정지·탈퇴도 포함해 상태 칸에 표시. 가입→도달 시간·층당 초·save 요약(탑 합·다이아·골드)·플랫폼. action `rank.list {mode, seasonId?, limit, hiddenOnly}`(viewer).
 
@@ -173,6 +173,7 @@ admin_grants(id bigserial, at, admin_id, mode 'mail'|'direct', bundle jsonb, rea
 | `mail.broadcast` {requestId, bundle, title, expiresAt, reason, confirm:"전체 발송"} | owner | player_id null 우편 |
 | `purchase.list` {filters} / `purchase.regrant` {id, reason} | viewer / owner | 결제 목록 / 미지급 결제를 `iap:` 원래 txId 그대로 claims에 넣어 복구(이중 지급 없음) |
 | `coupon.list` / `coupon.create` / `coupon.batch` / `coupon.toggle` | viewer / owner | 기존 coupon_* RPC 사용 (service_role 실행 권한 부여) |
+| `coupon.get` / `coupon.update` / `coupon.delete` | viewer / owner / owner | coupons 표 직접(마이그레이션 없음). 삭제는 uses 0인 묶음만(`couponUsed`) |
 | `log.list` / `audit.list` | viewer | 필터 조회 |
 
 - 모든 owner action: `requestId`(페이지가 만든 uuid) 필수 → `admin_audit.request_id unique`로 더블클릭·재시도 중복 방지.

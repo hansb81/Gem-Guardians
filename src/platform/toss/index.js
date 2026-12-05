@@ -122,10 +122,10 @@ const platform = {
     Object.assign(this.caps, {
       iap: f.iap && supported(IAP.createOneTimePurchaseOrder),
       autoRestore: f.iap && supported(IAP.getCompletedOrRefundedOrders),
-      ads: f.ads && fullScreenOk,
+      ads: f.ads && !!cfg.ads.interstitial && fullScreenOk, // id 없으면 끔(안 쓰는 광고는 빈 문자열)
       rewarded: f.rewarded && fullScreenOk,
       mineAds: f.mineAds !== false,
-      banner: f.banner && supported(TossAds.initialize) && supported(TossAds.attachBanner),
+      banner: f.banner && !!cfg.ads.banner && supported(TossAds.initialize) && supported(TossAds.attachBanner),
       leaderboard: f.leaderboard && supported(Game.setLeaderboardScore) && supported(Game.openLeaderboard),
       haptics: f.haptics,
     });

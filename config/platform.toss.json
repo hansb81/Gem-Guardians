@@ -1,12 +1,12 @@
 {
-  "_doc": "토스 미니앱(앱인토스) 빌드 설정 - src/platform/toss가 읽는다. 값은 전부 placeholder: 콘솔에서 받은 값으로 바꾼다. features = 기능 스위치(false면 그 기능을 숨김, 토스 앱 버전이 지원 안 해도 숨김). 광고 id는 실제 id - 개발 서버(import.meta.env.DEV)에선 어댑터가 ait-ad-test-* 테스트 id로 바꾼다(실제 id로 개발 테스트 금지). rewardedBy = 위치별 보상형(없는 위치는 rewarded). mineAds = 광산 광고 가속(토스는 끔 - 상점·이어하기만). 이벤트 팝업 배너는 토스에서 안 씀. appName은 apps-in-toss.config.ts도 이 값을 읽는다.",
+  "_doc": "토스 미니앱(앱인토스) 빌드 설정 - src/platform/toss가 읽는다. 값은 전부 placeholder: 콘솔에서 받은 값으로 바꾼다. features = 기능 스위치(false면 그 기능을 숨김, 토스 앱 버전이 지원 안 해도 숨김). 광고 id는 실제 id - 개발 서버(import.meta.env.DEV)에선 어댑터가 토스 테스트 id로 바꾼다(실제 id로 개발 테스트 금지). 안 쓰는 광고(전면·배너)는 빈 문자열 - 테스트 id 문자열을 여기 적으면 번들에 들어가 심사에서 반려된다. rewardedBy = 위치별 보상형(없는 위치는 rewarded). mineAds = 광산 광고 가속(토스는 끔 - 상점·이어하기만). 이벤트 팝업 배너는 토스에서 안 씀. appName은 apps-in-toss.config.ts도 이 값을 읽는다.",
   "appName": "gemguardians",
   "features": { "iap": true, "ads": true, "banner": false, "rewarded": true, "mineAds": false, "leaderboard": true, "haptics": true, "coupon": false },
   "ads": {
-    "interstitial": "ait-ad-test-interstitial-id",
+    "interstitial": "",
     "rewarded": "ait.v2.live.fd85a4687f784beb",
     "rewardedBy": { "shop": "ait.v2.live.5e1bde34e9144e2d", "revive": "ait.v2.live.fd85a4687f784beb" },
-    "banner": "ait-ad-test-banner-id",
+    "banner": "",
     "bannerHeight": 102
   }
 }

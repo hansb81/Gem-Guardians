@@ -85,7 +85,7 @@ function fakeDb(pg: PGlite) {
   const from = (table: string) => {
     const where: string[] = [];
     const args: unknown[] = [];
-    let cols = "*", order = "", limit = "", op: "select" | "update" | "insert" = "select", patch: Record<string, unknown> = {};
+    let cols = "*", order = "", limit = "", op: "select" | "update" | "insert" | "delete" = "select", patch: Record<string, unknown> = {};
     let returning = false, counting = false;
     const p = (v: unknown) => (args.push(val(v)), `$${args.length}`);
     const sql = () => {
@@ -94,6 +94,7 @@ function fakeDb(pg: PGlite) {
         const set = Object.entries(patch).map(([k, v]) => `${col(k)} = ${p(v)}`).join(", ");
         return `update public.${table} set ${set}${w}${returning ? ` returning ${cols}` : ""}`;
       }
+      if (op === "delete") return `delete from public.${table}${w}${returning ? ` returning ${cols}` : ""}`;
       if (op === "insert") {
         const ks = Object.keys(patch);
         return `insert into public.${table} (${ks.map(col).join(", ")}) values (${ks.map((k) => p(patch[k])).join(", ")})`;
@@ -112,13 +113,14 @@ function fakeDb(pg: PGlite) {
     };
     const b = {
       select(c = "*", o: { head?: boolean } = {}) {
-        if (op === "update") returning = true;
+        if (op !== "select") returning = true;
         if (o.head) counting = true;
         cols = c;
         return b;
       },
       eq: (c: string, v: unknown) => (where.push(`${col(c)} = ${p(v)}`), b),
       gte: (c: string, v: unknown) => (where.push(`${col(c)} >= ${p(v)}`), b),
+      gt: (c: string, v: unknown) => (where.push(`${col(c)} > ${p(v)}`), b),
       lt: (c: string, v: unknown) => (where.push(`${col(c)} < ${p(v)}`), b),
       is: (c: string, v: null) => (where.push(`${col(c)} is ${v === null ? "null" : String(v)}`), b),
       in: (c: string, v: unknown[]) => (where.push(`${col(c)} = any(${p(v)})`), b),
@@ -133,6 +135,7 @@ function fakeDb(pg: PGlite) {
       order: (c: string, o: { ascending?: boolean } = {}) => ((order = ` order by ${col(c)} ${o.ascending === false ? "desc" : "asc"}`), b),
       limit: (n: number) => ((limit = ` limit ${Number(n)}`), b),
       update: (r: Record<string, unknown>) => ((op = "update"), (patch = r), b),
+      delete: () => ((op = "delete"), b),
       insert: (r: Record<string, unknown>) => ((op = "insert"), (patch = r), run()),
       maybeSingle: async () => {
         const r = await run();
@@ -512,6 +515,37 @@ Deno.test("쿠폰: service_role로 만들기·묶음·끄기, 같은 requestId�
   await pg.query("select * from public.coupon_batch('svc', 1, 'a', 'b', '{\"gold\":1}', null)");
   await pg.query("select public.admin_dashboard()");
   await pg.exec("reset role");
+});
+
+Deno.test("쿠폰 수정·삭제: 묶음 전체 수정(한도는 키가 있을 때만), 잘못된 번들 거절, 쓰인 쿠폰은 삭제 거절, viewer 못 씀", async () => {
+  const pg = await setup();
+  const mk = (code: string) => w({ action: "coupon.create", code, title: { ko: "a", en: "b" }, bundle: { diamonds: 10 }, maxUses: 5 });
+  await call(pg, "owner", mk("EDIT1"));
+  await call(pg, "owner", mk("USED1"));
+  await pg.exec("update public.coupons set uses = 1 where code = 'USED1'");
+  const got = await call(pg, "viewer", { action: "coupon.get", campaign: "EDIT1" });
+  assertEquals((got.coupon as { bundle: unknown; max_uses: number }).bundle, { diamonds: 10 });
+  assertEquals((await call(pg, "viewer", { action: "coupon.get", campaign: "NOPE" })).reason, "notFound");
+
+  const upd = (extra: Record<string, unknown>) =>
+    w({ action: "coupon.update", campaign: "EDIT1", title: { ko: "새 제목", en: "New" }, bundle: { diamonds: 30, items: { hammer: 1 } }, endsAt: "2027-02-01T00:00:00Z", platforms: ["android"], note: "n", ...extra });
+  assertEquals((await call(pg, "viewer", upd({}))).ok, false, "viewer는 못 씀");
+  assertEquals((await call(pg, "owner", upd({}))).ok, true);
+  const [row] = await rows(pg, "select title_ko, bundle, max_uses, platforms, note from public.coupons where code = 'EDIT1'");
+  assertEquals(row, { title_ko: "새 제목", bundle: { diamonds: 30, items: { hammer: 1 } }, max_uses: 5, platforms: ["android"], note: "n" });
+  assertEquals((await call(pg, "owner", upd({ maxUses: null }))).ok, true);
+  assertEquals((await rows(pg, "select max_uses from public.coupons where code = 'EDIT1'"))[0].max_uses, null);
+  assertEquals((await call(pg, "owner", upd({ bundle: { diamonds: 999999 } }))).reason, "badRequest", "표 check(coupon_bundle_ok)");
+  assertEquals((await call(pg, "owner", upd({ title: { ko: "", en: "x" } }))).reason, "badRequest");
+  assertEquals((await call(pg, "owner", upd({ platforms: ["nope"] }))).reason, "badRequest");
+  assertEquals((await call(pg, "owner", upd({ maxUses: 0 }))).reason, "badRequest");
+
+  assertEquals((await call(pg, "owner", w({ action: "coupon.delete", campaign: "USED1" }))).reason, "couponUsed");
+  assertEquals((await call(pg, "viewer", w({ action: "coupon.delete", campaign: "EDIT1" }))).ok, false);
+  assertEquals((await call(pg, "owner", w({ action: "coupon.delete", campaign: "EDIT1" }))).ok, true);
+  assertEquals((await rows(pg, "select code from public.coupons order by code")).map((r) => r.code), ["USED1"]);
+  assertEquals((await rows(pg, "select action from public.admin_audit where action in ('coupon.update', 'coupon.delete') order by id")).map((r) => r.action),
+    ["coupon.update", "coupon.update", "coupon.delete"]);
 });
 
 Deno.test("권한: anon·authenticated는 새 표·admin_* 함수 못 씀", async () => {

@@ -365,6 +365,54 @@ export const ACTIONS: Record<string, Action> = {
     },
   },
 
+  // {campaign} -> 수정 폼에 채울 값(묶음은 코드가 모두 같은 값이라 한 줄만).
+  "coupon.get": {
+    role: "viewer",
+    run: async ({ body, db }) => {
+      const campaign = str(body.campaign, 40);
+      if (!campaign) return fail("badRequest");
+      const row = must(await db.from("coupons").select("title_ko, title_en, bundle, ends_at, max_uses, platforms, note")
+        .eq("campaign", campaign).limit(1).maybeSingle());
+      return row ? { ok: true, coupon: row } : fail("notFound");
+    },
+  },
+
+  // {campaign, title:{ko,en}, bundle, endsAt, platforms?, note?, maxUses?} - 묶음 전체 수정. 이미 받은 사람은 그대로(claims에 받을 때 번들).
+  // maxUses는 키가 있을 때만 바꾼다(일회용 묶음은 코드마다 1이라 페이지가 안 보낸다). 번들 검사 = 표의 check(coupon_bundle_ok).
+  "coupon.update": {
+    role: "owner", write: true,
+    run: (ctx) => {
+      const b = ctx.body;
+      const campaign = str(b.campaign, 40);
+      const title = (b.title ?? {}) as { ko?: unknown; en?: unknown };
+      const ko = str(title.ko, 100), en = str(title.en, 100);
+      const platforms = b.platforms ?? null;
+      const maxOk = b.maxUses == null || (Number.isSafeInteger(b.maxUses) && (b.maxUses as number) >= 1);
+      if (!campaign || !ko || !en || !maxOk || !(platforms === null || (Array.isArray(platforms) && platforms.every((p) => EVENT_PLATFORMS.includes(p))))) {
+        return Promise.resolve(fail("badRequest"));
+      }
+      return auditWrite(ctx, "coupon.update", `campaign:${campaign}`, () =>
+        ctx.db.from("coupons").update({
+          title_ko: ko, title_en: en, bundle: b.bundle ?? null, ends_at: tsOrNull(b.endsAt), platforms, note: str(b.note, 2000),
+          ...("maxUses" in b ? { max_uses: b.maxUses ?? null } : {}),
+        }).eq("campaign", campaign).select("code"));
+    },
+  },
+
+  // {campaign} - 한 번도 안 쓰인 묶음만 지운다(쓰인 것은 끄기만 - 사용 기록을 남긴다).
+  "coupon.delete": {
+    role: "owner", write: true,
+    run: async (ctx) => {
+      const campaign = str(ctx.body.campaign, 40);
+      if (!campaign) return fail("badRequest");
+      const used = must(await ctx.db.from("coupons").select("code").eq("campaign", campaign).gt("uses", 0).limit(1)) as unknown[];
+      if (used.length) return fail("couponUsed");
+      // uses = 0 조건을 한 번 더: 확인과 삭제 사이에 쓰인 코드는 남는다.
+      return auditWrite(ctx, "coupon.delete", `campaign:${campaign}`, () =>
+        ctx.db.from("coupons").delete().eq("campaign", campaign).eq("uses", 0).select("code"));
+    },
+  },
+
   // 이벤트(docs/events.md). 목록 + 받은 사람 수(claims event:{id}).
   "event.list": {
     role: "viewer",
