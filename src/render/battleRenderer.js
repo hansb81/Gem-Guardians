@@ -71,6 +71,7 @@ function rankOutline(img, color) {
 }
 
 const ENEMY_LANE_COUNT = 3;
+const BOSS_LANE_ORDER = [1, 2, 0]; // 가운데, 하단, 상단(줄 0이 맨 위)
 // 같은 줄 안에서 적마다 발 y를 위아래로 흩는 범위(원본 px, 그리기 배율을 곱함). boss = 대형 보스 포함(데이터에 따로 구분 없음).
 // 줄(lane)과 마찬가지로 렌더 전용 - core·판정·시뮬·리플레이엔 y가 없다. ?jitter=0 / ?jitter=8 로 바꿔 비교(main.js).
 export const LANE_JITTER = { enabled: true, normal: 5, elite: 3, boss: 0 };
@@ -1262,11 +1263,24 @@ export class BattleRenderer {
     return { x, y: this._enemyFootY(track, enemy) };
   }
 
+  // 보스 줄: 살아 있는 다른 보스가 안 쓰는 줄을 가운데 -> 하단 -> 상단 순으로. 다 찼으면 가운데.
+  _bossLane() {
+    for (const lane of BOSS_LANE_ORDER) {
+      let taken = false;
+      for (const c of this._laneCache.values()) {
+        if (c.lane === lane && c.enemy.rank === 'boss' && c.enemy.state === 'alive') { taken = true; break; }
+      }
+      if (!taken) return lane;
+    }
+    return BOSS_LANE_ORDER[0];
+  }
+
   // 적 id별 줄 번호·흩기(원본 px) 캐시 - 처음 볼 때 한 번만 해시. 흩기 범위가 바뀌면(디버그 토글) 그 값만 다시 계산.
   _laneEntry(enemy) {
     let c = this._laneCache.get(enemy.id);
     if (!c) {
-      c = { enemy, lane: hashLane(String(enemy.id), ENEMY_LANE_COUNT), u: jitter01(enemy.id), range: -1, off: 0, footY: 0, seen: 0 };
+      const lane = enemy.rank === 'boss' ? this._bossLane() : hashLane(String(enemy.id), ENEMY_LANE_COUNT);
+      c = { enemy, lane, u: jitter01(enemy.id), range: -1, off: 0, footY: 0, seen: 0 };
       this._laneCache.set(enemy.id, c);
     }
     c.enemy = enemy;
