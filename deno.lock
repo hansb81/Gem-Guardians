@@ -79,5 +79,29 @@
       }
     }
   },
-  "remote": {}
+  "remote": {},
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@apps-in-toss/web-framework@^3.10.0",
+        "npm:@capacitor-community/admob@^8.3.0",
+        "npm:@capacitor-community/in-app-review@^8.0.0",
+        "npm:@capacitor/android@^8.6.0",
+        "npm:@capacitor/app@^8.1.2",
+        "npm:@capacitor/assets@^4.0.0",
+        "npm:@capacitor/cli@^8.6.0",
+        "npm:@capacitor/core@^8.6.0",
+        "npm:@capacitor/haptics@^8.0.2",
+        "npm:@capacitor/local-notifications@^8.3.1",
+        "npm:@capacitor/preferences@^8.0.1",
+        "npm:@capawesome/capacitor-app-update@^8.1.1",
+        "npm:@capgo/capacitor-social-login@8.7.9",
+        "npm:@revenuecat/purchases-capacitor@^14.1.0",
+        "npm:@supabase/supabase-js@^2.119.0",
+        "npm:gray-matter@^4.0.3",
+        "npm:playwright@^1.65.0",
+        "npm:vite@^8.3.6"
+      ]
+    }
+  }
 }
