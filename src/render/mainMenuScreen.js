@@ -101,6 +101,7 @@ const POPUP_SIZES = {
   event: [520, 640], // 폭 520 = 360dp 폰에서 320dp 배너(basis 480)+여백이 들어가게. 이벤트 목록은 스크롤, 광고 칸은 아래 고정.
   eventDetail: [500, 660], // 광고 없음(main.js syncPopupBanner는 popup === 'event'일 때만)
   mail: [400, 180],
+  mailDetail: [500, 480], // 공지 우편 전체 글(목록 줄은 두 줄까지만)
   exit: [400, 240],
   coupon: [400, 312],
   saveConflict: [480, 470], // [취소](L2)·[나중에]가 있으면 CONFLICT_CANCEL_H 더
@@ -324,6 +325,7 @@ export class MainMenuScreen {
     this._aboutScroll = 0; // 게임 정보 본문 스크롤(basis px).
     this._eventScroll = 0; // 이벤트 목록 스크롤(basis px).
     this._mailScroll = 0; // 우편 목록 스크롤(basis px).
+    this._mailDetailId = null; // 전체 글 팝업에 띄운 공지 우편 id
     this._mailWrap = new Map(); // 공지 우편 id -> { text, lines } (_mailTitleLines)
     this._noticeScroll = 0; // 안내(notice) 상세 본문 스크롤(basis px).
     // 이벤트 목록(docs/events.md) - serverUi가 hello·event-list 결과(EventService.list)로 채운다.
@@ -741,8 +743,9 @@ export class MainMenuScreen {
 
     const [cx, cy, cw] = card;
     // 문장(48x48)을 윗변 가운데에 반쯤 걸쳐서. 전용 문장이 없는 팝업은 설정 문장을 쓴다. 제목은 금색 #f2d264.
-    const own = ['mode', 'coupon', 'attendance', 'event', 'mail', 'missions'].includes(this.popup);
-    const emblem = `menu/emblem_${own ? this.popup : 'settings'}.png`;
+    const pk = this._popupKey();
+    const own = ['mode', 'coupon', 'attendance', 'event', 'mail', 'missions'].includes(pk);
+    const emblem = `menu/emblem_${own ? pk : 'settings'}.png`;
     if (!this._sprite(ctx, emblem, cx + cw / 2 - 24, cy - 24)) this._sprite(ctx, 'menu/emblem_settings.png', cx + cw / 2 - 24, cy - 24);
     const title = this.popup === 'missions' ? t('missions.title') : t(`menu.${this._popupKey()}.title`);
     this._text(ctx, title, cx + cw / 2, cy + 52, { size: 22, color: COLORS.title, align: 'center' });
@@ -760,6 +763,7 @@ export class MainMenuScreen {
     else if (this.popup === 'exit') this._drawExitPopup(ctx, card);
     else if (this.popup === 'attendance' && this.server?.att) this._drawAttendancePopup(ctx, card);
     else if (this.popup === 'mail' && this.server?.mail) this._drawMailPopup(ctx, card);
+    else if (this.popup === 'mailDetail' && this.server?.mail) this._drawMailDetail(ctx, card);
     else if (this.popup === 'coupon') this._drawCouponPopup(ctx, card);
     else if (this.popup === 'eventDetail') this._drawEventDetail(ctx, card);
     else if (this.popup === 'saveConflict') this._drawSaveConflictPopup(ctx, card);
@@ -974,6 +978,46 @@ export class MainMenuScreen {
     ctx.restore();
   }
 
+  // ---- 공지 우편 전체 글 팝업: 목록 줄(또는 안 읽은 공지의 [확인])을 누르면 열리고, 여기 [확인]이 읽음 처리. ----
+
+  _detailMail() {
+    return this.server?.mail?.list?.find((m) => m.id === this._mailDetailId) ?? null;
+  }
+
+  _openMailDetail(m) {
+    this._mailDetailId = m.id;
+    this._noticeScroll = 0;
+    this.popup = 'mailDetail';
+  }
+
+  // 목록에서 (x, y)를 탭한 공지 줄 -> 전체 글.
+  _openMailAt(x, y) {
+    for (const { m, row } of this._mailRows(this._popupCardBasis())) {
+      if (!isNoticeMail(m) || !pointInRect(x, y, this._toScreen(row))) continue;
+      audio.play('ui_click');
+      this._openMailDetail(m);
+      return;
+    }
+  }
+
+  // 본문 = 제목 아래부터 [확인] 버튼 위까지.
+  _mailDetailView([cx, cy, cw, ch]) {
+    return [cx + (cw - EVENT_DETAIL.bodyW) / 2, cy + MAIL.y, EVENT_DETAIL.bodyW, ch - MAIL.y - EVENT_DETAIL.btnBottom - 16];
+  }
+
+  _drawMailDetail(ctx, card) {
+    const m = this._detailMail();
+    if (!m) {
+      this.popup = 'mail'; // 그 사이 목록에서 사라짐(만료·회수)
+      return;
+    }
+    // 줄바꿈·스크롤은 이벤트 안내 본문과 같은 것을 쓴다(캐시 키가 id라 'mail:'을 붙여 이벤트와 안 겹치게).
+    this._drawNoticeBody(ctx, card, this._eventBodyLines(ctx, { id: `mail:${m.id}`, body: m.title }), this._mailDetailView(card));
+    const rect = this._eventBtnRect(card);
+    if (!this._nine(ctx, `buttons/btn_${this.server.mail.busy ? 'secondary' : 'primary'}.png`, rect)) this._panel(ctx, rect, COLORS.bg2, COLORS.bg3);
+    this._text(ctx, t('net.mail.ok'), rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, { size: 18, align: 'center' });
+  }
+
   _drawPlaceholderPopup(ctx, card) {
     if (this.popup === 'event') return this._drawEventPopup(ctx, card);
     const [cx, cy, cw] = card;
@@ -1168,8 +1212,7 @@ export class MainMenuScreen {
   }
 
   // 안내 본문: 넘치면 view 안에서 스크롤하고 오른쪽에 스크롤 바.
-  _drawNoticeBody(ctx, card, lines) {
-    const view = this._noticeView(card);
+  _drawNoticeBody(ctx, card, lines, view = this._noticeView(card)) {
     const lineH = EVENT_DETAIL.bodyLineH;
     const max = Math.max(0, lines.length * lineH - view[3]);
     this._noticeScroll = Math.max(0, Math.min(this._noticeScroll, max));
@@ -1534,6 +1577,7 @@ export class MainMenuScreen {
 
   // 로케일 키 - 종료 확인은 종류(exitKind)마다 문구가 다르다.
   _popupKey() {
+    if (this.popup === 'mailDetail') return 'mail'; // 제목·문장은 우편함 것
     if (this.popup !== 'exit') return this.popup;
     return { floor: 'quitFloor' }[this.exitKind] ?? 'exit';
   }
@@ -1566,6 +1610,7 @@ export class MainMenuScreen {
     if (popup === 'exit' && this.conflict) return 'saveConflict'; // 종료 확인을 취소하면 다시 고르기
     if (popup === 'deleteAccount') return 'account';
     if (popup === 'eventDetail') return 'event';
+    if (popup === 'mailDetail') return 'mail';
     if (popup === 'story') return 'help';
     if (popup === 'pushAdConfirm') return 'notify';
     return BACK_TO_SETTINGS.has(popup) ? 'settings' : null;
@@ -2073,7 +2118,7 @@ export class MainMenuScreen {
 
   // 게임 정보가 열려 있으면 휠로 스크롤하고 true(main.js가 기본 동작을 막는다).
   handleWheel(deltaY) {
-    const key = { about: '_aboutScroll', event: '_eventScroll', eventDetail: '_noticeScroll', mail: '_mailScroll', missions: '_missionScroll' }[this.popup];
+    const key = { about: '_aboutScroll', event: '_eventScroll', eventDetail: '_noticeScroll', mailDetail: '_noticeScroll', mail: '_mailScroll', missions: '_missionScroll' }[this.popup];
     if (!key) return false;
     this[key] += deltaY * 0.5; // 범위는 그릴 때 자른다.
     return true;
@@ -2486,6 +2531,11 @@ export class MainMenuScreen {
       if (pointInRect(x, y, this._toScreen(this._mailView(card)))) {
         for (const { m, btn } of this._mailRows(card)) {
           if (!pressButton(x, y, this._toScreen(btn), 'none')) continue;
+          if (!m.claimed && isNoticeMail(m)) {
+            audio.play('ui_click');
+            this._openMailDetail(m); // 안 읽은 공지 = 전체 글을 열고 거기서 읽음 처리
+            return null;
+          }
           this._pressed = `mail:${m.id}`;
           return `${m.claimed ? 'mailDelete' : 'mailClaim'}:${m.id}`;
         }
@@ -2493,6 +2543,19 @@ export class MainMenuScreen {
         return null;
       }
       // 그 밖은 아래 공통 처리로 - 카드 바깥 탭 = 닫기.
+    }
+
+    if (this.popup === 'mailDetail' && this.server?.mail) {
+      const [vx, vy, vw, vh] = this._mailDetailView(card);
+      if (pointInRect(x, y, this._toScreen([vx, vy, vw + EVENT_DETAIL.bar[0] + EVENT_DETAIL.bar[1], vh]))) {
+        this._drag = { scrollFromY: y, scrollStart: this._noticeScroll, key: '_noticeScroll' };
+        return null;
+      }
+      const m = this._detailMail();
+      if (m && !this.server.mail.busy && pressButton(x, y, this._toScreen(this._eventBtnRect(card)))) {
+        this.popup = 'mail';
+        return m.claimed ? null : `mailClaim:${m.id}`; // 이미 읽은 공지는 닫기만
+      }
     }
 
     if (this.popup === 'mode') {
@@ -2547,6 +2610,7 @@ export class MainMenuScreen {
     const d = this._drag;
     if (up && this.popup === 'about' && d?.key === '_aboutScroll' && isTap(d.scrollFromY, y, this._transform.k)) this._openAboutLinkAt(y);
     if (up && this.popup === 'event' && d?.key === '_eventScroll' && isTap(d.scrollFromY, y, this._transform.k)) this._openEventAt(x, y);
+    if (up && this.popup === 'mail' && d?.key === '_mailScroll' && isTap(d.scrollFromY, y, this._transform.k)) this._openMailAt(x, y);
     // 업적 칩 줄을 끌지 않고 뗐으면(탭) 누른 칩으로.
     if (up && this.popup === 'missions' && d?.chip && d.chip !== this._msn.chip && isTap(d.scrollFromX, x, this._transform.k)) Object.assign(this._msn, { chip: d.chip, scroll: 0 });
     this._pressed = null;
