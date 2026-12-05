@@ -208,6 +208,14 @@ export const en = {
           "Green - Weaken Mark: the enemy takes more damage from all guardians. Stacks up to 2.",
           "Bosses may be immune or weak to certain colors. Pick your colors accordingly.",
         ] },
+        { title: "Status Icons", icons: "status", body: [
+          "Slow (blue): the enemy moves slower. Half as strong on bosses.",
+          "Poison (purple): takes damage over time that ignores defense.",
+          "Stun (yellow): stopped for a moment, wall attacks interrupted. Half as long on bosses.",
+          "Weaken Mark (green): takes more damage from all guardians.",
+          "Weaken Mark x2: takes even more damage.",
+          "Status icons show above the enemy HP bar.",
+        ] },
         { title: "Floors and Bosses", body: [
           "Each cleared floor takes you deeper. Floors never end and enemies keep getting stronger.",
           "Each floor sends a fixed number of enemies in a line. The remaining count is shown on screen.",
@@ -215,6 +223,13 @@ export const en = {
           "Every 10th floor is a boss floor. Escorts come first, then the region boss appears.",
           "The region changes every 10 floors, each with its own monsters.",
           "The same floor always has the same enemies. If you are stuck, upgrade your guardians and try again.",
+        ] },
+        { title: "Boss Immunities and Weaknesses", image: "marks", body: [
+          "Gem icons sit next to the boss name. The gem's color is the color of the effect.",
+          "Top row, ban mark = immune: that color's effect does not apply. Damage still lands.",
+          "Red immunity blocks Splash, blue Slow, yellow Stun, green Weaken Mark, purple Poison.",
+          "Bottom row, arrow = weak: that color's guardian shots and gem skills deal 30% more damage.",
+          "Some bosses cannot be knocked back by Spike.",
         ] },
         { title: "Obstacles", image: "obstacles", body: [
           "Obstacles appear on the board as you go deeper. Breaking them does not make guardians fire.",
