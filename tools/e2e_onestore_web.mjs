@@ -35,6 +35,25 @@ try {
   // 전투
   await page.keyboard.press('Enter');
   await wait(3500);
+  // 마을: 획득 팝업(출석·우편 받기)이 메뉴 팝업 위에 떠 있을 때 뒤로가기 = 그 팝업부터 닫기(예전: 밑에서만 바뀌어 반응 없어 보임)
+  const town = await page.evaluate(() => {
+    const g = window.__gg;
+    g.playerState.tutorial = { ...g.playerState.tutorial, done: true };
+    g.mainMenuScreen.popup = 'settings';
+    g.rewardPopup.show({ title: 'test', gold: 10, diamonds: 0, items: {}, skills: {}, flags: [] });
+    const r = window.__onestoreFake.back();
+    return { scene: g.scene, r, reward: g.rewardPopup.active, popup: g.mainMenuScreen.popup };
+  });
+  check(town.scene === 'menu' && town.r === true && !town.reward && town.popup === 'settings', `마을 획득 팝업 위 뒤로가기 -> 획득 팝업만 닫힘(${JSON.stringify(town)})`);
+  const townTop = await page.evaluate(() => {
+    const g = window.__gg;
+    g.mainMenuScreen.popup = null;
+    const r = window.__onestoreFake.back();
+    const popup = g.mainMenuScreen.popup;
+    g.mainMenuScreen.popup = null;
+    return { r, popup };
+  });
+  check(townTop.r === true && townTop.popup === 'exit', `마을 최상위 뒤로가기 -> 종료 확인(${townTop.popup})`);
   await page.evaluate(() => {
     const g = window.__gg;
     g.playerState.tutorial = { ...g.playerState.tutorial, done: true };

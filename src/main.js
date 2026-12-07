@@ -1119,6 +1119,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       menu: mainMenuScreen, // 메뉴 팝업 확인(임무 팝업 스크린샷 등)
       get scene() { return scene; },
       get paused() { return paused; }, // tools/e2e_onestore_web.mjs
+      rewardPopup, // tools/e2e_onestore_web.mjs - 마을 획득 팝업 위 뒤로가기
       exitTitle, // 타이틀 넘기기(첫 실행 게스트 버튼과 같음)
       missions,
       playerState,
@@ -1841,6 +1842,9 @@ canvas.addEventListener(
 const backHandlers = [
   () => fade != null || compBusy || reviewLocksInput(), // 화면 전환·리뷰 창 대기·경쟁 판 시작 응답 대기 중엔 무시.
   () => story.active && (story.close(), true), // 스토리 = 건너뛰기
+  // 획득 팝업(출석·우편·전투 보상)은 메뉴 팝업 위에 그려지고 입력도 먼저 받는다 - 마을에서도 먼저 닫아야 뒤로가기가 보인다
+  // (예전엔 전투만: 마을에선 밑의 팝업을 닫거나 종료 확인을 그 밑에 띄워 아무 반응 없는 것처럼 보였다). 그리는 장면(마을·전투·상점)만.
+  () => (scene === 'menu' || scene === 'game' || scene === 'shop') && rewardPopup.active && (rewardPopup.dismiss(), true),
   // 타이틀도 바로 끄지 않고 종료 확인(토스 심사: 종료할 때 확인 모달). 모달이 떠 있으면 닫기.
   // 문 열림 전환 중엔 무시(삼킴).
   () => scene === 'title' && (titleScreen.exiting || mainMenuScreen.closePopup() || (platform.caps.exit && openExitConfirm('app'))),
@@ -1861,7 +1865,6 @@ const backHandlers = [
   // 메뉴 맨 끝 = 종료 확인. 앱을 스스로 못 닫는 마켓(iOS·웹)은 처리 안 함(OS 기본 동작).
   () => scene === 'menu' && platform.caps.exit && openExitConfirm('app'),
   // 토스 심사: 뒤로가기는 "뒤로 가거나 종료" - 아무 반응 없는 화면이 없게 한다.
-  () => scene === 'game' && rewardPopup.active && (rewardPopup.dismiss(), true),
   () => scene === 'game' && mainMenuScreen.closePopup(),
   () => {
     if (scene !== 'game' || !tutorialRunning()) return false;
