@@ -16,6 +16,7 @@ Deno.test("허용 origin", () => {
     "https://gem-guardians.private-apps.tossmini.com",
     "https://gem-guardians.web.tossmini.com",
     "https://gem-guardians.private-web.tossmini.com",
+    "https://gem-guardians-onestore.lorddark01-781.workers.dev",
   ]) assertEquals(isAllowedOrigin(o), true, o);
 });
 
@@ -28,6 +29,7 @@ Deno.test("막는 origin", () => {
     "http://gem-guardians.pages.dev",
     "http://localhost:8001",
     "https://x.apps.tossmini.com.evil.com",
+    "https://gem-guardians-onestore.evil.workers.dev",
   ]) assertEquals(isAllowedOrigin(o), false, String(o));
 });
 

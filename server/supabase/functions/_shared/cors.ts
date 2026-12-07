@@ -2,6 +2,7 @@
 // CORS는 브라우저만 지키는 규칙이라 인증이 아니다: 로그인·호출 제한은 http.ts handle()이 따로 본다.
 const ORIGINS = new Set([
   "https://gem-guardians.pages.dev", // Cloudflare Pages 본 배포
+  "https://gem-guardians-onestore.lorddark01-781.workers.dev", // 원스토어 웹게임(docs/onestore-web.md) - iframe이어도 origin은 이 주소
   "http://localhost:5173", // vite dev
   "http://localhost:4173", // vite preview
   "http://localhost:8000", // serve.py

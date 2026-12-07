@@ -642,7 +642,7 @@ Deno.test("updateOf: 표 값으로 판정, 모르는 플랫폼·표 읽기 실�
   const none = { level: "none" as const, minBuild: null, latestBuild: null, latestVersion: null };
   assertEquals(await updateOf(db, "android", 16), { level: "none", minBuild: 0, latestBuild: 0, latestVersion: null }); // 처음 5줄은 0
   assertEquals((await rows(pg, "select platform from public.app_versions order by 1")).map((r) => r.platform),
-    ["android", "ios", "onestore", "toss", "web"]);
+    ["android", "ios", "onestore", "onestore-web", "toss", "web"]);
   await pg.query("update public.app_versions set min_build = 16, latest_build = 17, latest_version = '1.0.7' where platform = 'android'");
   assertEquals(await updateOf(db, "android", 16), { level: "recommend", minBuild: 16, latestBuild: 17, latestVersion: "1.0.7" });
   assertEquals((await updateOf(db, "android", 0)).level, "force");
@@ -661,7 +661,7 @@ Deno.test("version.list·version.set: 권한, min ≤ latest, 입력 검사, 전
   await pg.query("update public.players set last_seen_at = now() - interval '8 days' where id = $1", [C]);
   const list = await call(pg, "viewer", { action: "version.list" });
   assertEquals(list.ok, true);
-  assertEquals((list.versions as unknown[]).length, 5);
+  assertEquals((list.versions as unknown[]).length, 6);
   assertEquals(list.dist, [{ platform: "android", build: 16, n: 2 }]); // C는 7일 밖
 
   const set = { action: "version.set", platform: "android", minBuild: 16, latestBuild: 17, latestVersion: "1.0.7" };

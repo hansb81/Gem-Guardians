@@ -1,4 +1,4 @@
-// POST /hello {platform, appVersion, appBuild?, legacyId, tossKey?, push?, metrics?} -> players 생성/갱신, 서버 시각·KST 날짜, 받을 것 개수, features,
+// POST /hello {platform, appVersion, appBuild?, legacyId, tossKey?, onestorePlayerId?, push?, metrics?} -> players 생성/갱신, 서버 시각·KST 날짜, 받을 것 개수, features,
 // update(최소 버전 체크, docs/app-update.md §4-2 - 옛 앱은 모르는 칸이라 무시),
 // 시작 정보(docs/auth.md §1-E 1번): save 메타, att(att-status 응답), mail(mail-list 응답), claims(claims-pending 응답),
 // events(event-list 응답, docs/events.md).
@@ -11,7 +11,7 @@ import { pushOf } from "../_shared/push.ts";
 import { appBuildOf, updateOf } from "../_shared/app_update.ts";
 import { metricsPut } from "../_shared/metrics.ts";
 
-const PLATFORMS = ["web", "toss", "android", "onestore", "ios"];
+const PLATFORMS = ["web", "toss", "android", "onestore", "ios", "onestore-web"];
 // 기본 켜진 기능(배포 없이 끄기: supabase secrets set FEATURES='{"cloudSave":false}').
 const FEATURES = { cloudSave: true, events: true };
 
@@ -41,20 +41,26 @@ handle("hello", async ({ uid, user, body, db }) => {
   must(await db.from("players").upsert(row));
   await metricsPut(db, uid, body.metrics, row.app_build as number, { visit: true }); // 지표(docs/metrics.md §3) + 오늘 접속(옛 앱 포함) - 실패해도 계속
   // 토스 재설치 복구(docs/auth.md §8 T): 새 계정이면 같은 토스 사용자의 옛 계정 기록을 이 계정으로. 실패해도 hello는 계속.
+  // 원스토어 웹(docs/onestore-web.md §6): SDK playerId로 연결 + 로컬 데이터를 지우고 새 익명 계정으로 왔으면 옛 계정 기록을 이 계정으로.
+  // 위조 위험: playerId는 기기가 보낸 값 그대로(원스토어에 서명된 플레이어 API 없음) - 게임별 가명 ID라 추측이 어려워 v1은 수용.
+  const osId = body.platform === "onestore-web" && typeof body.onestorePlayerId === "string" && body.onestorePlayerId.length <= 128
+    ? body.onestorePlayerId : "";
+  const restore = row.toss_key_hash ? { fn: "toss_restore", args: { p_to: uid, p_hash: row.toss_key_hash }, source: "toss-restore" }
+    : osId ? { fn: "onestore_restore", args: { p_to: uid, p_id: osId }, source: "onestore-restore" } : null;
   let restored = false;
-  if (row.toss_key_hash) {
+  if (restore) {
     try {
-      const r = must(await db.rpc("toss_restore", { p_to: uid, p_hash: row.toss_key_hash })) as { ok: boolean; from?: string };
+      const r = must(await db.rpc(restore.fn, restore.args)) as { ok: boolean; from?: string };
       if (r.ok) {
         restored = true;
         const { error } = await db.auth.admin.deleteUser(r.from!);
         await db.from("server_log").insert({
-          source: "toss-restore", level: error ? "error" : "info",
+          source: restore.source, level: error ? "error" : "info",
           body: { from: r.from, to: uid, deleteError: error ? String(error.message ?? error) : null },
         });
       }
     } catch (e) {
-      await db.from("server_log").insert({ source: "toss-restore", level: "error", body: { to: uid, error: String(e) } });
+      await db.from("server_log").insert({ source: restore.source, level: "error", body: { to: uid, error: String(e) } });
     }
   }
   const start = await startInfo(db, uid, row.app_build as number); // 이 요청의 appBuild(players.app_build는 통계용)
