@@ -474,7 +474,7 @@ export const en = {
     stones: { name: 'Stone Pack', desc: '{n} Spirit Stones · once a day', long: 'Get {n} Spirit Stones. Can be bought once a day; resets at midnight (KST).' },
     slot4: { name: '4th Slot', desc: '1 more item slot', desc2: 'Permanent', long: 'Opens the 4th bottom slot now. Beating the floor 20 boss also opens it for free.' },
     goldex: { small: 'Gold S', mid: 'Gold M', big: 'Gold L', desc: 'Gold of {n}× a normal floor', desc2: 'More gold as your best floor rises', long: '{gold} gold for {dia} gems: the same as clearing a normal floor near your best floor {n}×. The higher your best floor, the more gold the same gems buy.', basis: 'Based on', basisVal: 'Normal floor × {n}', pct: '+{n}% value' },
-    legal: { restore: 'Restore Purchases', terms: 'Terms of Service', refund: 'Refund Policy' },
+    legal: { restore: 'Restore Purchases', recover: 'Missing items?', terms: 'Terms of Service', refund: 'Refund Policy' },
     notice: {
       refund: 'You may cancel the unused part within 7 days. Diamonds and items already used, and products already applied and used (Ad Removal, 4th Slot), cannot be cancelled. Store refund policies also apply.',
       minor: 'Users under 19 need consent from a parent or guardian. Purchases made without consent can be cancelled.',
@@ -518,7 +518,7 @@ export const en = {
     toast: {
       poorGold: 'Not enough gold', poorDia: 'Not enough gems', toGoldex: 'Get gold', toDia: 'Get gems',
       bought: '{name} ×{n} bought', unlocked: '{name} unlocked', levelUp: '{name} Lv {lv}', maxLevel: 'Already max level', already: 'Already purchased',
-      tomorrow: 'Come back tomorrow', gone: 'Not available right now', payFail: 'Payment was not completed', saveBlocked: 'Your save needs a check. Please restart the game', verifying: 'Checking your payment. Please reopen in a moment.', restored: 'Restored {n} purchase(s)', restoreNone: 'No purchases to restore', got: 'Got {what}', passDays: 'Claimed {n} day(s): {what}', cap: 'You can hold up to 999.',
+      tomorrow: 'Come back tomorrow', gone: 'Not available right now', payFail: 'Payment was not completed', saveBlocked: 'Your save needs a check. Please restart the game', verifying: 'Checking your payment. Please reopen in a moment.', restored: 'Restored {n} purchase(s)', restoreNone: 'No purchases to restore', needLogin: 'Please sign in to ONE store', needUpdate: 'Please update the ONE store app', payBusy: 'A payment is in progress. Please try again in a moment', notReady: 'Connecting to the server. Please try again in a moment', ownedCheck: 'Already purchased. Tap “Missing items?” at the bottom of the shop in a moment', got: 'Got {what}', passDays: 'Claimed {n} day(s): {what}', cap: 'You can hold up to 999.',
       store_needLogin: 'Sign in to the ONE store app', storeBtn_needLogin: 'Sign in',
       store_needUpdate: 'Install the ONE store app', storeBtn_needUpdate: 'Install',
       store_unavailable: "Can't reach ONE store", storeBtn_unavailable: 'Retry', storeOk: 'Connected to ONE store',

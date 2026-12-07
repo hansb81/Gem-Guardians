@@ -2,11 +2,14 @@
 // {store, productKey, orderId, purchaseToken?} -> 마켓 확인 -> purchases 기록 -> { ok, txId, bundle }.
 // play|ios = RevenueCat REST(app_user_id = 이 플레이어 id, 기기가 Purchases.logIn으로 맞춤). 못 찾으면 pending + notFound
 // (반영 지연 - 기기가 10초 뒤 한 번 더). onestore = 원스토어 V7 구매 조회 + developerPayload, toss = 주문 상태 조회(mTLS).
+// onestore_web = 원스토어 웹게임: 같은 V7 조회(웹 clientId) + 기록 뒤 서버가 consume/acknowledge(기기에 소비 API 없음).
+// PNS·크론·iap-recover도 이 함수로(uid = developerPayload로 찾은 주인).
 // 같은 주문을 다른 플레이어가 보내면 owner + server_log warn.
 import type { Ctx } from "./http.ts";
 import { fail, must } from "./result.ts";
-import { findRcTx, notify, notifyText, product, STORES, storeProductId } from "./iap.ts";
-import { onestorePayloadOk, verifyOneStore, verifyToss } from "./stores.ts";
+import { findRcTx, isNonConsumable, notify, notifyText, product, STORES, storeProductId } from "./iap.ts";
+import { verifyToss } from "./stores.ts";
+import { finishOneStoreWeb, onestorePayloadOk, verifyOneStore } from "./onestore.ts";
 
 const RC_API = "https://api.revenuecat.com/v1/subscribers/";
 
@@ -33,12 +36,12 @@ export async function iapVerify({ uid, body, db }: Pick<Ctx, "uid" | "body" | "d
   if (store === "dev") {
     if (Deno.env.get("DEV_IAP") !== "true") return fail("badStore");
     status = "verified";
-  } else if (store === "onestore") {
+  } else if (store === "onestore" || store === "onestore_web") {
     // 원스토어 어댑터는 purchaseToken을 orderId로 보낸다. 조회와 기록을 같은 값(orderId)으로 - 진짜 토큰 하나에
     // orderId만 바꿔 붙여 가짜 verified 줄을 무한히 만드는 것 방지(purchases unique(store, order_id)가 이 값을 막는다).
     if (token !== null && token !== orderId) return fail("badRequest");
     if (!spid) return fail("unknownProduct");
-    const r = await verifyOneStore(spid, orderId);
+    const r = await verifyOneStore(spid, orderId, store === "onestore_web" ? "web" : "android");
     ({ status, raw } = r);
     // deno-lint-ignore no-explicit-any
     if (status === "verified" && !onestorePayloadOk((raw as any)?.developerPayload, productKey, uid)) {
@@ -68,6 +71,12 @@ export async function iapVerify({ uid, body, db }: Pick<Ctx, "uid" | "body" | "d
     await db.from("server_log").insert({ source: "iap-verify", level: "warn", body: { uid, store, orderId, reason: "owner" } });
   }
   if (r.fresh) await notify(notifyText(store, productKey, prod.priceKRW, uid));
+  // 웹: 지급 확정(기록 ok) 뒤 소비/확인. 실패해도 구매는 verified로 남고 기기는 지급한다 - 원스토어 미확인 목록에 남아
+  // 크론(onestoreWeb, 하루 2번)·iap-recover가 다시 마무리한다(3일 자동 취소 전).
+  if (r.ok && store === "onestore_web" && status === "verified") {
+    const done = await finishOneStoreWeb(spid!, orderId, isNonConsumable(productKey), raw).catch((e) => (console.error(e), false));
+    if (!done) await db.from("server_log").insert({ source: "iap-verify", level: "warn", body: { uid, store, orderId, reason: "finish" } });
+  }
   // 위 확인과 이 기록 사이에 다른 상품으로 들어온 줄(웹훅 등)이면 iap_record의 txId가 다르다.
   if (r.ok && r.txId !== txId) return fail("productMismatch");
   return r.ok ? { ok: true, txId, bundle } : fail(r.reason ?? "error", { txId });

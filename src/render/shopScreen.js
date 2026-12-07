@@ -101,6 +101,9 @@ function hms(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':');
 }
+
+// 원스토어 웹 결제 실패 reason(src/platform/onestore-web/iap.js) -> 토스트. 그 밖은 예전처럼 payFail.
+const PAY_REASON = { needLogin: 'shop.toast.needLogin', needUpdate: 'shop.toast.needUpdate', busy: 'shop.toast.payBusy', notReady: 'shop.toast.notReady' };
 
 export class ShopScreen {
   constructor() {
@@ -158,7 +161,8 @@ export class ShopScreen {
     const now = Date.now();
     const { cfg, itemsConfig, data, player } = this.env;
     // 현금 상품: 결제가 되는 마켓이고 그 마켓 상품 id가 등록된 것만. dev 가짜 결제 중엔 전부.
-    const canSell = (key) => platform.caps.iap && (platform.dev || !!cfg.products[key]?.ids?.[platform.id]);
+    const idsKey = platform.id === 'onestore-web' ? 'onestoreWeb' : platform.id; // products.json ids 키
+    const canSell = (key) => platform.caps.iap && (platform.dev || !!cfg.products[key]?.ids?.[idsKey]);
     // 하루 기준(무료·패스·정령석 하루 1번) = KST, 서버 날짜(출석 상태)가 있으면 그것 - 광산·출석과 같은 날.
     const today = this.env.serverToday?.() ?? kstDate(now);
     return { cfg, itemsConfig, data, player, now, today, canSell };
@@ -437,7 +441,7 @@ export class ShopScreen {
     const parts = this._legalParts();
     const w = CARD.w / parts.length;
     parts.forEach((p, i) => {
-      const label = t(`shop.legal.${p}`);
+      const label = t(`shop.legal.${p === 'restore' && platform.id === 'onestore-web' ? 'recover' : p}`); // 원스토어 웹 = 미지급 복구
       const cx = CARD.x + w * i + w / 2;
       this._text(ctx, label, cx, y + LEGAL_H / 2, 11, C.bg3, 'center');
       const lw = this._measure(ctx, label, 11);
@@ -1117,7 +1121,12 @@ export class ShopScreen {
           if (this.popup === pop) this.popup = null;
           // 결제 중에 로그인이 필요하다고 나오면(원스토어) 로그인 창으로. 지급 실패 토스트는 _buy가 이미 띄웠다.
           if (r?.reason === 'verifying') this._showToast(t('shop.toast.verifying')); // iapStrict: 서버 확인 뒤 지급
-          else if (!res && !(r?.reason === 'needLogin' && this._storeGate())) {
+          else if (r?.reason === 'userCancelled') audio.play('ui_cancel'); // 원스토어 웹: 취소는 조용히
+          else if (r?.reason === 'alreadyOwned') this._showToast(r.recovered > 0 ? t('shop.toast.restored', { n: r.recovered }) : t('shop.toast.ownedCheck'));
+          else if (PAY_REASON[r?.reason] && !res && !(r.reason === 'needLogin' && this._storeGate())) { // 안드로이드 원스토어 needLogin = 로그인 안내 그대로
+            audio.play('ui_purchase_fail');
+            this._showToast(t(PAY_REASON[r.reason]));
+          } else if (!res && !(r?.reason === 'needLogin' && this._storeGate())) {
             audio.play('ui_purchase_fail');
             this._showToast(t('shop.toast.payFail'));
           }

@@ -3,7 +3,7 @@ import { call } from './api.js';
 import { purchaseCols } from './players.js';
 import { h, num, reasonText, table } from './ui.js';
 
-const STORES = ['', 'play', 'ios', 'onestore', 'toss', 'dev'];
+const STORES = ['', 'play', 'ios', 'onestore', 'onestore_web', 'toss', 'dev'];
 const STATUS = ['', 'verified', 'granted', 'refunded', 'pending', 'invalid'];
 
 export async function render(root, { query }) {

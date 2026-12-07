@@ -189,6 +189,23 @@ Deno.test("daily_kpi: 어제 DAU·신규·평균, 제외 대상 빠짐", async (
     [{ platform: "android", dau: 2, new: 1, play_sec_avg: 200, s: 3 }]);
 });
 
+Deno.test("Sandbox 결제(웹 raw._env = test, 안드로이드 원스토어 SANDBOX 토큰)는 v_sales_daily·daily_kpi 매출에서 빠지고 운영·안드로이드 결제는 그대로", async () => {
+  const pg = await setup();
+  const at = `${YDAY}T12:00:00+09:00`;
+  const buy = (id: string, store: string, order: string, price: number, raw: unknown) => pg.query(
+    `insert into public.purchases (player_id, store, product_key, order_id, price_krw, status, tx_id, raw, purchased_at)
+     values ($1, $2, 'dia.0', $3, $4, 'granted', 'iap:dia.0:' || $3, $5::jsonb, $6)`, [id, store, order, price, JSON.stringify(raw), at]);
+  await buy(A, 'onestore_web', 'W1', 1100, { _env: 'prod' });
+  await buy(B, 'onestore_web', 'W2', 5500, { _env: 'test' });
+  await buy(C, 'onestore', 'O1', 3300, { purchaseId: 'P' });
+  await buy(C, 'onestore', 'SANDBOXT0001', 9900, { purchaseId: 'P2' });
+  assertEquals(await rows(pg, "select store, n::int, krw::int from public.v_sales_daily where kst_date = $1 order by store", [YDAY]),
+    [{ store: 'onestore', n: 1, krw: 3300 }, { store: 'onestore_web', n: 1, krw: 1100 }]);
+  await pg.query("select public.metrics_nightly($1::date)", [TODAY]);
+  assertEquals(await rows(pg, "select platform, payers, revenue from public.daily_kpi where day = $1 and revenue > 0 order by platform", [YDAY]),
+    [{ platform: 'onestore', payers: 1, revenue: 3300 }, { platform: 'onestore-web', payers: 1, revenue: 1100 }]);
+});
+
 Deno.test("관리자: summary·sizes가 돌고, 계정 삭제 시 player_days 같이 삭제", async () => {
   const pg = await setup();
   await metricsPut(fakeDb(pg), A, bundle(), 1, { now: NOW });
