@@ -130,7 +130,7 @@ export const en = {
       pick: 'Continue', lost: 'The progress you don\'t pick will be lost.',
       confirm1: 'Progress on {name} (best {n}F)', confirm2: 'will be replaced by: {name}.', confirm3: 'This can\'t be undone.', ok: 'Replace', cancel: 'Cancel', later: 'Later',
       lostPaid: 'You will lose {n} purchase(s) on the other side.',
-      platform: { web: 'Web', android: 'Android', onestore: 'ONE store', ios: 'iOS', toss: 'Toss' },
+      platform: { web: 'Web', android: 'Android', onestore: 'ONE store', 'onestore-web': 'ONE store Web', ios: 'iOS', toss: 'Toss' },
       loaded: 'Loaded your progress from another device',
       line: 'Cloud save · {time}', pending: 'Cloud save · waiting to sync',
     },
@@ -499,6 +499,7 @@ export const en = {
       market: {
         android: '  – Google Play: via Google Play within 48 hours, by email after that',
         onestore: '  – ONE store: ONE store purchase history or by email',
+        'onestore-web': '  – ONE store: ONE store purchase history or by email',
         ios: '  – App Store: directly with Apple (reportaproblem.apple.com)',
         toss: '  – Toss: by email',
       },
@@ -513,7 +514,7 @@ export const en = {
       url: 'Full text: {url}',
     },
     termsPop: { title: 'Terms of Service', body: 'You can read the full Terms at the address below.' },
-    popup: { total: 'Total', price: 'Price', cancel: 'Cancel', buy: 'Buy', unlock: 'Unlock', pay: 'Pay', ok: 'OK', claim: 'Claim', store: { android: 'Paid via Google Play', onestore: 'Paid via ONE store', ios: 'Paid via the App Store', toss: 'Paid via Toss', web: 'Test purchase (no charge)' }, done: 'Purchased', qtyN: '×{n}' },
+    popup: { total: 'Total', price: 'Price', cancel: 'Cancel', buy: 'Buy', unlock: 'Unlock', pay: 'Pay', ok: 'OK', claim: 'Claim', store: { android: 'Paid via Google Play', onestore: 'Paid via ONE store', 'onestore-web': 'Paid via ONE store', ios: 'Paid via the App Store', toss: 'Paid via Toss', web: 'Test purchase (no charge)' }, done: 'Purchased', qtyN: '×{n}' },
     toast: {
       poorGold: 'Not enough gold', poorDia: 'Not enough gems', toGoldex: 'Get gold', toDia: 'Get gems',
       bought: '{name} ×{n} bought', unlocked: '{name} unlocked', levelUp: '{name} Lv {lv}', maxLevel: 'Already max level', already: 'Already purchased',

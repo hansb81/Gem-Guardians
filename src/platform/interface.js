@@ -3,7 +3,7 @@
 // 아래 기본 구현은 전부 안전한 no-op이다. 어댑터는 createPlatform(overrides)로 필요한 부분만 바꾼다.
 
 /**
- * @typedef {'web'|'toss'|'android'|'onestore'|'ios'} PlatformId
+ * @typedef {'web'|'toss'|'android'|'onestore'|'ios'|'onestore-web'} PlatformId
  * @typedef {'light'|'medium'|'heavy'|'success'|'error'} HapticKind
  * @typedef {{ top:number, right:number, bottom:number, left:number }} Insets
  * @typedef {{ key:string, priceKRW:number, storeId?:string, priceText?:string }} Product
@@ -27,6 +27,8 @@
  *   ios: false(애플은 앱이 스스로 끄는 걸 권하지 않음 - 종료 버튼 없음).
  *   storeLinks = 평가하기·업데이트 안내 링크를 보낼 마켓(자기 마켓만 - 원스토어 심사는 다른 마켓 링크 금지). null = 링크 없음.
  *   coupon = 설정 팝업 쿠폰 입력(docs/coupon.md §7). 기본 켬, iOS는 platform.ios.json features.coupon=false로 끔.
+ *   deeplink = 외부 링크(externalLinks)는 없지만 links.open이 마켓 앱 안에서 열어 볼 수는 있다(원스토어 웹 openDeeplink - 허용 도메인
+ *   미공개라 실패할 수 있음). 약관 팝업이 글·주소와 함께 "전문 보기" 버튼을 둔다.
  *   login = 계정 연결에 쓸 로그인 수단(docs/auth.md §2-1). 비면 설정의 계정 줄을 숨긴다(토스 - 토스 계정이 곧 로그인).
  * @property {{ providers:string[], redirect:boolean,
  *              getIdToken(provider:string, opts:{webClientId:string}):Promise<{ok:true, idToken:string, nonce?:string, accessToken?:string}|{ok:false, reason:'cancel'|'unavailable'|'error'}> }} auth
@@ -62,6 +64,10 @@
  *   그 밖 = true). start = flexible(받는 동안 계속 플레이) | immediate(스토어 전체 화면 설치 후 재시작). Play는 인앱 업데이트,
  *   안 되면 openStore. 원스토어 = 상품 페이지, 웹 = 새로고침. false = 열 곳이 없음(원스토어 상품ID 없음) - 게임이 안내 토스트.
  *   onReady = flexible 다운로드 끝(Play만) -> complete()로 설치·재시작. 기본값은 아무것도 안 함(check = 받을 수 없음).
+ * @property {{ progress(ratio:number):void, ready():void }} loading
+ *   에셋 로딩 진행률(0~1)과 끝(첫 화면을 보여도 됨) - 원스토어 웹 setLoadingProgress·startGameAsync. 나머지 마켓은 아무것도 안 함.
+ * @property {string[]|null} locales  첫 실행 언어를 고를 선호 언어 목록(마켓 앱 언어). null = navigator.languages.
+ * @property {boolean} ringerSilent  기기 무음 모드 - 소리 설정을 저장한 적 없을 때만 첫 음소거 기본값(원스토어 웹).
  * @property {() => Promise<void>} requestReview   Play 인앱 리뷰 창(docs/in-app-review.md). caps.inAppReview = Play 빌드만, 나머지는 아무것도 안 함. 실패해도 resolve.
  * @typedef {{ id:number, channel:'rewards'|'events', atMs:number, title:string, body:string, route:string }} LocalNote
  * @property {{ isSupported():boolean, getPermission():Promise<'granted'|'denied'|'prompt'>, requestPermission():Promise<'granted'|'denied'|'prompt'>,
@@ -79,7 +85,7 @@ export function defaultPlatform() {
     id: 'web',
     dev: false,
     adTesting: false,
-    caps: { iap: false, ads: false, banner: false, popupBanner: false, rewarded: false, mineAds: true, leaderboard: false, externalLinks: false, haptics: false, backButton: false, exit: false, restore: false, autoRestore: false, inAppReview: false, storeLinks: null, coupon: true, login: [], notifications: false },
+    caps: { iap: false, ads: false, banner: false, popupBanner: false, rewarded: false, mineAds: true, leaderboard: false, externalLinks: false, haptics: false, backButton: false, exit: false, restore: false, autoRestore: false, inAppReview: false, storeLinks: null, coupon: true, login: [], notifications: false, deeplink: false },
     auth: { providers: [], redirect: false, getIdToken: resolved({ ok: false, reason: 'unavailable' }) },
     init: resolved(undefined),
     storage: { get: resolved(null), set: resolved(undefined), remove: resolved(undefined) },
@@ -100,6 +106,9 @@ export function defaultPlatform() {
     layout: { getInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), onInsetsChange: noop },
     links: { open: () => false, openStore: noop },
     requestReview: resolved(undefined),
+    loading: { progress: noop, ready: noop },
+    locales: null,
+    ringerSilent: false,
     update: { check: resolved({ available: false }), start: resolved(false), onReady: noop, complete: resolved(undefined) },
     notifications: {
       isSupported: () => false,

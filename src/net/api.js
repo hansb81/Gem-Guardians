@@ -127,9 +127,12 @@ export async function initNet(config, { override = null, legacyId = '', appVersi
 
 export async function sayHello(legacyId = '', appVersion = '') {
   // 토스: getAnonymousKey(토스 사용자 키) - 서버는 해시로만 남긴다. 실패면 null(서버는 기존 값 유지, 다음 실행 때 다시).
-  const tossKey = PLATFORM_ID === 'toss' ? await platform.identity.getAnonymousKey?.().catch(() => null) ?? null : undefined;
+  // 원스토어 웹: SDK playerId(게임별 가명 ID) - 서버가 같은 원스토어 사용자의 옛 계정을 이어 준다(docs/onestore-web.md §6).
+  const key = PLATFORM_ID === 'toss' || PLATFORM_ID === 'onestore-web' ? await platform.identity.getAnonymousKey?.().catch(() => null) ?? null : undefined;
+  const tossKey = PLATFORM_ID === 'toss' ? key : undefined;
+  const onestorePlayerId = PLATFORM_ID === 'onestore-web' ? key : undefined;
   const sentAt = Date.now();
-  const res = await call('hello', { platform: PLATFORM_ID, appVersion, appBuild: GAME_INFO.build, legacyId, tossKey, push: net.push ?? undefined });
+  const res = await call('hello', { platform: PLATFORM_ID, appVersion, appBuild: GAME_INFO.build, legacyId, tossKey, onestorePlayerId, push: net.push ?? undefined });
   net.on = !!res.ok;
   if (res.ok) {
     net.hello = res;

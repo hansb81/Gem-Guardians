@@ -1,0 +1,167 @@
+// 원스토어 웹게임 어댑터(docs/onestore-web.md §3·§4). 원스토어 앱이 이 페이지를 iframe으로 띄우고 Web SDK로만 통신한다.
+// web 어댑터(저장소·세션·기기 ID·업데이트=새로고침)를 그대로 쓰고 생명주기·뒤로가기·안전영역·로딩·링크만 바꾼다.
+// 결제·광고(§5·§7)는 다음 단계 - 지금은 vite dev에서만 가짜(src/platform/dev), 프로덕션은 기본값(결제 unsupported, 광고 shown:false).
+import { createPlatform } from '../interface.js';
+import web from '../web/index.js';
+
+const PROD = !!import.meta.env?.PROD;
+const pauseCbs = [];
+const resumeCbs = [];
+let backCb = null;
+let sdk = null;
+let started = false;
+let lastPct = -1;
+let safe = { top: 0, right: 0, bottom: 0, left: 0 };
+
+const fire = (list) => list.forEach((cb) => {
+  try {
+    cb();
+  } catch (e) {
+    console.error('[onestore-web]', e);
+  }
+});
+
+// SDK를 못 쓰는 환경 - 게임을 시작하지 않고 안내만(init이 끝나지 않는다).
+function blockScreen(ko, en) {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;inset:0;z-index:10000;background:#0d0a10;color:#eee;display:flex;align-items:center;justify-content:center;'
+    + 'text-align:center;padding:24px;font:16px/1.6 sans-serif;white-space:pre-line';
+  el.textContent = /^ko/i.test(navigator.language) ? ko : en;
+  document.body.appendChild(el);
+  return new Promise(() => {});
+}
+
+// 이벤트는 initializeAsync 전에 등록해야 한다(문서). exit = 0.5초 안 동기 저장: pause 콜백들(boot.js·main.js의 storage.flush -
+// web storage는 localStorage를 부르는 순간 동기로 쓴다, CloudSave.flush는 보내기만 하고 기다리지 않는다).
+// shortcut: exit 때 클라우드 업로드는 응답을 기다리지 않는 best-effort - sendBeacon은 Authorization 헤더를 못 실어 쓸 수 없다.
+//   pause(백그라운드)·층 클리어 때 올린 것이 클라우드 기준이고, 그 뒤 진행은 로컬에 남는다.
+function register(s) {
+  s.on('pause', () => fire(pauseCbs)); // reason background·ad·payment 모두 같게
+  s.on('resume', () => fire(resumeCbs));
+  s.on('exit', () => fire(pauseCbs));
+  // 200ms 안에 동기로 true - 항상 게임이 처리한다(최상위의 종료 확인도 게임 팝업 -> lifecycle.exit -> quit).
+  s.onBackPressed(() => {
+    try {
+      backCb?.();
+    } catch (e) {
+      console.error('[onestore-web] back', e);
+    }
+    return true;
+  });
+}
+
+// 두 번째 시도까지 실패(e.reason timeout 등)면 오류 화면. 미지원 환경은 { err } 로 resolve된다.
+async function initSdk(s) {
+  try {
+    return await s.initializeAsync();
+  } catch (e) {
+    console.warn('[onestore-web] initializeAsync 재시도', e?.reason, e?.message);
+    return s.initializeAsync();
+  }
+}
+
+const adapter = createPlatform({
+  ...web,
+  id: 'onestore-web',
+  caps: {
+    ...web.caps,
+    iap: true,
+    ads: true,
+    rewarded: true,
+    banner: false,
+    popupBanner: false,
+    storeLinks: null,
+    externalLinks: false,
+    deeplink: true,
+    login: [],
+    notifications: false,
+    haptics: false,
+    backButton: true,
+    exit: true,
+  },
+  auth: { providers: [], redirect: false, getIdToken: async () => ({ ok: false, reason: 'unavailable' }) },
+  async init() {
+    let create = window.__onestoreCreateSDK; // index.html 최상위 스크립트(vite.config.js onestoreSdkScript)
+    let info = null;
+    try {
+      if (create) {
+        sdk = create();
+        register(sdk);
+        info = await initSdk(sdk);
+      }
+    } catch (e) {
+      console.error('[onestore-web] init', e);
+      return blockScreen('원스토어 연결에 실패했어요.\n앱을 다시 실행해 주세요.', 'Could not connect to ONE store.\nPlease restart the app.');
+    }
+    if (!create || info?.err) {
+      if (PROD) return blockScreen('원스토어 앱에서 실행해 주세요.', 'Please run this game in the ONE store app.');
+      const { createFakeSdk } = await import('./fakeSdk.js');
+      sdk = createFakeSdk();
+      register(sdk);
+      info = await sdk.initializeAsync();
+    }
+    if (info.safeArea) safe = info.safeArea;
+    adapter.locales = [info.userLanguage, info.locale].filter(Boolean);
+    adapter.ringerSilent = info.ringerSilent === true;
+    adapter.playerId = info.playerId ?? null;
+    if (!PROD) {
+      const { fakeRewarded } = await import('../dev/index.js');
+      adapter.dev = true;
+      adapter.ads = { ...adapter.ads, showRewarded: fakeRewarded };
+      adapter.iap = {
+        ...adapter.iap,
+        purchase: async (productKey, onGrant) => {
+          const orderId = `dev-${Date.now()}`;
+          return { ok: !!(await onGrant(productKey, orderId)), productKey, orderId };
+        },
+      };
+    }
+  },
+  identity: {
+    ...web.identity,
+    // hello의 onestorePlayerId(src/net/api.js) - 게임별 가명 ID. 서버는 클라이언트가 보낸 값을 그대로 믿는다(§6 v1 수용).
+    getAnonymousKey: async () => adapter.playerId,
+  },
+  lifecycle: {
+    onPause: (cb) => {
+      pauseCbs.push(cb);
+      window.addEventListener('pagehide', () => cb()); // SDK 이벤트 없이 페이지가 내려갈 때도 저장
+    },
+    onResume: (cb) => resumeCbs.push(cb),
+    onBack: (cb) => (backCb = cb),
+    // 게임 종료 확인 팝업의 "종료" - quit은 exit 이벤트를 안 보내므로 먼저 저장.
+    exit: () => {
+      fire(pauseCbs);
+      sdk?.quit();
+    },
+  },
+  layout: {
+    // SDK safeArea(px)와 iframe 안의 env() 중 큰 값.
+    getInsets: () => {
+      const e = web.layout.getInsets();
+      return { top: Math.max(e.top, safe.top || 0), right: Math.max(e.right, safe.right || 0), bottom: Math.max(e.bottom, safe.bottom || 0), left: Math.max(e.left, safe.left || 0) };
+    },
+  },
+  loading: {
+    progress: (ratio) => {
+      const pct = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
+      if (pct !== lastPct) sdk?.setLoadingProgress((lastPct = pct)); // 에셋마다 오므로 바뀔 때만
+    },
+    ready: () => {
+      if (started || !sdk) return;
+      started = true;
+      sdk.setLoadingProgress(100);
+      sdk.startGameAsync().catch((e) => console.error('[onestore-web] startGameAsync', e?.reason, e?.message));
+    },
+  },
+  // 약관·환불 "전문 보기" - 허용 도메인이 공개돼 있지 않아 실패할 수 있다. 실패해도 게임 안 팝업(요약 + 주소)이 그대로 떠 있다.
+  links: {
+    open: (url) => {
+      sdk?.openDeeplink(url).catch((e) => console.warn('[onestore-web] openDeeplink', e?.reason));
+      return true;
+    },
+    openStore: () => {},
+  },
+});
+
+export default adapter;

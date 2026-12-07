@@ -133,7 +133,7 @@ export const ko = {
       pick: '이걸로 계속', lost: '고르지 않은 쪽 진행은 사라져요.',
       confirm1: '{name}의 최고 {n}층 진행이', confirm2: '{name} 진행으로 바뀌어요.', confirm3: '되돌릴 수 없어요.', ok: '바꾸기', cancel: '취소', later: '나중에',
       lostPaid: '고르지 않은 쪽의 결제 {n}건이 사라져요.',
-      platform: { web: '웹', android: 'Android', onestore: '원스토어', ios: 'iOS', toss: '토스' },
+      platform: { web: '웹', android: 'Android', onestore: '원스토어', 'onestore-web': '원스토어 웹', ios: 'iOS', toss: '토스' },
       loaded: '다른 기기의 진행을 불러왔어요',
       line: '클라우드 저장 · {time}', pending: '클라우드 저장 · 저장 대기 중',
     },
@@ -505,6 +505,7 @@ export const ko = {
       market: {
         android: '  – Google Play: 48시간 안에는 Google Play에서, 그 뒤에는 아래 이메일로',
         onestore: '  – 원스토어: 원스토어 구매내역 또는 아래 이메일로',
+        'onestore-web': '  – 원스토어: 원스토어 구매내역 또는 아래 이메일로',
         ios: '  – App Store: Apple(reportaproblem.apple.com)에 직접',
         toss: '  – 토스: 아래 이메일로',
       },
@@ -520,7 +521,7 @@ export const ko = {
     },
     // 외부 링크가 없는 마켓(토스)의 이용약관 - 짧은 팝업 + 주소 글자.
     termsPop: { title: '이용약관', body: '이용약관 전문은 아래 주소에서 볼 수 있어요.' },
-    popup: { total: '총 가격', price: '가격', cancel: '취소', buy: '구매', unlock: '배우기', pay: '결제하기', ok: '확인', claim: '받기', store: { android: 'Google Play로 결제돼요', onestore: '원스토어로 결제돼요', ios: 'App Store로 결제돼요', toss: '토스로 결제돼요', web: '테스트 결제(실제 청구 없음)' }, done: '구매 완료', qtyN: '{n}개' },
+    popup: { total: '총 가격', price: '가격', cancel: '취소', buy: '구매', unlock: '배우기', pay: '결제하기', ok: '확인', claim: '받기', store: { android: 'Google Play로 결제돼요', onestore: '원스토어로 결제돼요', 'onestore-web': '원스토어로 결제돼요', ios: 'App Store로 결제돼요', toss: '토스로 결제돼요', web: '테스트 결제(실제 청구 없음)' }, done: '구매 완료', qtyN: '{n}개' },
     toast: {
       poorGold: '골드가 부족해요', poorDia: '다이아가 부족해요', toGoldex: '골드 교환', toDia: '다이아 충전',
       bought: '{name} ×{n} 구매', unlocked: '{name} 배움', levelUp: '{name} Lv {lv}', maxLevel: '이미 최대 레벨이에요', already: '이미 구매했어요',

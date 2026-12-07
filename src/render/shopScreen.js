@@ -858,6 +858,7 @@ export class ShopScreen {
     const innerW = POP.w - POP.border * 2;
     const refund = pop.kind === 'refund';
     const ext = platform.caps.externalLinks;
+    const full = ext || platform.caps.deeplink; // 원스토어 웹: 글·주소와 함께 openDeeplink 시도 버튼
     const src = [];
     if (refund) {
       const m = t('shop.refundPop.market');
@@ -878,9 +879,9 @@ export class ShopScreen {
     y += lines.length * 18 + 10;
     if (refund) {
       rows.id = y;
-      y += 52 + (ext ? 10 : 0);
+      y += 52 + (full ? 10 : 0);
     }
-    if (ext) {
+    if (full) {
       rows.full = y;
       y += 52;
     }

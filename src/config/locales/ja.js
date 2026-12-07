@@ -127,7 +127,7 @@ export const ja = {
       pick: 'これで続ける', lost: '選ばなかった方の進行は消えます。',
       confirm1: '{name}の最高{n}階の進行が', confirm2: '{name}の進行に置き換わります。', confirm3: '元に戻せません。', ok: '置き換える', cancel: 'キャンセル', later: 'あとで',
       lostPaid: '選ばなかった方の購入{n}件が消えます。',
-      platform: { web: 'ウェブ', android: 'Android', onestore: 'ONE store', ios: 'iOS', toss: 'Toss' },
+      platform: { web: 'ウェブ', android: 'Android', onestore: 'ONE store', 'onestore-web': 'ONE store Web', ios: 'iOS', toss: 'Toss' },
       loaded: '他の端末の進行を読み込みました',
       line: 'クラウド保存 · {time}', pending: 'クラウド保存 · 保存待ち',
     },
@@ -496,6 +496,7 @@ export const ja = {
       market: {
         android: '  – Google Play: 48時間以内はGoogle Playで、その後は下記メールへ',
         onestore: '  – ONE store: ONE storeの購入履歴または下記メールへ',
+        'onestore-web': '  – ONE store: ONE storeの購入履歴または下記メールへ',
         ios: '  – App Store: Apple(reportaproblem.apple.com)へ直接',
         toss: '  – Toss: 下記メールへ',
       },
@@ -510,7 +511,7 @@ export const ja = {
       url: '全文: {url}',
     },
     termsPop: { title: '利用規約', body: '利用規約の全文は下のアドレスで見られます。' },
-    popup: { total: '合計', price: '価格', cancel: 'キャンセル', buy: '購入', unlock: '習得', pay: '決済する', ok: 'OK', claim: '受取', store: { android: 'Google Playで決済されます', onestore: 'ONE storeで決済されます', ios: 'App Storeで決済されます', toss: 'Tossで決済されます', web: 'テスト決済(実際の請求なし)' }, done: '購入完了', qtyN: '{n}個' },
+    popup: { total: '合計', price: '価格', cancel: 'キャンセル', buy: '購入', unlock: '習得', pay: '決済する', ok: 'OK', claim: '受取', store: { android: 'Google Playで決済されます', onestore: 'ONE storeで決済されます', 'onestore-web': 'ONE storeで決済されます', ios: 'App Storeで決済されます', toss: 'Tossで決済されます', web: 'テスト決済(実際の請求なし)' }, done: '購入完了', qtyN: '{n}個' },
     toast: {
       poorGold: 'ゴールドが足りません', poorDia: 'ダイヤが足りません', toGoldex: 'ゴールド交換', toDia: 'ダイヤ購入',
       bought: '{name} ×{n} 購入', unlocked: '{name} 習得', levelUp: '{name} Lv {lv}', maxLevel: 'すでに最大レベルです', already: '購入済みです',
