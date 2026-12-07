@@ -55,7 +55,9 @@
  *   어댑터는 배너를 그 요소(토스 attachBanner 대상) 또는 그 위치(AdMob 하단)에 띄운다.
  * @property {{ submit(score:number):Promise<boolean>, open():Promise<void> }} leaderboard   submit = 성공하면 true
  * @property {{ impact(kind:HapticKind):void }} haptics
- * @property {{ onPause(cb:Function):void, onResume(cb:Function):void, onBack(cb:() => boolean):void, exit():void }} lifecycle
+ * @property {{ onPause(cb:Function):void, onResume(cb:Function):void, onBack(cb:() => boolean):void, onExit(cb:Function):void, exit():void }} lifecycle
+ *   onExit = 페이지가 곧 닫힘(원스토어 웹 exit·quit) - 동기로 끝낼 일만(keepalive 업로드). 그 뒤 onPause 콜백도 돈다. 다른 마켓은 안 옴
+ *   (capacitor·toss 어댑터는 lifecycle을 통째로 바꿔 없을 수 있다 - 부르는 쪽은 onExit?.()).
  *   onBack cb가 true를 돌려주면 게임이 처리한 것(앱 종료/뒤로 안 함). exit = 앱(미니앱) 닫기 - 종료 확인 모달의 "종료".
  * @property {{ getInsets():Insets, onInsetsChange(cb:(insets:Insets) => void):void }} layout
  * @property {{ open(url:string):boolean, openStore():void }} links   caps.externalLinks=false면 아무것도 안 하고 false. openStore = 자기 마켓 상품 페이지(지금은 Play만)
@@ -102,7 +104,7 @@ export function defaultPlatform() {
     ads: { showInterstitial: resolved(false), showRewarded: resolved({ rewarded: false, shown: false }), showBanner: resolved(0), hideBanner: noop, getBannerSlotHeight: () => 0, showPopupBanner: noop, hidePopupBanner: noop },
     leaderboard: { submit: resolved(false), open: resolved(undefined) },
     haptics: { impact: noop },
-    lifecycle: { onPause: noop, onResume: noop, onBack: noop, exit: noop },
+    lifecycle: { onPause: noop, onResume: noop, onBack: noop, onExit: noop, exit: noop },
     layout: { getInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), onInsetsChange: noop },
     links: { open: () => false, openStore: noop },
     requestReview: resolved(undefined),

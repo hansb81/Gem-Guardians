@@ -36,5 +36,6 @@ Deno.test("막는 origin", () => {
 Deno.test("헤더: 허용이면 그 origin, 아니면 Allow-Origin 없음", () => {
   assertEquals(corsHeaders("https://gem-guardians.pages.dev")["Access-Control-Allow-Origin"], "https://gem-guardians.pages.dev");
   assertEquals(corsHeaders("https://evil.com")["Access-Control-Allow-Origin"], undefined);
+  assertEquals(corsHeaders("https://evil.com")["Access-Control-Max-Age"], "7200"); // exit keepalive가 preflight 없이
   assertEquals(corsHeaders(null).Vary, "Origin");
 });

@@ -7,6 +7,7 @@ import web from '../web/index.js';
 const PROD = !!import.meta.env?.PROD;
 const pauseCbs = [];
 const resumeCbs = [];
+const exitCbs = [];
 let backCb = null;
 let sdk = null;
 let started = false;
@@ -31,14 +32,16 @@ function blockScreen(ko, en) {
   return new Promise(() => {});
 }
 
-// 이벤트는 initializeAsync 전에 등록해야 한다(문서). exit = 0.5초 안 동기 저장: pause 콜백들(boot.js·main.js의 storage.flush -
-// web storage는 localStorage를 부르는 순간 동기로 쓴다, CloudSave.flush는 보내기만 하고 기다리지 않는다).
-// shortcut: exit 때 클라우드 업로드는 응답을 기다리지 않는 best-effort - sendBeacon은 Authorization 헤더를 못 실어 쓸 수 없다.
-//   pause(백그라운드)·층 클리어 때 올린 것이 클라우드 기준이고, 그 뒤 진행은 로컬에 남는다.
+// 이벤트는 initializeAsync 전에 등록해야 한다(문서). exit = 0.5초 안 동기 저장: exit 콜백(CloudSave.flushKeepalive - keepalive fetch로
+// 서버 업로드, 64KB 넘으면 못 보냄) -> pause 콜백(boot.js·main.js의 storage.flush - web storage는 localStorage를 부르는 순간 동기로 쓴다).
+const closing = () => {
+  fire(exitCbs);
+  fire(pauseCbs);
+};
 function register(s) {
   s.on('pause', () => fire(pauseCbs)); // reason background·ad·payment 모두 같게
   s.on('resume', () => fire(resumeCbs));
-  s.on('exit', () => fire(pauseCbs));
+  s.on('exit', closing);
   // 200ms 안에 동기로 true - 항상 게임이 처리한다(최상위의 종료 확인도 게임 팝업 -> lifecycle.exit -> quit).
   s.onBackPressed(() => {
     try {
@@ -129,9 +132,10 @@ const adapter = createPlatform({
     },
     onResume: (cb) => resumeCbs.push(cb),
     onBack: (cb) => (backCb = cb),
+    onExit: (cb) => exitCbs.push(cb),
     // 게임 종료 확인 팝업의 "종료" - quit은 exit 이벤트를 안 보내므로 먼저 저장.
     exit: () => {
-      fire(pauseCbs);
+      closing();
       sdk?.quit();
     },
   },

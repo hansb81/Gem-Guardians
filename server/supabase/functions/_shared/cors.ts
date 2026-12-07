@@ -24,6 +24,8 @@ export function corsHeaders(origin: string | null): Record<string, string> {
   const h: Record<string, string> = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    // preflight 2시간 캐시(크롬 상한) - 원스토어 웹 exit의 keepalive save-put이 preflight 없이 바로 나가게(닫히는 페이지에서 왕복 하나 줄임).
+    "Access-Control-Max-Age": "7200",
     "Vary": "Origin",
   };
   if (isAllowedOrigin(origin)) h["Access-Control-Allow-Origin"] = origin!;

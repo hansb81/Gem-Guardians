@@ -40,7 +40,7 @@ import { titleLoginMode, linkFromTitle } from './game/titleLogin.js';
 import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
 import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
-import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient, setMetricsSource } from './net/api.js';
+import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient, setMetricsSource, callKeepalive } from './net/api.js';
 import { metrics, installErrorHandlers, createFloorWatch } from './game/metrics.js';
 import { missions } from './game/missions.js';
 import { missionName, lineName } from './render/missionsPopup.js';
@@ -604,6 +604,7 @@ function startCloudSave() {
     storage,
     net,
     call,
+    callKeepalive,
     reload: () => location.reload(),
     deviceId: platform.identity.getUserId().catch(() => null), // platformUserId(웹·Capacitor 공통)
     appVersion: GAME_INFO.version,
@@ -669,6 +670,7 @@ function startCloudSave() {
     return r;
   };
   platform.lifecycle.onPause(() => CloudSave.flush('pause'));
+  platform.lifecycle.onExit?.(() => CloudSave.flushKeepalive()); // 원스토어 웹 종료: 응답을 못 기다려도 서버까지(keepalive, 64KB까지)
   serverUi.started?.then(async () => {
     if (accountResume?.action === 'redirect') return null; // Google로 다시 다녀오는 중
     if (accountResume?.action === 'resume') {
