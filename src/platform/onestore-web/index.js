@@ -3,6 +3,7 @@
 // 결제·광고(§5·§7)는 다음 단계 - 지금은 vite dev에서만 가짜(src/platform/dev), 프로덕션은 기본값(결제 unsupported, 광고 shown:false).
 import { createPlatform } from '../interface.js';
 import web from '../web/index.js';
+import cfg from '../../../config/platform.onestore-web.json' with { type: 'json' };
 
 const PROD = !!import.meta.env?.PROD;
 const pauseCbs = [];
@@ -110,10 +111,12 @@ const adapter = createPlatform({
     if (info.safeArea) safe = info.safeArea;
     // 결제·광고는 기능별로(콘솔 검증기처럼 앱이 아닌 호스트는 안 줄 수 있다). 가짜 SDK엔 isSupported가 없다 = 켬.
     const rewarded = sdk.ads?.isSupported?.('rewarded') ?? true;
-    adapter.caps = { ...adapter.caps, ads: rewarded, rewarded, iap: sdk.iap?.isSupported?.('purchase') ?? true };
+    // features.iap = 현금 판매 스위치(config/platform.onestore-web.json) - 끄면 현금 상품·미지급 복구 버튼이 상점에서 사라진다.
+    const iapOn = cfg.features?.iap !== false && (sdk.iap?.isSupported?.('purchase') ?? true);
+    adapter.caps = { ...adapter.caps, ads: rewarded, rewarded, iap: iapOn };
     // 결제(§5): 실제 SDK면 provider(서버 확인·복구). 상점 "구매 내역 복원" 자리 = "아이템이 안 들어왔어요"(restore = 미확인 목록 scan).
     const call = (name, body) => import('../../net/api.js').then((m) => m.call(name, body)); // net은 platform을 import - 늦게 불러 순환 피함
-    if (sdk.iap) {
+    if (sdk.iap && iapOn) {
       const { default: onestoreWebIap } = await import('./iap.js');
       const p = onestoreWebIap({ sdk, platform: adapter, call });
       adapter.iap = { ...adapter.iap, ...p.iap };
