@@ -60,7 +60,9 @@ handle("hello", async ({ uid, user, body, db }) => {
         });
       }
     } catch (e) {
-      await db.from("server_log").insert({ source: restore.source, level: "error", body: { to: uid, error: String(e) } });
+      // DB 오류 글에 키 값이 들어갈 수 있다(unique 위반 "Key (onestore_player_id)=(…)") - playerId는 로그에 남기지 않는다.
+      const error = osId ? String(e).replaceAll(osId, "<onestorePlayerId>") : String(e);
+      await db.from("server_log").insert({ source: restore.source, level: "error", body: { to: uid, error } });
     }
   }
   const start = await startInfo(db, uid, row.app_build as number); // 이 요청의 appBuild(players.app_build는 통계용)
