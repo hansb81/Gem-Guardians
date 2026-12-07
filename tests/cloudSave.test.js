@@ -522,3 +522,43 @@ test('flushKeepalive: 바뀐 것 없음·callKeepalive 없음 = 안 보냄', asy
   t.player.save();
   assert.equal(t.cs.flushKeepalive(), false);
 });
+
+// 서버를 흉내: keepalive put이 실제로 닿았다고 보고 rev를 올린다 -> 다시 켠 뒤 put은 conflict -> isMine -> 새 rev로 재시도.
+function landedServer() {
+  const srv = { rev: 0, data: null };
+  const apply = (b) => {
+    if (b.baseRev !== srv.rev) return { ok: false, reason: 'conflict' };
+    srv.rev++;
+    srv.data = b.data;
+    return { ok: true, rev: srv.rev };
+  };
+  return { srv, apply, get: () => ({ ok: true, save: { rev: srv.rev, data: srv.data } }) };
+}
+
+test('exit 뒤 resume(reopen) -> 일반 업로드 다시, 닿은 keepalive는 isMine으로 이어서 충돌 없음', async () => {
+  const L = landedServer();
+  const s = setup({ put: L.apply, get: L.get, keepalive: (_n, b) => (L.apply(b), true) });
+  await s.cs.syncOnStart(null);
+  s.player.save();
+  assert.equal(s.cs.flushKeepalive(), true);
+  assert.equal(L.srv.rev, 2);
+  s.cs.reopen();
+  s.player.save();
+  const r = await s.cs.flush('pause');
+  assert.equal(r.ok, true);
+  assert.equal(L.srv.rev, 3);
+  assert.equal(s.cs.status().blocked, false);
+  assert.equal(s.store.get('cloudMeta').dirty, false);
+});
+
+test('exit 뒤 같은 태스크의 저장은 무시, 그 뒤 저장(게임 계속 진행)이면 일반 업로드 다시', async () => {
+  const s = setup({ keepalive: () => true });
+  await s.cs.syncOnStart(null);
+  s.player.save();
+  s.cs.flushKeepalive();
+  s.player.save(); // exit 처리 중(pause 콜백 등)
+  assert.equal(await s.cs.flush('pause'), null);
+  await new Promise((r) => setTimeout(r, 0));
+  s.player.save(); // 닫히지 않고 계속 진행
+  assert.equal((await s.cs.flush('pause')).ok, true);
+});
