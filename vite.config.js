@@ -4,7 +4,9 @@ import { createHash } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
 
 // 마켓 빌드 값(docs/platforms.md 5장): vite build --mode toss 처럼 mode로 고른다(PLATFORM 환경 변수가 있으면 우선).
-const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios'];
+const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios', 'onestore-web'];
+// 원스토어 웹게임 SDK(docs/onestore-web.md §1) - 버전은 여기 한 곳.
+const ONESTORE_SDK_URL = 'https://h5sdk.onestore.net/lib/1.2.0/onestore-h5-sdk.min.js';
 
 // 게임은 assets/·config/·src/config/*.json을 런타임 fetch로 읽는다(import 아님) - 빌드 결과에 그대로 복사한다.
 function copyRuntimeFiles(platform) {
@@ -22,6 +24,7 @@ function copyRuntimeFiles(platform) {
       // 어느 마켓용 JS인지 표시 - Android flavor(play/onestore)가 빌드 전에 자기 이름과 맞는지 본다(android/app/build.gradle).
       writeFileSync(`${dir}/platform.txt`, platform === 'android' ? 'play' : platform);
       if (platform === 'web') writeWebFiles(dir);
+      if (platform === 'onestore-web') writeOnestoreWebFiles(dir);
     },
   };
 }
@@ -47,6 +50,32 @@ function writeWebFiles(dir) {
   writeFileSync(`${dir}/sw.js`, sw);
 }
 
+// 원스토어 웹(Cloudflare Worker static assets): 웹과 같은 캐시 정책 + 원스토어 iframe 허용. X-Frame-Options는 넣지 않는다(검증 반려).
+// 캐시 줄은 public/_headers의 웹 규칙과 같게 유지(sw.js·manifest는 이 빌드에 없어 뺐다).
+const ONESTORE_WEB_HEADERS = `/*
+  Content-Security-Policy: frame-ancestors https://*.onestore.co.kr https://*.onestore.net
+/_app/*
+  Cache-Control: public, max-age=31536000, immutable
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+`;
+function writeOnestoreWebFiles(dir) {
+  writeFileSync(`${dir}/_headers`, ONESTORE_WEB_HEADERS);
+}
+
+// 원스토어 웹만: SDK를 게임 코드보다 먼저 최상위 문서에서 import(문서 요구). 어댑터는 window.__onestoreCreateSDK로 받는다 -
+// 다른 빌드 번들에는 이 URL이 아예 없다. SDK를 못 받으면 이 스크립트만 실패하고 어댑터가 '미지원 환경'으로 처리한다.
+function onestoreSdkScript() {
+  return {
+    name: 'onestore-sdk-script',
+    transformIndexHtml: () => [
+      { tag: 'script', attrs: { type: 'module' }, children: `import { createSDK } from "${ONESTORE_SDK_URL}"; window.__onestoreCreateSDK = createSDK;`, injectTo: 'head-prepend' },
+    ],
+  };
+}
+
 // 웹 빌드만 index.html에 매니페스트 링크(설치형 웹앱). 서비스 워커 등록은 src/boot.js.
 function webManifestLink() {
   return {
@@ -67,7 +96,7 @@ export default defineConfig(({ mode, command }) => {
   publicDir: false,
   // __NOTIFY_TEST__ = 알림 테스트 버튼(src/notify/devTest.js): vite dev, 또는 NOTIFY_TEST=1로 만든 기기 확인용 빌드만. 릴리스 번들엔 코드째 없다.
   define: { __PLATFORM__: JSON.stringify(PLATFORM), __NOTIFY_TEST__: JSON.stringify(command === 'serve' || process.env.NOTIFY_TEST === '1') },
-  build: { outDir: 'dist', emptyOutDir: true, assetsDir: '_app' }, // 게임 assets/와 섞이지 않게.
-  plugins: [copyRuntimeFiles(PLATFORM), PLATFORM === 'web' && webManifestLink()],
+  build: { outDir: PLATFORM === 'onestore-web' ? 'dist-onestore-web' : 'dist', emptyOutDir: true, assetsDir: '_app' }, // 게임 assets/와 섞이지 않게.
+  plugins: [copyRuntimeFiles(PLATFORM), PLATFORM === 'web' && webManifestLink(), PLATFORM === 'onestore-web' && onestoreSdkScript()],
   };
 });

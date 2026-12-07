@@ -25,6 +25,7 @@ export const net = {
 
 let cfg = null;
 let client = null;
+let lastToken = null; // callKeepalive용(동기) - call·세션 갱신 때 바뀐다
 // 계정 서비스(src/net/account.js)가 linkIdentity·signInWithIdToken·setSession에 쓴다. 로그인 전이면 null.
 export const authClient = () => client;
 // 세션이 바뀐 뒤(연결·계정 전환·되돌리기) net.playerId·user를 다시 맞춘다.
@@ -70,6 +71,7 @@ export async function call(name, body = {}) {
   const { data } = await withTimeout(client.auth.getSession(), AUTH_TIMEOUT_MS).catch(() => ({ data: {} })); // 만료면 여기서 갱신
   const token = data?.session?.access_token;
   if (!token) return OFFLINE;
+  lastToken = token;
   const m = METRICS_FNS.has(name) ? metricsSource?.() ?? null : null;
   const res = await request(`${cfg.url}/functions/v1/${name}`, {
     method: 'POST',
@@ -78,6 +80,22 @@ export async function call(name, body = {}) {
   });
   m?.done({ ok: !!res.ok, reached: res !== OFFLINE }); // 닿았으면 오류, ok면 어제 묶음까지 비운다(네트워크 실패만 남김)
   return res;
+}
+
+// 페이지가 닫히는 중(원스토어 웹 exit): 기다리지 않고 동기로 보낸다. keepalive fetch는 헤더(로그인)를 실을 수 있고 페이지가 닫혀도
+// 끝까지 간다 - 단 본문 64KB까지(넘으면 브라우저가 거절). 응답은 못 받는다. 보냈으면 true, 못 보내면(토큰 없음·64KB 초과) false.
+export const KEEPALIVE_MAX = 64 * 1024;
+export function callKeepalive(name, body = {}) {
+  if (!client || !lastToken) return false;
+  const str = JSON.stringify({ ...body, appBuild: GAME_INFO.build });
+  if (new TextEncoder().encode(str).length > KEEPALIVE_MAX) return false;
+  fetch(`${cfg.url}/functions/v1/${name}`, {
+    method: 'POST',
+    keepalive: true,
+    headers: { Authorization: `Bearer ${lastToken}`, apikey: cfg.anonKey, 'Content-Type': 'application/json' },
+    body: str,
+  }).catch(() => {});
+  return true;
 }
 
 // 시작할 때 한 번: 설정 읽기 -> 익명 로그인 -> /hello. 실패해도 던지지 않는다(오프라인으로 계속).
@@ -110,6 +128,7 @@ export async function initNet(config, { override = null, legacyId = '', appVersi
         ...(PLATFORM_ID === 'web' ? { detectSessionInUrl: true, flowType: 'pkce' } : { detectSessionInUrl: false }),
       },
     });
+    client.auth.onAuthStateChange((_e, s) => (lastToken = s?.access_token ?? null)); // 자동 갱신된 토큰도
     let { data } = await withTimeout(client.auth.getSession(), authTimeoutMs);
     if (!data.session) ({ data } = await withTimeout(client.auth.signInAnonymously(), authTimeoutMs));
     net.user = data?.session?.user ?? null;
@@ -127,9 +146,12 @@ export async function initNet(config, { override = null, legacyId = '', appVersi
 
 export async function sayHello(legacyId = '', appVersion = '') {
   // 토스: getAnonymousKey(토스 사용자 키) - 서버는 해시로만 남긴다. 실패면 null(서버는 기존 값 유지, 다음 실행 때 다시).
-  const tossKey = PLATFORM_ID === 'toss' ? await platform.identity.getAnonymousKey?.().catch(() => null) ?? null : undefined;
+  // 원스토어 웹: SDK playerId(게임별 가명 ID) - 서버가 같은 원스토어 사용자의 옛 계정을 이어 준다(docs/onestore-web.md §6).
+  const key = PLATFORM_ID === 'toss' || PLATFORM_ID === 'onestore-web' ? await platform.identity.getAnonymousKey?.().catch(() => null) ?? null : undefined;
+  const tossKey = PLATFORM_ID === 'toss' ? key : undefined;
+  const onestorePlayerId = PLATFORM_ID === 'onestore-web' ? key : undefined;
   const sentAt = Date.now();
-  const res = await call('hello', { platform: PLATFORM_ID, appVersion, appBuild: GAME_INFO.build, legacyId, tossKey, push: net.push ?? undefined });
+  const res = await call('hello', { platform: PLATFORM_ID, appVersion, appBuild: GAME_INFO.build, legacyId, tossKey, onestorePlayerId, push: net.push ?? undefined });
   net.on = !!res.ok;
   if (res.ok) {
     net.hello = res;

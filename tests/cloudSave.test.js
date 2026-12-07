@@ -8,7 +8,7 @@ import { storage } from '../src/platform/storage.js';
 
 const SERVER_DATA = { saveVersion: 3, gold: 9, diamonds: 1240, floor: 37, bestFloor: 37, towerLevels: [30, 30, 30, 30, 22] };
 
-function setup({ meta = null, on = true, enabled = true, put = null, get = null, loadFailed = false, appBuild = undefined, onNewerSave = null } = {}) {
+function setup({ meta = null, on = true, enabled = true, put = null, get = null, loadFailed = false, appBuild = undefined, onNewerSave = null, keepalive = null } = {}) {
   const store = new Map();
   if (meta) store.set('cloudMeta', meta);
   const fakeStorage = {
@@ -41,7 +41,7 @@ function setup({ meta = null, on = true, enabled = true, put = null, get = null,
   let t = 1_700_000_000_000;
   const reloads = [];
   const cs = createCloudSave();
-  cs.init({ playerState: player, storage: fakeStorage, net, call, reload: () => reloads.push(1), deviceId: Promise.resolve('dev-1'), appVersion: '0.1.0', appBuild, onNewerSave, now: () => t });
+  cs.init({ playerState: player, storage: fakeStorage, net, call, callKeepalive: keepalive, reload: () => reloads.push(1), deviceId: Promise.resolve('dev-1'), appVersion: '0.1.0', appBuild, onNewerSave, now: () => t });
   return { cs, calls, store, storage: fakeStorage, player, net, reloads, advance: (ms) => (t += ms), puts: () => calls.filter((c) => c.name === 'save-put') };
 }
 
@@ -480,4 +480,45 @@ test('새 빌드가 올린 세이브(§5-4): 내 빌드보다 높으면 안 불�
   const old = setup({ appBuild: 17 }); // 서버 save에 appBuild 없음(옛 서버·옛 앱) = 0
   assert.equal((await old.cs.syncOnStart(null)).action, 'uploaded');
   assert.equal(old.puts()[0].body.appBuild, 17);
+});
+
+// 원스토어 웹 exit(src/platform/onestore-web): 응답을 못 기다리는 keepalive 업로드.
+test('flushKeepalive: put과 같은 본문을 동기로 보내고 putId를 sent에 남김, dirty 유지, 그 뒤 flush는 안 올림', async () => {
+  const sent = [];
+  const s = setup({ keepalive: (name, body) => (sent.push({ name, body }), true) });
+  await s.cs.syncOnStart(null);
+  await Promise.resolve();
+  s.player.save();
+  assert.equal(s.cs.flushKeepalive(), true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].name, 'save-put');
+  assert.equal(sent[0].body.baseRev, 1);
+  assert.equal(sent[0].body.deviceId, 'dev-1');
+  const m = s.store.get('cloudMeta');
+  assert.deepEqual(m.sent, [sent[0].body.data.putId]);
+  assert.equal(m.dirty, true); // 결과를 모름 - 다음 시작 때 isMine으로 이어 감
+  assert.equal(await s.cs.flush('pause'), null);
+  assert.equal(s.puts().length, 1); // 시작 때 1번뿐
+  assert.equal(s.cs.flushKeepalive(), false); // 한 번만
+});
+
+test('flushKeepalive: 못 보내면(64KB 초과·토큰 없음) false, 평소 flush는 그대로', async () => {
+  const s = setup({ keepalive: () => false });
+  await s.cs.syncOnStart(null);
+  s.player.save();
+  assert.equal(s.cs.flushKeepalive(), false);
+  assert.deepEqual(s.store.get('cloudMeta').sent, []);
+  assert.equal((await s.cs.flush('pause')).ok, true);
+});
+
+test('flushKeepalive: 바뀐 것 없음·callKeepalive 없음 = 안 보냄', async () => {
+  const sent = [];
+  const s = setup({ keepalive: () => (sent.push(1), true) });
+  await s.cs.syncOnStart(null);
+  assert.equal(s.cs.flushKeepalive(), false);
+  assert.equal(sent.length, 0);
+  const t = setup();
+  await t.cs.syncOnStart(null);
+  t.player.save();
+  assert.equal(t.cs.flushKeepalive(), false);
 });

@@ -50,6 +50,8 @@ export function createCloudSave() {
   let rank = null; // 다음 put에 실을 새 최고 층 { bestFloor, reachedAt }
   let held = false; // 계정 전환 중 - 다른 계정 id로 이 기기 save를 올리지 않게(src/net/account.js)
   let conflict = null; // 마지막 충돌의 서버 쪽 { rev, summary, updatedAt, deviceId, platform, data? }
+  let deviceIdNow = null; // deps.deviceId(Promise)의 값 - flushKeepalive가 동기로 쓴다
+  let exiting = false; // flushKeepalive로 보냄 - 이 세션은 더 올리지 않는다(같은 baseRev로 또 올려 충돌 나지 않게)
 
   const on = () => !!meta && deps.net.on && !!deps.net.features?.cloudSave;
   const writeMeta = () => deps.storage.save(META_KEY, meta);
@@ -64,8 +66,7 @@ export function createCloudSave() {
     const sentRank = rank;
     lastTry = deps.now();
     const deviceId = (await deps.deviceId) ?? null;
-    const putId = `${deviceId ?? deps.net.playerId}:${lastTry}:${++putSeq}`;
-    const body = { baseRev: base, data: { ...deps.playerState.snapshot(), putId }, deviceId, appVersion: deps.appVersion, appBuild: deps.appBuild };
+    const { putId, body } = putBody(deviceId);
     meta = { ...meta, sent: [...meta.sent, putId].slice(-SENT_MAX) };
     writeMeta();
     Promise.resolve(deps.storage.flush()).catch(() => {}); // 응답 전에 앱이 꺼져도 남게. 백그라운드 업로드가 늦지 않게 기다리진 않는다
@@ -92,13 +93,20 @@ export function createCloudSave() {
     return res;
   }
 
+  function putBody(deviceId) {
+    const putId = `${deviceId ?? deps.net.playerId}:${lastTry}:${++putSeq}`;
+    return { putId, body: { baseRev: base, data: { ...deps.playerState.snapshot(), putId }, deviceId, appVersion: deps.appVersion, appBuild: deps.appBuild } };
+  }
+
   const result = (res) =>
     res.ok ? { action: 'uploaded' } : res.reason === 'conflict' ? { action: 'conflict', server: res.server ?? null, kind: 'device' } : { action: 'none' };
 
   const api = {
     // appBuild = 이 앱 빌드(save-put에 싣고, 더 새 빌드가 올린 세이브는 안 불러옴 - docs/app-update.md §5-4). onNewerSave(build) = 그때 알림.
-    init({ playerState, storage, net, call, reload, deviceId = null, appVersion = '', appBuild = Number.MAX_SAFE_INTEGER, onNewerSave = null, now = Date.now }) {
-      deps = { playerState, storage, net, call, reload, deviceId, appVersion, appBuild, onNewerSave, now };
+    // callKeepalive = 페이지가 닫힐 때 동기 전송(src/net/api.js) - 없으면 flushKeepalive는 아무것도 안 함.
+    init({ playerState, storage, net, call, callKeepalive = null, reload, deviceId = null, appVersion = '', appBuild = Number.MAX_SAFE_INTEGER, onNewerSave = null, now = Date.now }) {
+      deps = { playerState, storage, net, call, callKeepalive, reload, deviceId, appVersion, appBuild, onNewerSave, now };
+      Promise.resolve(deviceId).then((v) => (deviceIdNow = v ?? null), () => {});
       if (!net.enabled) return; // 서버 꺼짐 = 지금 동작 그대로(cloudMeta도 안 씀)
       meta = { owner: null, rev: 0, dirty: false, syncedAt: 0, lastUploadAt: 0, sent: [], ...storage.load(META_KEY) };
       // 기기 세이브가 깨져 기본값으로 시작함 - 주인을 모르는 기기로 보고(owner 다름) 서버 save가 있으면 덮지 않고 충돌 확인부터.
@@ -164,7 +172,7 @@ export function createCloudSave() {
 
     // dirty(또는 실을 랭킹)면 put. grant·pause·account는 바로, floor·menu는 마지막 업로드 시도 후 5분 지났을 때만.
     async flush(reason) {
-      if (!on() || !ready || blocked || held) return null;
+      if (!on() || !ready || blocked || held || exiting) return null;
       if (!meta.dirty && !rank) return null;
       const now = NOW_REASONS.has(reason);
       if (!now && deps.now() - lastTry < UPLOAD_GAP_MS) return null;
@@ -181,6 +189,23 @@ export function createCloudSave() {
         return api.flush('account');
       }
       return res;
+    },
+
+    // 페이지가 닫히는 중(원스토어 웹 exit): put과 같은 본문을 keepalive로 보내고 기다리지 않는다. 응답을 못 받으니 dirty는 그대로,
+    // putId만 sent에 남긴다 - 다음 시작 때 서버 save가 이 기기 것(isMine)이면 충돌 없이 이어 간다.
+    // 보냈으면 true. 64KB 초과·토큰 없음·올릴 게 없음 = false(진행은 로컬에만 - 다음 시작 때 평소처럼 올림).
+    // 호출 뒤 바로 storage.flush()가 돌아야 cloudMeta가 디스크에 남는다(원스토어 웹 어댑터: exit 콜백 -> pause 콜백 순서).
+    flushKeepalive() {
+      if (!on() || !ready || blocked || held || exiting || !deps.callKeepalive) return false;
+      if (!meta.dirty && !rank) return false;
+      lastTry = deps.now();
+      const { putId, body } = putBody(deviceIdNow);
+      if (rank) body.rank = rank;
+      if (!deps.callKeepalive('save-put', body)) return false;
+      exiting = true;
+      meta = { ...meta, sent: [...meta.sent, putId].slice(-SENT_MAX) };
+      writeMeta();
+      return true;
     },
 
     // 계정 연결·로그아웃 전(docs/auth.md §5-1 2번): 서버가 이 기기 save와 같아졌으면 true(안 바뀌었으면 호출 없이 true).

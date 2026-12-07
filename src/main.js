@@ -40,7 +40,7 @@ import { titleLoginMode, linkFromTitle } from './game/titleLogin.js';
 import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
 import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
-import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient, setMetricsSource } from './net/api.js';
+import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient, setMetricsSource, callKeepalive } from './net/api.js';
 import { metrics, installErrorHandlers, createFloorWatch } from './game/metrics.js';
 import { missions } from './game/missions.js';
 import { missionName, lineName } from './render/missionsPopup.js';
@@ -86,7 +86,7 @@ const floorWatch = createFloorWatch((floor, cleared) => metrics.floorEnd(floor, 
 
 // 설정 > 언어에서 고른 값이 우선, 없으면 기기 언어(저장하지 않아 기기 언어를 바꾸면 따라간다).
 const savedLocale = storage.load('locale'); // 숨긴 언어(ja)를 골라 둔 사람은 처음처럼 기기 언어로
-setLocale(LOCALE_IDS.includes(savedLocale) ? savedLocale : deviceLocale(navigator.languages?.length ? navigator.languages : [navigator.language]));
+setLocale(LOCALE_IDS.includes(savedLocale) ? savedLocale : deviceLocale(platform.locales?.length ? platform.locales : navigator.languages?.length ? navigator.languages : [navigator.language]));
 const canvas = document.getElementById('game-canvas');
 
 // 자동재생 정책(첫 입력에서 resume) + 탭 숨김 시 suspend. 에셋 로드보다 먼저 걸어 둬야
@@ -604,6 +604,7 @@ function startCloudSave() {
     storage,
     net,
     call,
+    callKeepalive,
     reload: () => location.reload(),
     deviceId: platform.identity.getUserId().catch(() => null), // platformUserId(웹·Capacitor 공통)
     appVersion: GAME_INFO.version,
@@ -669,6 +670,7 @@ function startCloudSave() {
     return r;
   };
   platform.lifecycle.onPause(() => CloudSave.flush('pause'));
+  platform.lifecycle.onExit?.(() => CloudSave.flushKeepalive()); // 원스토어 웹 종료: 응답을 못 기다려도 서버까지(keepalive, 64KB까지)
   serverUi.started?.then(async () => {
     if (accountResume?.action === 'redirect') return null; // Google로 다시 다녀오는 중
     if (accountResume?.action === 'resume') {
@@ -1115,6 +1117,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       back: () => backHandlers.some((h) => h()), // 뒤로가기 버튼 흉내(웹엔 없음).
       menu: mainMenuScreen, // 메뉴 팝업 확인(임무 팝업 스크린샷 등)
       get scene() { return scene; },
+      get paused() { return paused; }, // tools/e2e_onestore_web.mjs
       exitTitle, // 타이틀 넘기기(첫 실행 게스트 버튼과 같음)
       missions,
       playerState,
@@ -2494,7 +2497,10 @@ function loadFonts() {
 // 없거나 fetch가 실패해도 loadAssets()는 throw하지 않으므로(빈 설정으로 resolve) 게임이
 // 멈추지 않는다 - 이미지가 전혀 없어도 fallback 도형으로 정상 동작해야 한다.
 Promise.all([
-  loadAssets((loadedCount, totalCount) => titleScreen.setLoadProgress(loadedCount, totalCount)), // 타이틀 로딩 게이지
+  loadAssets((loadedCount, totalCount) => {
+    titleScreen.setLoadProgress(loadedCount, totalCount); // 타이틀 로딩 게이지
+    platform.loading.progress(totalCount ? loadedCount / totalCount : 1); // 원스토어 웹 로딩 화면
+  }),
   loadFonts(),
   // 게임 데이터도 기다린다 - 안 그러면 데이터가 늦은 날 메뉴에 먼저 들어가 설정의 계정 줄·서버 기능이 잠깐 없다. 실패해도 터치는 연다.
   gameDataReady.catch((e) => console.warn('[main] 게임 데이터', e)),
@@ -2513,6 +2519,7 @@ Promise.all([
   })
   .finally(() => {
     titleScreen.tapReady = true;
+    platform.loading.ready(); // 원스토어 웹: startGameAsync(1회)
   });
 
 requestAnimationFrame(loop);

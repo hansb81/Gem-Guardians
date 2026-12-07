@@ -59,7 +59,7 @@ export class AudioManager {
     this.manifest = { sounds: {} };
     this.sfxVolume = clamp01(storage.load('sfxVolume') ?? DEFAULTS.sfxVolume);
     this.bgmVolume = clamp01(storage.load('bgmVolume') ?? DEFAULTS.bgmVolume);
-    this.muted = storage.load('muted') === true;
+    this.muted = (storage.load('muted') ?? platform.ringerSilent) === true; // 설정한 적 없으면 기기 무음 모드(원스토어 웹)
 
     this._ctx = null;
     this._buffers = new Map(); // 파일 이름(확장자 없음) -> AudioBuffer

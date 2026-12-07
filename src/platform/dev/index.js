@@ -8,7 +8,7 @@ const devQuery = new URLSearchParams(location.search);
 const fakeInsets = devQuery.get('insets')?.split(',').map(Number);
 const fakeBanner = Number(devQuery.get('banner')) || 0;
 
-function fakeRewarded() {
+export function fakeRewarded() {
   const q = new URLSearchParams(location.search);
   if (q.get('adfail') === '1') return new Promise((r) => setTimeout(() => r({ shown: false, rewarded: false }), 500));
   return new Promise((resolve) => {

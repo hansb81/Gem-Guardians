@@ -5,7 +5,7 @@ import { bundleForm, bundleText } from './bundle.js';
 import { DEFAULT_TITLE } from './grant.js';
 import { h, kst, kstDate, num, reasonText, table, toast, writeButton } from './ui.js';
 
-const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios'];
+const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios', 'onestore-web'];
 
 export async function render(root) {
   const r = await call('coupon.list');
