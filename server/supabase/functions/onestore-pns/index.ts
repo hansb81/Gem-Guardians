@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
     const brief = { token: m?.purchaseToken, productId: m?.productId, state: m?.purchaseState, env: m?.environment, msgVersion: m?.msgVersion, how };
     if (!how) return (await log("warn", { msg: "badSignature", ...brief }), OK());
     if (m.clientId !== oneClientId("web")) return (await log("warn", { msg: "clientId", ...brief }), OK());
-    if (prodOnly() && m.environment !== "COMMERCIAL") return (await log("info", { msg: "sandbox skipped", ...brief }), OK());
+    if (prodOnly("web") && m.environment !== "COMMERCIAL") return (await log("info", { msg: "sandbox skipped", ...brief }), OK());
     let r = "ignored";
     if (m.purchaseState === "COMPLETED") {
       r = await settleWeb(db, { productId: m.productId, purchaseToken: m.purchaseToken, developerPayload: m.developerPayload, _env: m.environment === "SANDBOX" ? "test" : "prod" });

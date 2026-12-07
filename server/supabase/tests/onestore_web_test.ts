@@ -152,6 +152,30 @@ Deno.test("웹: payload 주인이 다르면 invalid로 기록, 소비하지 않�
   }
 });
 
+Deno.test("ONESTORE_WEB_ENV: 웹만 따로 - 안드로이드 ONESTORE_ENV=prod여도 웹은 검증 서버까지, ONESTORE_WEB_ENV=prod면 웹도 운영만", async () => {
+  Deno.env.set("ONESTORE_ENV", "prod");
+  const hosts: string[] = [];
+  globalThis.fetch = ((url: string | URL | Request) => {
+    const u = new URL(String(url));
+    hosts.push(u.host);
+    if (u.pathname.endsWith("/oauth/token")) return Promise.resolve(Response.json({ access_token: "t", expires_in: 3600 }));
+    return Promise.resolve(Response.json({ error: { code: "NoSuchData" } }, { status: 404 }));
+  }) as typeof fetch;
+  try {
+    const { db } = fakeDb(null, { ok: false, reason: "invalid" });
+    await verify(db, "dia.0", "TK7");
+    assert(hosts.includes("sbpp.onestore.net"));
+    hosts.length = 0;
+    Deno.env.set("ONESTORE_WEB_ENV", "prod");
+    await verify(db, "dia.0", "TK8");
+    assert(hosts.length > 0 && hosts.every((h) => h === "iap-apis.onestore.net"));
+  } finally {
+    globalThis.fetch = realFetch;
+    Deno.env.delete("ONESTORE_ENV");
+    Deno.env.delete("ONESTORE_WEB_ENV");
+  }
+});
+
 Deno.test("settleWeb: payload로 주인을 못 찾으면 noOwner - 원스토어 조회·소비 없음(3일 뒤 자동 취소 = 환불)", async () => {
   const calls = fakeOneStore(bought("dia.0"));
   try {

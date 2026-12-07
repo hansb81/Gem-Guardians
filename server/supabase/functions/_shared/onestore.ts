@@ -1,7 +1,8 @@
 // 원스토어 서버 API V7 공용(docs/server.md §7-2, docs/onestore-web.md §5). 앱 두 개가 같은 API를 clientId만 바꿔 쓴다:
 //   android = 안드로이드 원스토어판(PID 0001013833). 기기(SDK V21)가 consume/acknowledge - 서버는 조회·환불 목록만.
 //   web     = 원스토어 웹게임. 기기에 소비 API가 없어 서버가 consume/acknowledge(3일 안에 안 하면 자동 취소).
-// Secrets: ONESTORE_CLIENT_ID/SECRET(android), ONESTORE_WEB_CLIENT_ID/SECRET(web), ONESTORE_ENV = prod(운영만) | 그 밖(테스트 결제도 받음).
+// Secrets: ONESTORE_CLIENT_ID/SECRET(android), ONESTORE_WEB_CLIENT_ID/SECRET(web).
+// 운영만 받기(테스트 결제 거절) 스위치는 앱마다: ONESTORE_ENV(android), ONESTORE_WEB_ENV(web) = prod면 운영만, 그 밖·없음 = 테스트 결제도.
 // 연결·인증 실패는 던진다 -> iap-verify가 'error'로 답하고 기기는 pendingVerify로 다시 묻는다.
 export type StoreResult = { status: string; raw?: unknown };
 export type OneApp = "android" | "web";
@@ -14,12 +15,12 @@ const SECRET: Record<OneApp, [string, string]> = {
 };
 const oneTokens: Record<string, { token: string; exp: number }> = {}; // 앱x환경별(테스트/운영 토큰은 따로 발급)
 
-export const prodOnly = () => Deno.env.get("ONESTORE_ENV") === "prod";
+export const prodOnly = (app: OneApp = "android") => Deno.env.get(app === "web" ? "ONESTORE_WEB_ENV" : "ONESTORE_ENV") === "prod";
 // 안드로이드: 테스트(샌드박스) 결제의 purchaseToken은 SANDBOX로 시작한다(2026-12-01 테스트 주문 5건 확인).
 export const oneEnvOf = (purchaseToken: string, prodOnly: boolean) => !prodOnly && purchaseToken.startsWith("SANDBOX") ? "test" : "prod";
 // 조회할 환경 순서. 웹은 토큰 모양으로 환경을 알 수 있는지 확인 전이라 운영 -> (테스트 허용이면) 검증 서버 순으로 묻는다.
 export const oneEnvs = (app: OneApp, purchaseToken = "") =>
-  app === "android" ? [oneEnvOf(purchaseToken, prodOnly())] : prodOnly() ? ["prod"] : ["prod", "test"];
+  app === "android" ? [oneEnvOf(purchaseToken, prodOnly())] : prodOnly("web") ? ["prod"] : ["prod", "test"];
 
 export function oneClientId(app: OneApp) {
   return Deno.env.get(SECRET[app][0]) ?? null;
@@ -106,7 +107,7 @@ async function listAll(app: OneApp, path: string, key: string, sinceMs: number, 
   // deno-lint-ignore no-explicit-any
   const items: any[] = [];
   const errors: string[] = [];
-  for (const env of prodOnly() ? ["prod"] : ["prod", "test"]) {
+  for (const env of prodOnly(app) ? ["prod"] : ["prod", "test"]) {
     try {
       let next = "";
       for (let page = 0; page < 50; page++) {
