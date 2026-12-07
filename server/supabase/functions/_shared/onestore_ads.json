@@ -1,0 +1,25 @@
+{
+  "_doc": "config 사본(tests/onestoreWebAds.test.js가 같은지 본다): perDay = 원스토어 웹 보상형 광고 하루 한도(revive = items.adContinue.dailyCap, shop = 오늘의 무료 1개, mine = mine.ads.perDay), free = shop.free(오늘의 무료 아이템 순환 - src/core/shop/shop.js freeItemOf).",
+  "perDay": {
+    "revive": 5,
+    "shop": 1,
+    "mine": 2
+  },
+  "free": {
+    "items": [
+      "hammer",
+      "dye",
+      "shuffle",
+      "scythe_h",
+      "glove",
+      "rainbow",
+      "repair",
+      "hourglass",
+      "barrier",
+      "drum",
+      "booster_line",
+      "booster_bomb"
+    ],
+    "count": 1
+  }
+}

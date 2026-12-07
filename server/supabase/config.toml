@@ -420,6 +420,10 @@ verify_jwt = false
 [functions.onestore-pns]
 verify_jwt = false
 
+# 원스토어 보상형 광고 콜백 - 함수 안에서 x-API-KEY·x-TIMESTAMP·x-SIGNATURE(HMAC-SHA256) 확인.
+[functions.onestore-ad-callback]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
