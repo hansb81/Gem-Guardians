@@ -12,16 +12,18 @@ begin
   end if;
 end $$;
 
--- Sandbox(검증 서버) 결제는 매출 집계에서 뺀다: 원스토어 웹 구매 기록의 raw._env = 'test'(iap-verify가 답한 환경을 남김).
+-- Sandbox(검증 서버) 결제는 매출 집계에서 뺀다: 원스토어 웹 = raw._env 'test'(iap-verify가 답한 환경을 남김),
+-- 안드로이드 원스토어 = order_id(purchaseToken)가 SANDBOX로 시작(테스트 결제 토큰, _shared/onestore.ts oneEnvOf).
 -- v_sales_daily(관리자 매출 표·대시보드 오늘/7일 매출)와 지표 daily_kpi(revenue·payers). 결제 목록·플레이어 상세에는 그대로 보인다.
 create or replace view public.v_sales_daily with (security_invoker = true) as
   select store, (purchased_at at time zone 'Asia/Seoul')::date as kst_date, count(*) as n, sum(price_krw) as krw
     from public.purchases
    where status in ('verified', 'granted') and coalesce(raw ->> '_env', '') <> 'test'
+     and not (store = 'onestore' and order_id like 'SANDBOX%')
    group by 1, 2
    order by 2 desc, 1;
 
--- metrics_nightly: 20261203000000_metrics.sql 본문 그대로 + 매출 줄에 Sandbox 제외, 매출 플랫폼 onestore_web -> onestore-web(players.platform과 같은 칸).
+-- metrics_nightly: 20261203000000_metrics.sql 본문 그대로 + 매출 줄에 Sandbox 제외(웹·안드로이드 원스토어), 매출 플랫폼 onestore_web -> onestore-web(players.platform과 같은 칸).
 create or replace function public.metrics_nightly(p_today date default public.save_kst_date(now()))
 returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
@@ -84,6 +86,7 @@ begin
         from public.purchases u
        where u.status in ('verified', 'granted') and u.store <> 'dev'
          and coalesce(u.raw ->> '_env', '') <> 'test' -- 원스토어 웹 Sandbox 결제
+         and not (u.store = 'onestore' and u.order_id like 'SANDBOX%') -- 안드로이드 원스토어 Sandbox 결제
          and public.save_kst_date(u.purchased_at) >= p_today - 2 and public.save_kst_date(u.purchased_at) < p_today
          and (u.player_id is null or exists (select 1 from public.metrics_players m where m.id = u.player_id))
        group by 1, 2
