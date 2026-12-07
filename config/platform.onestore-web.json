@@ -1,0 +1,4 @@
+{
+  "_doc": "원스토어 웹(onestore-web 빌드) 설정 - src/platform/onestore-web/ads.js가 읽는다. rewardedPlacementId = 원스토어 콘솔 수익화 > 인앱 광고에서 발급받은 리워드 지면 ID(비밀 아님). 콜백 API Key는 여기·앱·저장소에 넣지 않는다 - 서버 secret ONESTORE_AD_API_KEY에만.",
+  "ads": { "rewardedPlacementId": "xUQ7W-4SYP-VTZ3-WVL5" }
+}

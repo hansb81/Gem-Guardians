@@ -5,6 +5,7 @@
 //   settle   : 끝난 경쟁 시즌 정산 -> season_results                                (일 15:31 UTC)
 //   onestoreWeb : 원스토어 웹 미확인 구매(지난 4일, 3일이면 자동 취소) -> 확인·기록·consume/acknowledge(주인 = payload)
 //                 + 지난 2일 웹 환불 목록 -> refunded                                (하루 2번, 03:17·15:17 UTC)
+//   onestoreAds : 원스토어 웹 광고 보상 중 확인 2분이 지나도 기기가 안 받아 간 것 -> 우편    (5분마다)
 import { db } from "../_shared/auth.ts";
 import { json } from "../_shared/http.ts";
 import { verifyToss } from "../_shared/stores.ts";
@@ -76,7 +77,13 @@ async function onestoreWeb() {
   return { unconfirmed: items.length, results, voided: voided.tokens.length, marked: data };
 }
 
-const JOBS: Record<string, () => Promise<unknown>> = { onestore, toss, settle, onestoreWeb };
+async function onestoreAds() {
+  const { data, error } = await db.rpc("onestore_ad_mail_due");
+  if (error) throw new Error(JSON.stringify(error));
+  return { mailed: data };
+}
+
+const JOBS: Record<string, () => Promise<unknown>> = { onestore, toss, settle, onestoreWeb, onestoreAds };
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get("CRON_SECRET");

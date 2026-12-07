@@ -109,13 +109,20 @@ const adapter = createPlatform({
     const rewarded = sdk.ads?.isSupported?.('rewarded') ?? true;
     adapter.caps = { ...adapter.caps, ads: rewarded, rewarded, iap: sdk.iap?.isSupported?.('purchase') ?? true };
     // 결제(§5): 실제 SDK면 provider(서버 확인·복구). 상점 "구매 내역 복원" 자리 = "아이템이 안 들어왔어요"(restore = 미확인 목록 scan).
+    const call = (name, body) => import('../../net/api.js').then((m) => m.call(name, body)); // net은 platform을 import - 늦게 불러 순환 피함
     if (sdk.iap) {
       const { default: onestoreWebIap } = await import('./iap.js');
-      const call = (name, body) => import('../../net/api.js').then((m) => m.call(name, body)); // net은 platform을 import - 늦게 불러 순환 피함
       const p = onestoreWebIap({ sdk, platform: adapter, call });
       adapter.iap = { ...adapter.iap, ...p.iap };
       adapter.caps.restore = true;
       resumeCbs.push(p.onResume);
+    }
+    // 보상형 광고(§7): 실제 SDK + 리워드 지원일 때만. 가짜 SDK(vite dev)는 아래 dev 가짜 광고(?adfail=1 못 띄움, ?adclose=1 닫음).
+    if (sdk.ads && rewarded) {
+      const { default: onestoreWebAds } = await import('./ads.js');
+      const a = onestoreWebAds({ sdk, call });
+      adapter.ads = { ...adapter.ads, showRewarded: a.showRewarded };
+      a.preload();
     }
     adapter.locales = [info.userLanguage, info.locale].filter(Boolean);
     adapter.ringerSilent = info.ringerSilent === true;

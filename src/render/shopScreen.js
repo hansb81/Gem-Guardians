@@ -1156,6 +1156,7 @@ export class ShopScreen {
           return this._showToast(t('battle.lose.adFail'));
         }
         if (r.rewarded) this._buy(p, tx, qty);
+        else if (r.mailLater) this._showToast(t('shop.toast.adMailLater')); // 원스토어 웹: 보상 확인이 늦음 - 서버가 우편으로
       });
       return;
     }

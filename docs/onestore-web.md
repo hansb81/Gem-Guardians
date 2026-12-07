@@ -194,3 +194,15 @@
 - Secrets(값은 문서·코드에 쓰지 않는다): `ONESTORE_WEB_CLIENT_ID`, `ONESTORE_WEB_CLIENT_SECRET`, `ONESTORE_WEB_LICENSE_KEY`(2026-12-07 입력). 기존 `ONESTORE_CLIENT_ID/SECRET`(안드로이드)는 그대로.
 - 테스트 결제 스위치는 앱마다: `ONESTORE_ENV`(안드로이드, 지금 prod), `ONESTORE_WEB_ENV`(웹). 값이 정확히 `prod`일 때만 운영 결제만 받고, 그 밖·없음이면 Sandbox도 받는다. **웹 출시(판매 시작) 때 `ONESTORE_WEB_ENV=prod`로 바꾼다.**
 - PNS URL(Sandbox·상용 같은 주소): `https://jzpjqfbpqzghprqbqexp.supabase.co/functions/v1/onestore-pns`
+
+## 15. C단계(보상형 광고) 구현 메모 (2026-12-07)
+
+- 지면: `config/platform.onestore-web.json` `ads.rewardedPlacementId` = 리워드 지면 ID(비밀 아님). 클라이언트 `src/platform/onestore-web/ads.js`.
+- 흐름: `ad-request {kind}`(하루 한도, requestId = UUID, ad_views pending) → `showRewardedAsync({placementId, requestId})` →
+  원스토어 → `onestore-ad-callback`(confirmed) → 오늘의 무료(shop)만 기기가 `ad-claim {requestId}`를 10초 폴링해 받음(claimed).
+  못 받으면 크론 `onestoreAds`(5분마다)가 확인 2분 뒤 우편(mailed). claimed/mailed는 한쪽만 된다(조건부 update).
+- 이어하기(revive)는 rewarded면 바로 지급, 서버는 사후 확인만. 광산은 닫혀 있어(`config/mine.json` enabled false) 대상이 아니다 - 열 때 kind를 추가한다.
+- 한도(서버, 확인된 것만 셈): `_shared/onestore_ads.json` = config 사본(revive = items.adContinue.dailyCap, shop 1, 테스트가 같은지 본다). 층당 1회·광고 제거·경쟁 모드는 기기 규칙 그대로.
+- 콜백 보호(로그인 없음, verify_jwt=false): `x-API-KEY` == `ONESTORE_AD_API_KEY`, `x-TIMESTAMP` ±5분, `x-SIGNATURE` = hex(HMAC-SHA256(API Key, timestamp + "\n" + 원문 바이트)). 실패 401, 그 밖 200.
+- 콜백 URL(상용): `https://jzpjqfbpqzghprqbqexp.supabase.co/functions/v1/onestore-ad-callback`
+- 개발: vite dev 가짜 SDK = 가짜 광고(`?adfail=1` 못 띄움 / `?adclose=1` 닫음 / 기본 성공). 프로덕션 번들엔 없음.
