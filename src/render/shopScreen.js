@@ -81,6 +81,8 @@ const NOTICE_KEYS = ['refund', 'minor', 'guest'];
 const POP = { x: 40, w: 460, border: 32 };
 const TOAST = [40, 764, 460, 76];
 const TOAST_MS = 2800;
+const TOAST_TEXT = 15; // 마을 토스트(mainMenuScreen)와 같은 크기
+const TOAST_TEXT_MIN = 13; // 이보다 작게 줄이지 않고 두 줄로
 const DRAG_SLOP = 8; // css px - 이만큼 움직이면 탭이 아니라 스크롤.
 const STACK_POS = { 1: [[22, 6]], 3: [[8, 12], [36, 12], [22, 0]], 5: [[0, 12], [22, 12], [44, 12], [11, 0], [33, 0]] };
 
@@ -949,12 +951,26 @@ export class ShopScreen {
     }
   }
 
+  // 글자 = 마을 토스트와 같은 15(가운데). 길면 13까지 줄이고, 그래도 넘치면 13으로 두 줄. 이동 버튼이 있으면 글자는 버튼 왼쪽에 왼쪽 정렬.
   _drawToast(ctx) {
     const [x, y, w, h] = TOAST;
     this._nine(ctx, 'panels/panel_iron.png', x, y, w, h);
-    this._text(ctx, this.toast.msg, x + 20, y + h / 2, 11);
     if (this.toast.action && this.toast._w == null) this.toast._w = this._measure(ctx, this.toast.action[0], 11);
     const r = this._toastAction();
+    const room = (r ? r[0] - 12 : x + w - 20) - (x + 20);
+    if (this.toast._lines == null) {
+      let size = TOAST_TEXT;
+      while (size > TOAST_TEXT_MIN && this._measure(ctx, this.toast.msg, size) > room) size--;
+      this.toast._size = size;
+      this.toast._lines = this._measure(ctx, this.toast.msg, size) > room ? this._wrap(ctx, this.toast.msg, room, size).slice(0, 2) : [this.toast.msg];
+    }
+    const { _lines: lines, _size: size } = this.toast;
+    const lh = size + 5;
+    lines.forEach((line, i) => {
+      const ly = y + h / 2 + (i - (lines.length - 1) / 2) * lh;
+      if (r) this._text(ctx, line, x + 20, ly, size);
+      else this._text(ctx, line, x + w / 2, ly, size, C.bone, 'center');
+    });
     if (r) this._button(ctx, 'buttons/btn_primary', r, this.toast.action[0], 11, 'toastAct');
   }
 
