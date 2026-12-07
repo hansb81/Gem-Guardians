@@ -138,9 +138,9 @@ export function onestoreUnconfirmed(sinceMs: number, untilMs = Date.now()) {
 }
 
 // ---------- PNS 서명(docs/onestore-web.md §5-1) ----------
-// SHA512withRSA, 라이선스 키(base64 X.509 공개키). 서명한 문자열은 문서 예제 기준 "signature를 뺀 JSON을 다시 직렬화"
-// (키 순서 그대로, 공백 없음, 한글·/ 이스케이프 없음 = JSON.parse 후 JSON.stringify). 원문 바이트에서 signature 칸만 지운 것도
-// 맞춰 본다 - 어느 쪽이 맞았는지 돌려줘서 첫 실제 PNS 로그로 확인한다.
+// SHA512withRSA, 라이선스 키(base64 X.509 공개키). 서명한 문자열 = signature를 뺀 JSON을 다시 직렬화한 것
+// (키 순서 그대로, 공백 없음, 한글·/ 이스케이프 없음 = JSON.parse 후 JSON.stringify). 2026-12-07 Sandbox PNS 5건(msgVersion 3.2.0D)이
+// 모두 이 방식으로 맞았다 - 원문 바이트 방식은 뺐다.
 let licenseKey: { pem: string; key: CryptoKey } | null = null;
 async function importLicenseKey(b64: string) {
   if (licenseKey?.pem === b64) return licenseKey.key;
@@ -150,22 +150,14 @@ async function importLicenseKey(b64: string) {
   return key;
 }
 
-export async function verifyPnsSignature(rawText: string, licenseKeyB64: string): Promise<"reserialized" | "raw" | null> {
-  // deno-lint-ignore no-explicit-any
-  let obj: any;
+export async function verifyPnsSignature(rawText: string, licenseKeyB64: string): Promise<boolean> {
   try {
-    obj = JSON.parse(rawText);
+    const { signature, ...rest } = JSON.parse(rawText);
+    if (typeof signature !== "string") return false;
+    const sig = Uint8Array.from(atob(signature), (c) => c.charCodeAt(0));
+    const key = await importLicenseKey(licenseKeyB64);
+    return await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sig, new TextEncoder().encode(JSON.stringify(rest)));
   } catch {
-    return null;
+    return false; // JSON·base64가 깨짐
   }
-  if (typeof obj?.signature !== "string") return null;
-  const sig = Uint8Array.from(atob(obj.signature), (c) => c.charCodeAt(0));
-  const key = await importLicenseKey(licenseKeyB64);
-  const ok = (s: string) => crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, sig, new TextEncoder().encode(s));
-  const { signature: _s, ...rest } = obj;
-  if (await ok(JSON.stringify(rest))) return "reserialized";
-  // 원문에서 "signature":"…" 칸과 그 앞(또는 뒤) 쉼표만 지운 것.
-  const stripped = rawText.replace(/,\s*"signature"\s*:\s*"[^"]*"/, "").replace(/"signature"\s*:\s*"[^"]*"\s*,?/, "");
-  if (stripped !== rawText && await ok(stripped)) return "raw";
-  return null;
 }

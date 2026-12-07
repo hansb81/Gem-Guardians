@@ -1,5 +1,5 @@
 // POST /onestore-pns - 원스토어 결제 알림(PNS, docs/onestore-web.md §5-1). 원스토어가 부른다(JWT 없음 - config.toml verify_jwt=false).
-// 서명(SHA512withRSA, ONESTORE_WEB_LICENSE_KEY)이 맞을 때만 처리. PNS는 늦거나 빠질 수 있어 지급 근거로 쓰지 않는다:
+// 서명(SHA512withRSA, ONESTORE_WEB_LICENSE_KEY, signature 뺀 JSON 재직렬화)이 맞을 때만 처리. PNS는 늦거나 빠질 수 있어 지급 근거로 쓰지 않는다:
 //   COMPLETED -> 서버 API로 다시 조회해 기록·consume/acknowledge(settleWeb). 지급은 기기가 iap-recover로(txId라 중복 없음).
 //   CANCELED  -> refunded(hello refunds로 회수).
 // 항상 200 - 실패도 server_log만(200이 아니면 원스토어가 3일간 30번 다시 보낸다). 본문 전체는 남기지 않는다(billingKey 등).
@@ -16,14 +16,14 @@ Deno.serve(async (req) => {
   try {
     const key = Deno.env.get("ONESTORE_WEB_LICENSE_KEY");
     if (!key) return (await log("error", { msg: "ONESTORE_WEB_LICENSE_KEY missing" }), OK());
-    const how = await verifyPnsSignature(raw, key).catch(() => null);
+    const signed = await verifyPnsSignature(raw, key);
     // deno-lint-ignore no-explicit-any
     let m: any = null;
     try {
       m = JSON.parse(raw);
     } catch { /* 아래에서 badSignature로 */ }
-    const brief = { token: m?.purchaseToken, productId: m?.productId, state: m?.purchaseState, env: m?.environment, msgVersion: m?.msgVersion, how };
-    if (!how) return (await log("warn", { msg: "badSignature", ...brief }), OK());
+    const brief = { token: m?.purchaseToken, productId: m?.productId, state: m?.purchaseState, env: m?.environment, msgVersion: m?.msgVersion };
+    if (!signed) return (await log("warn", { msg: "badSignature", ...brief }), OK());
     if (m.clientId !== oneClientId("web")) return (await log("warn", { msg: "clientId", ...brief }), OK());
     if (prodOnly("web") && m.environment !== "COMMERCIAL") return (await log("info", { msg: "sandbox skipped", ...brief }), OK());
     let r = "ignored";

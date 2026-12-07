@@ -19,28 +19,29 @@ async function keyPair() {
   return { pub: btoa(String.fromCharCode(...spki)), sign };
 }
 
-Deno.test("PNS 서명: 문서 방식(signature 뺀 JSON 재직렬화 - 키 순서·한글·/ 그대로)이면 reserialized", async () => {
+Deno.test("PNS 서명: signature 뺀 JSON 재직렬화(키 순서·한글·/ 그대로)에 서명 - 원문 공백과 상관없이 통과, 변조·다른 서명은 거절", async () => {
   const { pub, sign } = await keyPair();
-  const msg = { msgVersion: "3.1.0D", clientId: "0000123", productId: "dia_0", messageType: "SINGLE_PAYMENT_TRANSACTION",
-    purchaseId: "SANDBOX3000", developerPayload: `dia.0|${A.slice(0, 8)}|i1`, purchaseTimeMillis: 1765000000000,
-    purchaseState: "COMPLETED", price: "1100", priceCurrencyCode: "KRW", productName: "다이아 / 100", isTestMdn: true,
-    purchaseToken: "SANDBOXTOKEN01", environment: "SANDBOX", marketCode: "MKT_ONE" };
+  // 2026-12-07 실제 Sandbox PNS(3.2.0D)와 같은 칸 순서.
+  const msg = { msgVersion: "3.2.0D", clientId: "0000123", productId: "dia_0", messageType: "SINGLE_PAYMENT_TRANSACTION",
+    orderId: "O1", purchaseId: "SANDBOX3000", developerPayload: `dia.0|${A.slice(0, 8)}|i1`, purchaseTimeMillis: 1765000000000,
+    purchaseState: "COMPLETED", price: "1200", productPrice: "1200", quantity: 1, priceCountryCode: "KR", priceCurrencyCode: "KRW",
+    productName: "다이아 / 60", paymentTypeList: [{ paymentMethod: "DCB", amount: "1200" }], billingKey: "", isTestMdn: true,
+    purchaseToken: "SANDBOXT000002671723", environment: "SANDBOX", marketCode: "MKT_ONE" };
   const signature = await sign(JSON.stringify(msg));
-  // 원스토어가 보내는 원문은 공백이 있어도(재직렬화 기준) 맞아야 한다.
-  const raw = JSON.stringify({ ...msg, signature }, null, 2);
-  assertEquals(await verifyPnsSignature(raw, pub), "reserialized");
-  assertEquals(await verifyPnsSignature(raw.replace("1100", "9900"), pub), null); // 금액 바꿈
-  assertEquals(await verifyPnsSignature(JSON.stringify({ ...msg, signature: await sign("other") }), pub), null);
-  assertEquals(await verifyPnsSignature("not json", pub), null);
+  assert(await verifyPnsSignature(JSON.stringify({ ...msg, signature }), pub));
+  assert(await verifyPnsSignature(JSON.stringify({ ...msg, signature }, null, 2), pub)); // 원문에 공백이 있어도
+  assert(!await verifyPnsSignature(JSON.stringify({ ...msg, price: "9900", signature }), pub)); // 금액 바꿈
+  assert(!await verifyPnsSignature(JSON.stringify({ ...msg, signature: await sign("other") }), pub));
+  assert(!await verifyPnsSignature(JSON.stringify(msg), pub)); // signature 없음
+  assert(!await verifyPnsSignature("not json", pub));
+  assert(!await verifyPnsSignature(JSON.stringify({ ...msg, signature: "%%%" }), pub)); // base64 아님
 });
 
-Deno.test("PNS 서명: 원문 바이트에서 signature 칸만 지운 문자열에 서명했어도 raw로 통과", async () => {
+Deno.test("PNS 서명: 원문 바이트(공백 포함)에 한 서명은 이제 거절 - 재직렬화 방식 하나만", async () => {
   const { pub, sign } = await keyPair();
-  // 재직렬화하면 달라지는 원문(공백·순서 그대로 써야 맞는 경우).
-  const body = `{"msgVersion": "3.1.0", "productId": "dia_0", "purchaseState": "COMPLETED", "purchaseToken": "T1"}`;
+  const body = `{"msgVersion": "3.2.0D", "productId": "dia_0", "purchaseState": "COMPLETED", "purchaseToken": "T1"}`;
   const signature = await sign(body);
-  const raw = body.replace(`"purchaseToken": "T1"}`, `"purchaseToken": "T1", "signature": "${signature}"}`);
-  assertEquals(await verifyPnsSignature(raw, pub), "raw");
+  assert(!await verifyPnsSignature(body.replace(`"T1"}`, `"T1", "signature": "${signature}"}`), pub));
 });
 
 // ---------- iap-verify onestore_web ----------
