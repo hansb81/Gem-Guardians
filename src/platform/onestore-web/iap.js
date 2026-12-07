@@ -60,6 +60,9 @@ export default function onestoreWebIap({ sdk, platform, call, catalog = products
     async purchase(productKey, onGrant) {
       const productId = storeIdOf(productKey);
       if (!platform.caps.iap || !productId) return { ok: false, productKey, reason: 'noSku' };
+      // 서버 로그인 전(payload 주인 칸이 빔)이면 결제를 시작하지 않는다 - 서버가 주인을 못 찾아 3일 뒤 자동 취소되면
+      // "돈은 나갔는데 아이템이 안 오고 며칠 뒤 환불"이 된다. logIn은 hello 뒤 syncServerIap가 부른다.
+      if (!payloadPlayer) return { ok: false, productKey, reason: 'notReady' };
       const developerPayload = `${productKey}|${payloadPlayer}|${Date.now().toString(36)}`;
       busy = true;
       let res;

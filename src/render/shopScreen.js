@@ -103,7 +103,7 @@ function hms(ms) {
 }
 
 // 원스토어 웹 결제 실패 reason(src/platform/onestore-web/iap.js) -> 토스트. 그 밖은 예전처럼 payFail.
-const PAY_REASON = { needLogin: 'shop.toast.needLogin', needUpdate: 'shop.toast.needUpdate', busy: 'shop.toast.payBusy' };
+const PAY_REASON = { needLogin: 'shop.toast.needLogin', needUpdate: 'shop.toast.needUpdate', busy: 'shop.toast.payBusy', notReady: 'shop.toast.notReady' };
 
 export class ShopScreen {
   constructor() {

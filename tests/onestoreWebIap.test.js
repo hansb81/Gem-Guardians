@@ -68,6 +68,13 @@ test('recoverPending = DB 목록만(scan false), restore(아이템이 안 들어
   assert.equal(s.calls.length, 3);
 });
 
+test('서버 로그인 전(logIn 전)이면 결제를 시작하지 않고 notReady', async () => {
+  const s = setup({ purchase: async () => assert.fail('결제 창을 열면 안 된다') });
+  s.iap.logIn(null);
+  assert.deepEqual(await s.iap.purchase('dia.0', s.onGrant), { ok: false, productKey: 'dia.0', reason: 'notReady' });
+  assert.deepEqual([s.sdkCalls, s.grants], [[], []]);
+});
+
 test('getProducts: 20개씩 조회해 키·가격 글자, 조회 미지원이면 []', async () => {
   const s = setup();
   const list = await s.iap.getProducts();

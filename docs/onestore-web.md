@@ -189,5 +189,6 @@
 - 미지급 복구: `iap-recover`(시작·복귀 = DB 목록, 상점 "아이템이 안 들어왔어요"·already_owned = 원스토어 미확인 목록까지 scan) → 기기가 txId로 지급. 우편함 대신 이 경로(PNS와 기기 지급이 겹치지 않게).
 - PNS `onestore-pns`: 서명 확인(재직렬화 / 원문 두 방식 - 맞은 쪽이 server_log `how`에 남는다, 첫 실제 PNS로 확인) → 서버 API 재조회 → 기록·소비. 지급은 하지 않음. 항상 200.
 - 크론 `onestoreWeb` 03:17·15:17 UTC: 미확인(지난 4일) 마무리 + 웹 환불 목록. payload로 주인을 못 찾으면 소비하지 않는다(3일 뒤 자동 취소 = 환불).
+- 서버 로그인 전(payload 주인 칸이 빔)에는 결제를 시작하지 않는다 - 상점이 "서버 연결 중이에요" 안내(주인 모름 → 자동 취소 방지).
 - Secrets(값은 문서·코드에 쓰지 않는다): `ONESTORE_WEB_CLIENT_ID`, `ONESTORE_WEB_CLIENT_SECRET`, `ONESTORE_WEB_LICENSE_KEY`. 기존 `ONESTORE_CLIENT_ID/SECRET`(안드로이드)·`ONESTORE_ENV`는 그대로.
 - PNS URL(Sandbox·상용 같은 주소): `https://jzpjqfbpqzghprqbqexp.supabase.co/functions/v1/onestore-pns`
