@@ -104,6 +104,9 @@ const adapter = createPlatform({
       info = await sdk.initializeAsync();
     }
     if (info.safeArea) safe = info.safeArea;
+    // 결제·광고는 기능별로(콘솔 검증기처럼 앱이 아닌 호스트는 안 줄 수 있다). 가짜 SDK엔 isSupported가 없다 = 켬.
+    const rewarded = sdk.ads?.isSupported?.('rewarded') ?? true;
+    adapter.caps = { ...adapter.caps, ads: rewarded, rewarded, iap: sdk.iap?.isSupported?.('purchase') ?? true };
     adapter.locales = [info.userLanguage, info.locale].filter(Boolean);
     adapter.ringerSilent = info.ringerSilent === true;
     adapter.playerId = info.playerId ?? null;

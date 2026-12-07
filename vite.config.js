@@ -6,7 +6,7 @@ import { join, relative, sep } from 'node:path';
 // 마켓 빌드 값(docs/platforms.md 5장): vite build --mode toss 처럼 mode로 고른다(PLATFORM 환경 변수가 있으면 우선).
 const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios', 'onestore-web'];
 // 원스토어 웹게임 SDK(docs/onestore-web.md §1) - 버전은 여기 한 곳.
-const ONESTORE_SDK_URL = 'https://h5sdk.onestore.net/lib/1.2.0/onestore-h5-sdk.min.js';
+const ONESTORE_SDK_URL = 'https://h5sdk.onestore.net/lib/v1.2.0/onestore-h5-sdk.min.js'; // 경로에 v가 붙는다(릴리즈 노트). v 없는 1.2.0은 404
 
 // 게임은 assets/·config/·src/config/*.json을 런타임 fetch로 읽는다(import 아님) - 빌드 결과에 그대로 복사한다.
 function copyRuntimeFiles(platform) {
