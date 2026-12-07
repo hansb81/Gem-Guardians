@@ -180,3 +180,14 @@
 - playerId 노출 점검(12-07): 클라이언트는 hello 본문에만 싣는다. 서버는 `players.onestore_player_id`(RLS 본인 줄만)와 관리자 player 상세(select *)에만 있고, 랭킹·회원 번호(Supabase uid)·start 정보·지표 뷰에는 없다. restore 오류 로그는 값을 가린다.
 - 약관·환불: 외부 링크 없이 게임 안 팝업(요약 + 주소), "전문 보기" = `openDeeplink` 시도(허용 도메인 O3 미확인).
 - B·C 전까지 프로덕션에서 결제 상품은 안 보이고(ids.onestoreWeb 없음), 보상형 광고는 "불러오지 못했어요".
+
+## 14. B단계(결제) 구현 메모 (2026-12-07)
+
+- 상품 ID: `config/products.json` `ids.onestoreWeb`(지금은 안드로이드 원스토어 ID와 같음, 서버 `_shared/products.json` 사본도). 콘솔 ID가 다르면 두 파일 다 고친다.
+- 구매 기록: `purchases.store = 'onestore_web'`, `order_id = purchaseToken`(안드로이드 원스토어와 같게), `store_order_ref = raw.purchaseId`, 답한 환경 `raw._env`(prod|test - 구매 조회 응답엔 환경 칸이 없어 운영 → 검증 서버 순으로 묻고 답한 쪽).
+- 소비: 기기에 API가 없어 서버가 `iap-verify` 기록 뒤 consume(소모성)/acknowledge(비소모성 starter·slot4·adfree).
+- 미지급 복구: `iap-recover`(시작·복귀 = DB 목록, 상점 "아이템이 안 들어왔어요"·already_owned = 원스토어 미확인 목록까지 scan) → 기기가 txId로 지급. 우편함 대신 이 경로(PNS와 기기 지급이 겹치지 않게).
+- PNS `onestore-pns`: 서명 확인(재직렬화 / 원문 두 방식 - 맞은 쪽이 server_log `how`에 남는다, 첫 실제 PNS로 확인) → 서버 API 재조회 → 기록·소비. 지급은 하지 않음. 항상 200.
+- 크론 `onestoreWeb` 03:17·15:17 UTC: 미확인(지난 4일) 마무리 + 웹 환불 목록. payload로 주인을 못 찾으면 소비하지 않는다(3일 뒤 자동 취소 = 환불).
+- Secrets(값은 문서·코드에 쓰지 않는다): `ONESTORE_WEB_CLIENT_ID`, `ONESTORE_WEB_CLIENT_SECRET`, `ONESTORE_WEB_LICENSE_KEY`. 기존 `ONESTORE_CLIENT_ID/SECRET`(안드로이드)·`ONESTORE_ENV`는 그대로.
+- PNS URL(Sandbox·상용 같은 주소): `https://jzpjqfbpqzghprqbqexp.supabase.co/functions/v1/onestore-pns`
