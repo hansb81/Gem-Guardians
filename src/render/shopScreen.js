@@ -103,7 +103,7 @@ function hms(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':');
 }
-
+
 // 원스토어 웹 결제 실패 reason(src/platform/onestore-web/iap.js) -> 토스트. 그 밖은 예전처럼 payFail.
 const PAY_REASON = { needLogin: 'shop.toast.needLogin', needUpdate: 'shop.toast.needUpdate', busy: 'shop.toast.payBusy', notReady: 'shop.toast.notReady' };
 
