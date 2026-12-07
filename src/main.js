@@ -671,6 +671,7 @@ function startCloudSave() {
   };
   platform.lifecycle.onPause(() => CloudSave.flush('pause'));
   platform.lifecycle.onExit?.(() => CloudSave.flushKeepalive()); // 원스토어 웹 종료: 응답을 못 기다려도 서버까지(keepalive, 64KB까지)
+  platform.lifecycle.onResume(() => CloudSave.reopen()); // exit 뒤에 다시 돌아옴 - 일반 업로드 다시
   serverUi.started?.then(async () => {
     if (accountResume?.action === 'redirect') return null; // Google로 다시 다녀오는 중
     if (accountResume?.action === 'resume') {
