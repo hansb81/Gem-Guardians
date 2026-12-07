@@ -51,7 +51,8 @@ export function createCloudSave() {
   let held = false; // 계정 전환 중 - 다른 계정 id로 이 기기 save를 올리지 않게(src/net/account.js)
   let conflict = null; // 마지막 충돌의 서버 쪽 { rev, summary, updatedAt, deviceId, platform, data? }
   let deviceIdNow = null; // deps.deviceId(Promise)의 값 - flushKeepalive가 동기로 쓴다
-  let exiting = false; // flushKeepalive로 보냄 - 이 세션은 더 올리지 않는다(같은 baseRev로 또 올려 충돌 나지 않게)
+  let exiting = false; // flushKeepalive로 보냄 - 닫히는 동안은 더 올리지 않는다(같은 baseRev로 또 올려 충돌 나지 않게)
+  let exitSettled = false; // exit 처리(같은 태스크의 pause 콜백들)가 끝남 - 그 뒤 저장 = 게임이 계속 도는 중
 
   const on = () => !!meta && deps.net.on && !!deps.net.features?.cloudSave;
   const writeMeta = () => deps.storage.save(META_KEY, meta);
@@ -164,6 +165,7 @@ export function createCloudSave() {
 
     markDirty() {
       gen++;
+      if (exiting && exitSettled) api.reopen(); // 닫힌다더니 게임이 계속 진행됨
       if (meta && !meta.dirty) {
         meta = { ...meta, dirty: true };
         writeMeta();
@@ -203,9 +205,17 @@ export function createCloudSave() {
       if (rank) body.rank = rank;
       if (!deps.callKeepalive('save-put', body)) return false;
       exiting = true;
+      exitSettled = false;
+      setTimeout(() => (exitSettled = true), 0);
       meta = { ...meta, sent: [...meta.sent, putId].slice(-SENT_MAX) };
       writeMeta();
       return true;
+    },
+
+    // exit 뒤 resume이 오거나 게임이 계속 진행됨(markDirty) - 일반 업로드를 다시 켠다. keepalive put이 서버에 닿았으면 다음 put은
+    // conflict -> save-get이 이 기기 putId(sent)라 isMine -> 새 rev로 다시 올린다(충돌 화면 없음). 안 닿았으면 base 그대로 맞다.
+    reopen() {
+      exiting = false;
     },
 
     // 계정 연결·로그아웃 전(docs/auth.md §5-1 2번): 서버가 이 기기 save와 같아졌으면 true(안 바뀌었으면 호출 없이 true).
