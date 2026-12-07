@@ -11,8 +11,8 @@ import { storage } from '../platform/storage.js';
 const fail = (productKey) => (e) => ({ ok: false, productKey, reason: String(e?.message ?? e) });
 
 // 서버 purchases.store 이름. 개발 패널 가짜 결제 = 'dev'(서버 DEV_IAP=true일 때만 verified).
-const STORE = { android: 'play', ios: 'ios', onestore: 'onestore', toss: 'toss' };
-const storeName = () => STORE[PLATFORM_ID] ?? (platform.dev ? 'dev' : null);
+const STORE = { android: 'play', ios: 'ios', onestore: 'onestore', toss: 'toss', 'onestore-web': 'onestore_web' };
+const storeName = () => (platform.dev ? 'dev' : STORE[PLATFORM_ID] ?? null); // dev 먼저 - 원스토어 웹 vite dev 가짜 결제도 'dev'
 // 다시 물어볼 실패(연결·반영 지연·서버 오류). owner·refunded·notImplemented 같은 판정은 다시 묻지 않는다.
 const RETRY = new Set(['offline', 'notFound', 'rateLimited', 'error', 'auth']);
 const retryable = (reason) => RETRY.has(reason) || /^http5/.test(reason ?? '');

@@ -471,7 +471,7 @@ export const ja = {
     stones: { name: '精霊石パック', desc: '精霊石{n}個 · 1日1回', long: '精霊石{n}個を受け取ります。1日1回購入でき、深夜0時(日本時間)に再び開きます。' },
     slot4: { name: '4番目の枠', desc: '下のアイテム枠+1', desc2: '永久追加', long: '下の4番目のアイテム枠をすぐ開きます。20階のボスを初めて倒しても無料で開きます。' },
     goldex: { small: 'ゴールド小', mid: 'ゴールド中', big: 'ゴールド大', desc: '通常階{n}回分のゴールド', desc2: '最高階が上がるほど増えます', long: 'ダイヤ{dia}個でゴールド{gold}を受け取ります。今の最高階付近の通常階を{n}回クリアした時のゴールドと同じです。最高階が上がると同じダイヤでもっと多く受け取れます。', basis: '基準', basisVal: '最高階の通常階 × {n}', pct: '+{n}%お得' },
-    legal: { restore: '購入の復元', terms: '利用規約', refund: '返金案内' },
+    legal: { restore: '購入の復元', recover: 'アイテムが届かない', terms: '利用規約', refund: '返金案内' },
     notice: {
       refund: '購入後7日以内であれば、未使用分は購入の取り消し(返金)ができます。使用済みのダイヤ・アイテムや、適用されて使用した商品(広告削除・4番目の枠)は取り消しが制限されます。決済・返金には各ストアの規定も適用されます。',
       minor: '未成年の方は、保護者など法定代理人の同意を得てから購入してください。同意のない購入は取り消せます。',
@@ -515,7 +515,7 @@ export const ja = {
     toast: {
       poorGold: 'ゴールドが足りません', poorDia: 'ダイヤが足りません', toGoldex: 'ゴールド交換', toDia: 'ダイヤ購入',
       bought: '{name} ×{n} 購入', unlocked: '{name} 習得', levelUp: '{name} Lv {lv}', maxLevel: 'すでに最大レベルです', already: '購入済みです',
-      tomorrow: '明日また受け取れます', gone: '今は買えない商品です', payFail: '決済が完了しませんでした', saveBlocked: 'セーブの確認が必要です。再起動してください', verifying: '決済を確認中です。後でもう一度開いてください', restored: '購入{n}件を復元しました', restoreNone: '復元する購入はありません', got: '{what} 獲得', passDays: '{n}日分獲得: {what}', cap: '最大999個まで持てます',
+      tomorrow: '明日また受け取れます', gone: '今は買えない商品です', payFail: '決済が完了しませんでした', saveBlocked: 'セーブの確認が必要です。再起動してください', verifying: '決済を確認中です。後でもう一度開いてください', restored: '購入{n}件を復元しました', restoreNone: '復元する購入はありません', needLogin: 'ONE storeへのログインが必要です', needUpdate: 'ONE storeアプリを更新してください', payBusy: '決済を処理中です。しばらくしてからもう一度お試しください', ownedCheck: '購入済みの商品です。しばらくしてからショップ下の「アイテムが届かない」を押してください', got: '{what} 獲得', passDays: '{n}日分獲得: {what}', cap: '最大999個まで持てます',
       store_needLogin: 'ONE storeのログインが必要です', storeBtn_needLogin: 'ログイン',
       store_needUpdate: 'ONE storeアプリの導入が必要です', storeBtn_needUpdate: '導入',
       store_unavailable: 'ONE storeに接続できません', storeBtn_unavailable: '再試行', storeOk: 'ONE storeに接続しました',

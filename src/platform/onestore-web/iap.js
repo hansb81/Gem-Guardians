@@ -1,0 +1,96 @@
+// 결제 provider: 원스토어 웹 SDK(docs/onestore-web.md §5). 기기에는 소비/복원 API가 없다 - 확인·consume/acknowledge·미지급 복구는
+// 서버(iap-verify onestore_web, iap-recover, onestore-pns, 크론)가 한다. 흐름:
+//   purchase -> sdk.iap.purchase -> onGrant(productKey, purchaseToken) -> (src/shop/iap.js withVerify) iap-verify가 확인·기록·소비
+//   -> 지급(txId iap:{key}:{token}). 결제 직후 앱이 꺼진 것 = 서버 기록(verified) 또는 원스토어 미확인 목록에 남는다:
+//   recoverPending(시작·복귀) = iap-recover 목록(DB만), restore(상점 "아이템이 안 들어왔어요"·already_owned) = 미확인 목록까지 scan.
+// developerPayload = `${productKey}|${서버 플레이어 id 앞 8자}|${intentId}` - 200byte 제한. 서버가 주인을 이 앞 8자로 찾는다.
+import products from '../../../config/products.json' with { type: 'json' };
+
+const CHUNK = 20; // getProductDetailsAsync 한 번 최대
+// SDK reason -> 상점이 아는 reason(src/render/shopScreen.js 토스트).
+const REASON = {
+  user_cancelled: 'userCancelled', // 조용히
+  need_login: 'needLogin',
+  need_update: 'needUpdate',
+  already_processing: 'busy',
+  timeout: 'busy',
+  rate_limited: 'busy',
+};
+
+// sdk = 원스토어 Web SDK 인스턴스, call = 서버 호출(src/net/api.js call), catalog는 tests에서 바꿔 끼운다.
+export default function onestoreWebIap({ sdk, platform, call, catalog = products }) {
+  const storeIdOf = (key) => catalog[key]?.ids?.onestoreWeb ?? null;
+  const keyOfStoreId = (id) => Object.keys(catalog).find((k) => !k.startsWith('_') && storeIdOf(k) === id) ?? null;
+  let payloadPlayer = '';
+  let busy = false; // 결제 창이 떠 있는 동안 복귀 훑기를 막는다
+  let lastOnGrant = null; // 게임이 recoverPending으로 넘긴 onGrant - 복귀 때 다시 쓴다
+
+  // 서버 목록 -> 기기 지급(onGrant = withVerify로 감싼 것 - iap-verify는 이미 확인된 주문이면 원스토어를 다시 안 부른다).
+  async function recover(onGrant, scan) {
+    if (!platform.caps.iap) return [];
+    const r = await call('iap-recover', { scan });
+    if (!r?.ok) return [];
+    const out = [];
+    for (const { productKey, orderId } of r.purchases ?? []) {
+      if (!catalog[productKey]) continue;
+      out.push({ ok: !!(await onGrant(productKey, orderId)), productKey, orderId });
+    }
+    return out;
+  }
+
+  const iap = {
+    logIn(playerId) {
+      payloadPlayer = String(playerId ?? '').slice(0, 8);
+    },
+    // [{ key, storeId, priceText, priceKRW }] - 지원 안 하거나 실패하면 [](상점은 config 가격 그대로).
+    async getProducts() {
+      if (!platform.caps.iap || !sdk.iap?.isSupported?.('getProductDetails')) return [];
+      const ids = Object.keys(catalog).filter((k) => !k.startsWith('_')).map(storeIdOf).filter(Boolean);
+      const out = [];
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const list = await sdk.iap.getProductDetailsAsync(ids.slice(i, i + CHUNK)).catch(() => []);
+        for (const p of list) {
+          const key = keyOfStoreId(p.productId);
+          if (key) out.push({ key, storeId: p.productId, priceText: p.price, priceKRW: catalog[key].priceKRW });
+        }
+      }
+      return out;
+    },
+
+    async purchase(productKey, onGrant) {
+      const productId = storeIdOf(productKey);
+      if (!platform.caps.iap || !productId) return { ok: false, productKey, reason: 'noSku' };
+      const developerPayload = `${productKey}|${payloadPlayer}|${Date.now().toString(36)}`;
+      busy = true;
+      let res;
+      try {
+        res = await sdk.iap.purchase({ productId, developerPayload });
+      } catch (e) {
+        const reason = e?.reason ?? 'internal_error';
+        // 이미 보유 = 예전 결제가 소비 전(앱이 꺼져 서버 확인까지 못 감) -> 서버가 미확인 목록에서 찾아 마무리, 그 결과로 지급.
+        if (reason === 'already_owned') {
+          const got = await recover(onGrant, true).catch(() => []);
+          return { ok: false, productKey, reason: 'alreadyOwned', recovered: got.filter((g) => g.ok).length };
+        }
+        return { ok: false, productKey, reason: REASON[reason] ?? 'failed' };
+      } finally {
+        busy = false;
+      }
+      if (res?.productId !== productId || typeof res.purchaseToken !== 'string') return { ok: false, productKey, reason: 'noPurchase' };
+      const orderId = res.purchaseToken; // 안드로이드 원스토어와 같게 토큰이 주문 번호(서버 V7 조회 키)
+      return { ok: !!(await onGrant(productKey, orderId)), productKey, orderId };
+    },
+
+    recoverPending: (onGrant) => recover((lastOnGrant = onGrant), false),
+    restore: (onGrant) => recover(onGrant, true),
+    getStoreStatus: () => null,
+  };
+
+  return {
+    iap,
+    // 복귀 때도 서버 목록 한 번(결제 창 때문에 생긴 pause/resume은 건너뜀).
+    onResume() {
+      if (lastOnGrant && !busy) recover(lastOnGrant, false).catch(() => {});
+    },
+  };
+}

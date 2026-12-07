@@ -108,10 +108,19 @@ const adapter = createPlatform({
     // 결제·광고는 기능별로(콘솔 검증기처럼 앱이 아닌 호스트는 안 줄 수 있다). 가짜 SDK엔 isSupported가 없다 = 켬.
     const rewarded = sdk.ads?.isSupported?.('rewarded') ?? true;
     adapter.caps = { ...adapter.caps, ads: rewarded, rewarded, iap: sdk.iap?.isSupported?.('purchase') ?? true };
+    // 결제(§5): 실제 SDK면 provider(서버 확인·복구). 상점 "구매 내역 복원" 자리 = "아이템이 안 들어왔어요"(restore = 미확인 목록 scan).
+    if (sdk.iap) {
+      const { default: onestoreWebIap } = await import('./iap.js');
+      const call = (name, body) => import('../../net/api.js').then((m) => m.call(name, body)); // net은 platform을 import - 늦게 불러 순환 피함
+      const p = onestoreWebIap({ sdk, platform: adapter, call });
+      adapter.iap = { ...adapter.iap, ...p.iap };
+      adapter.caps.restore = true;
+      resumeCbs.push(p.onResume);
+    }
     adapter.locales = [info.userLanguage, info.locale].filter(Boolean);
     adapter.ringerSilent = info.ringerSilent === true;
     adapter.playerId = info.playerId ?? null;
-    if (!PROD) {
+    if (!PROD && !sdk.iap) { // 가짜 SDK(vite dev, 앱 밖) - 결제·광고 가짜
       const { fakeRewarded } = await import('../dev/index.js');
       adapter.dev = true;
       adapter.ads = { ...adapter.ads, showRewarded: fakeRewarded };
