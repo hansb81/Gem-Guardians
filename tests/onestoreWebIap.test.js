@@ -38,6 +38,21 @@ test('구매 성공: onestoreWeb 상품 id + payload(키|플레이어 앞 8자|i
   assert.ok(new TextEncoder().encode(s.sdkCalls[0].developerPayload).length <= 200);
 });
 
+test('결과 productId가 요청과 모양이 달라도(앱 customProdId) 토큰으로 지급 - 상품 확인은 서버가', async () => {
+  const s = setup({ purchase: async () => ({ productId: '0000776655', purchaseToken: 'SANDBOXT1', purchaseId: 'P', orderId: 'O' }) });
+  assert.deepEqual(await s.iap.purchase('dia.0', s.onGrant), { ok: true, productKey: 'dia.0', orderId: 'SANDBOXT1' });
+  assert.deepEqual(s.grants, [['dia.0', 'SANDBOXT1']]);
+});
+
+test('결과에 토큰이 없으면 빈 주문 번호로 지급하지 않고 서버 복구(scan)로 이 상품을 찾음, 없으면 verifying', async () => {
+  const s = setup({ purchase: async (p) => ({ productId: p.productId, purchaseToken: '' }), recover: [{ productKey: 'dia.0', orderId: 'FROM_PNS' }] });
+  assert.deepEqual(await s.iap.purchase('dia.0', s.onGrant), { ok: true, productKey: 'dia.0', orderId: 'FROM_PNS' });
+  assert.deepEqual([s.grants, s.calls], [[['dia.0', 'FROM_PNS']], [['iap-recover', { scan: true }]]]);
+  const t = setup({ purchase: async () => ({}), recover: [] });
+  assert.deepEqual(await t.iap.purchase('dia.1', t.onGrant), { ok: false, productKey: 'dia.1', reason: 'verifying' });
+  assert.deepEqual(t.grants, []);
+});
+
 test('취소·로그인·업데이트·처리 중 reason, 지급 없음', async () => {
   for (const [sdkReason, reason] of [['user_cancelled', 'userCancelled'], ['need_login', 'needLogin'], ['need_update', 'needUpdate'],
     ['already_processing', 'busy'], ['payment_failed', 'failed'], ['service_unavailable', 'failed']]) {

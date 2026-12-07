@@ -79,8 +79,15 @@ export default function onestoreWebIap({ sdk, platform, call, catalog = products
       } finally {
         busy = false;
       }
-      if (res?.productId !== productId || typeof res.purchaseToken !== 'string') return { ok: false, productKey, reason: 'noPurchase' };
-      const orderId = res.purchaseToken; // 안드로이드 원스토어와 같게 토큰이 주문 번호(서버 V7 조회 키)
+      // 결과의 productId는 SDK가 앱 응답 customProdId에서 채운다(우리가 보낸 partnerInAppId와 모양이 다를 수 있다) - 비교하지 않는다.
+      // 상품이 맞는지는 서버가 원스토어에 (우리 상품 ID, 토큰)으로 조회해 확인한다(다르면 404 = invalid).
+      const orderId = typeof res?.purchaseToken === 'string' ? res.purchaseToken : ''; // 안드로이드 원스토어와 같게 토큰이 주문 번호
+      if (!orderId) {
+        // 앱 응답에 토큰이 없음 - 빈 주문 번호로 지급하지 않고 서버(PNS·미확인 목록)에서 이 결제를 찾아 지급한다.
+        console.warn('[onestore-web] purchase result without purchaseToken', Object.keys(res ?? {}));
+        const mine = (await recover(onGrant, true).catch(() => [])).find((g) => g.ok && g.productKey === productKey);
+        return mine ? { ok: true, productKey, orderId: mine.orderId } : { ok: false, productKey, reason: 'verifying' };
+      }
       return { ok: !!(await onGrant(productKey, orderId)), productKey, orderId };
     },
 
