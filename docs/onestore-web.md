@@ -190,5 +190,6 @@
 - PNS `onestore-pns`: 서명 확인(재직렬화 / 원문 두 방식 - 맞은 쪽이 server_log `how`에 남는다, 첫 실제 PNS로 확인) → 서버 API 재조회 → 기록·소비. 지급은 하지 않음. 항상 200.
 - 크론 `onestoreWeb` 03:17·15:17 UTC: 미확인(지난 4일) 마무리 + 웹 환불 목록. payload로 주인을 못 찾으면 소비하지 않는다(3일 뒤 자동 취소 = 환불).
 - 서버 로그인 전(payload 주인 칸이 빔)에는 결제를 시작하지 않는다 - 상점이 "서버 연결 중이에요" 안내(주인 모름 → 자동 취소 방지).
+- 매출 집계: `raw._env = 'test'`(Sandbox) 결제는 `v_sales_daily`(관리자 매출 표·대시보드)와 지표 `daily_kpi` 매출·결제자에서 뺀다. 결제 목록·플레이어 상세에는 그대로 보인다. 지표 매출 칸 플랫폼은 `onestore-web`(players.platform과 같게).
 - Secrets(값은 문서·코드에 쓰지 않는다): `ONESTORE_WEB_CLIENT_ID`, `ONESTORE_WEB_CLIENT_SECRET`, `ONESTORE_WEB_LICENSE_KEY`. 기존 `ONESTORE_CLIENT_ID/SECRET`(안드로이드)·`ONESTORE_ENV`는 그대로.
 - PNS URL(Sandbox·상용 같은 주소): `https://jzpjqfbpqzghprqbqexp.supabase.co/functions/v1/onestore-pns`
