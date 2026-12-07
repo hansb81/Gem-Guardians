@@ -52,7 +52,7 @@ Deno.test("오늘의 무료 아이템 = 클라이언트 freeItemOf와 같은 순
   assertEquals(freeItemOf("2026-12-07"), CFG.free.items[days % CFG.free.items.length]);
   assertEquals(freeItemOf("2026-12-08"), CFG.free.items[(days + 1) % CFG.free.items.length]);
   assertEquals(adBundleOf("shop", Date.parse("2026-12-07T03:00:00Z")), { items: { [freeItemOf("2026-12-07")]: CFG.free.count } });
-  assertEquals([adBundleOf("revive"), adBundleOf("mine")], [null, null]);
+  assertEquals(adBundleOf("revive"), null);
 });
 
 // ---------- 상태 전이(PGlite) ----------

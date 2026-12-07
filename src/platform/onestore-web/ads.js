@@ -1,6 +1,6 @@
 // 보상형 광고 provider: 원스토어 웹 SDK(docs/onestore-web.md §7). SDK의 rewarded는 지급 근거가 아니다 - 원스토어가 서버 콜백
 // (onestore-ad-callback)으로 보상을 알린다. 흐름: 서버 ad-request(한도 확인, requestId) -> showRewardedAsync({placementId, requestId}) ->
-//   revive(이어하기)·mine(광산 가속) = rewarded면 바로 지급(흐름을 끊지 않음, 서버는 사후 확인만)
+//   revive(이어하기) = rewarded면 바로 지급(흐름을 끊지 않음, 서버는 사후 확인만). 광산은 닫혀 있어(config/mine.json) 대상 아님.
 //   shop(오늘의 무료) = 서버 ad-claim을 최대 10초 폴링 - 확인되면 지급, 시간 초과면 mailLater(서버가 2분 뒤 우편으로).
 // 결과 { shown, rewarded, mailLater? } - 게임 규칙(src/game/ads.js)과 같은 모양: shown=false = 못 띄움, 중간에 닫음 = shown·!rewarded.
 // 하루 한도·층당 1회·광고 제거 시 무료·경쟁 모드 없음은 기기 규칙 그대로(서버 한도는 확인된 것만 센다).
@@ -8,8 +8,8 @@ import cfg from '../../../config/platform.onestore-web.json' with { type: 'json'
 
 const POLL_MS = 10000;
 const POLL_EVERY_MS = 1500;
-const KINDS = new Set(['revive', 'shop', 'mine']); // src/game/ads.js showRewarded placement = 서버 kind
-const IMMEDIATE = new Set(['revive', 'mine']);
+const KINDS = new Set(['revive', 'shop']); // src/game/ads.js showRewarded placement = 서버 kind
+const IMMEDIATE = new Set(['revive']);
 
 // sdk = 원스토어 Web SDK, call = 서버 호출(src/net/api.js call). sleep·now는 tests에서 바꿔 끼운다.
 export default function onestoreWebAds({ sdk, call, placementId = cfg.ads.rewardedPlacementId, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now }) {

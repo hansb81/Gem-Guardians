@@ -1,11 +1,11 @@
 // 원스토어 웹 보상형 광고(docs/onestore-web.md §7). SDK의 rewarded는 지급 근거가 아니다 - 원스토어 서버 콜백으로 확인한다.
 //   ad-request {kind} -> requestId(ad_views pending) -> 기기 showRewardedAsync -> onestore-ad-callback -> confirmed
 //   shop(오늘의 무료) = 기기가 ad-claim으로 confirmed -> claimed 를 받은 뒤 지급. 못 받으면 크론 sweep이 2분 뒤 우편(confirmed -> mailed).
-//   revive·mine = 기기가 바로 지급(흐름을 끊지 않음 / 광산 가속량은 기기 상태로 정해져 서버가 모름) - 서버는 사후 확인만.
+//   revive = 기기가 바로 지급(흐름을 끊지 않음) - 서버는 사후 확인만. 광산은 닫혀 있어(config/mine.json enabled false) 대상 아님.
 import CFG from "./onestore_ads.json" with { type: "json" };
 import { kstDate } from "./kst.ts";
 
-export const AD_KINDS = ["revive", "shop", "mine"] as const;
+export const AD_KINDS = ["revive", "shop"] as const;
 export type AdKind = typeof AD_KINDS[number];
 export const AD_PER_DAY = CFG.perDay as Record<AdKind, number>;
 export const CALLBACK_WINDOW_MS = 5 * 60e3; // x-TIMESTAMP ±5분

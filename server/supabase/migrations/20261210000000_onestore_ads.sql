@@ -3,7 +3,7 @@
 -- claimed와 mailed는 같은 confirmed 줄에서 한 번만 바뀐다(아래 두 함수의 조건부 update) - 기기 지급과 우편이 둘 다 나갈 수 없다.
 alter table public.ad_views
   add column request_id text unique,
-  add column kind text,                 -- revive | shop | mine
+  add column kind text,                 -- revive | shop
   add column status text check (status in ('pending', 'confirmed', 'claimed', 'mailed')),
   add column bundle jsonb,              -- 서버가 아는 보상(shop만) - 우편 대체 지급용
   add column confirmed_at timestamptz,

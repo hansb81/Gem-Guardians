@@ -1,4 +1,4 @@
-// POST /ad-request {kind} -> { ok, requestId, left } | limit | badKind - 원스토어 웹 보상형 광고 요청(docs/onestore-web.md §7).
+// POST /ad-request {kind: revive|shop} -> { ok, requestId, left } | limit | badKind - 원스토어 웹 보상형 광고 요청(docs/onestore-web.md §7).
 // requestId(추측 불가 UUID)를 ad_views에 pending으로 남기고, 기기는 showRewardedAsync({placementId, requestId})에 싣는다.
 // 하루 한도(KST)는 확인된 것(confirmed·claimed·mailed)만 센다 - 못 띄움·중간에 닫음은 한도를 쓰지 않는다.
 // 층당 1회·광고 제거 시 무료·경쟁 모드 없음은 기기 규칙 그대로(이 함수는 원스토어가 보상을 확인할 요청을 만들 뿐).

@@ -6,9 +6,10 @@ import onestoreWebAds from '../src/platform/onestore-web/ads.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 
-test('서버 사본(_shared/onestore_ads.json) = config 한도(이어하기 dailyCap, 광산 ads.perDay, 무료 1개)·오늘의 무료 목록', () => {
+test('서버 사본(_shared/onestore_ads.json) = config 한도(이어하기 dailyCap, 무료 1개)·오늘의 무료 목록, 광산은 닫혀 있어 대상 아님', () => {
   const s = read('../server/supabase/functions/_shared/onestore_ads.json');
-  assert.deepEqual(s.perDay, { revive: read('../config/items.json').adContinue.dailyCap, shop: 1, mine: read('../config/mine.json').ads.perDay });
+  assert.deepEqual(s.perDay, { revive: read('../config/items.json').adContinue.dailyCap, shop: 1 });
+  assert.equal(read('../config/mine.json').enabled, false); // 광산을 열면 여기 mine을 다시 넣는다
   assert.deepEqual(s.free, read('../config/shop.json').free);
   assert.equal(read('../config/platform.onestore-web.json').ads.rewardedPlacementId, 'xUQ7W-4SYP-VTZ3-WVL5');
 });
@@ -28,8 +29,8 @@ function setup({ show = { status: 'rewarded' }, request = { ok: true, requestId:
   return { a, calls, shows, loads: () => loads };
 }
 
-test('이어하기·광산: 서버 requestId를 실어 보고 rewarded면 바로 지급(ad-claim 안 부름), 다음 광고 미리 받기', async () => {
-  for (const kind of ['revive', 'mine']) {
+test('이어하기: 서버 requestId를 실어 보고 rewarded면 바로 지급(ad-claim 안 부름), 다음 광고 미리 받기', async () => {
+  for (const kind of ['revive']) {
     const s = setup();
     assert.deepEqual(await s.a.showRewarded(kind), { shown: true, rewarded: true });
     assert.deepEqual(s.calls, [['ad-request', { kind }]]);
@@ -63,4 +64,5 @@ test('못 띄움(failed: no_fill·ad_opt_out…)·서버 한도/오프라인 = s
   assert.deepEqual(await lim.a.showRewarded('shop'), { shown: false, rewarded: false });
   assert.deepEqual(lim.shows, []); // 광고를 띄우지 않음
   assert.deepEqual(await setup().a.showRewarded('banner'), { shown: false, rewarded: false });
+  assert.deepEqual(await setup().a.showRewarded('mine'), { shown: false, rewarded: false }); // 닫힌 광산
 });
