@@ -37,7 +37,7 @@
       "toss": null,
       "android": "pack_boss",
       "onestore": "pack_boss",
-      "onestoreWeb": "pack_boss",
+      "onestoreWeb": null,
       "ios": null
     }
   },
@@ -101,7 +101,7 @@
       "toss": null,
       "android": "pack_chapter",
       "onestore": "pack_chapter",
-      "onestoreWeb": "pack_chapter",
+      "onestoreWeb": null,
       "ios": null
     }
   },

@@ -183,7 +183,7 @@
 
 ## 14. B단계(결제) 구현 메모 (2026-12-07)
 
-- 상품 ID: `config/products.json` `ids.onestoreWeb`(지금은 안드로이드 원스토어 ID와 같음, 서버 `_shared/products.json` 사본도). 콘솔 ID가 다르면 두 파일 다 고친다.
+- 상품 ID: `config/products.json` `ids.onestoreWeb`(서버 `_shared/products.json` 사본도). 콘솔 인앱 템플릿(2026-12-07)과 같음: 11개 등록(ID·가격이 안드로이드 원스토어와 같음), `pack_boss`·`pack_chapter`는 미등록 = null(상점에 안 보임). 콘솔에 추가하면 두 파일 다 ID를 넣는다.
 - 구매 기록: `purchases.store = 'onestore_web'`, `order_id = purchaseToken`(안드로이드 원스토어와 같게), `store_order_ref = raw.purchaseId`, 답한 환경 `raw._env`(prod|test - 구매 조회 응답엔 환경 칸이 없어 운영 → 검증 서버 순으로 묻고 답한 쪽).
 - 소비: 기기에 API가 없어 서버가 `iap-verify` 기록 뒤 consume(소모성)/acknowledge(비소모성 starter·slot4·adfree).
 - 미지급 복구: `iap-recover`(시작·복귀 = DB 목록, 상점 "아이템이 안 들어왔어요"·already_owned = 원스토어 미확인 목록까지 scan) → 기기가 txId로 지급. 우편함 대신 이 경로(PNS와 기기 지급이 겹치지 않게).
