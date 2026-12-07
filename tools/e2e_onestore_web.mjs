@@ -22,15 +22,13 @@ try {
   check(load.p.length > 1 && load.p.every((v, i) => i === 0 || v >= load.p[i - 1]) && load.p.at(-1) === 100, `로딩 진행률 ${load.p.length}회, 끝 100`);
   check(load.started === 1, 'startGameAsync 1회');
   check(await page.evaluate(() => window.__gg.scene === 'title'), '타이틀');
-  // 최상위 화면(타이틀·마을 같은 핸들러): 뒤로가기 -> 게임의 종료 확인 팝업, 한 번 더 = 닫기
+  // 최상위 화면(타이틀): 뒤로가기 = 게임이 처리 안 함(false) -> 원스토어 앱이 자기 종료 팝업. 여러 번 눌러도 같다
+  // (게임 종료 팝업 + quit은 SDK quit이 한 번만 돼서 취소 뒤 다시 종료가 안 됐다).
   const top = await page.evaluate(() => {
     const f = window.__onestoreFake;
-    const r = f.back();
-    const popup = window.__gg.mainMenuScreen.popup;
-    f.back();
-    return { r, popup, after: window.__gg.mainMenuScreen.popup };
+    return { r: [f.back(), f.back()], popup: window.__gg.mainMenuScreen.popup, quits: f.quits };
   });
-  check(top.r === true && top.popup === 'exit' && top.after == null, `최상위 뒤로가기 -> 종료 확인(${top.popup}) -> 닫힘`);
+  check(top.r[0] === false && top.r[1] === false && top.popup == null && top.quits === 0, `최상위 뒤로가기 -> 앱 종료 팝업(false, 게임 팝업·quit 없음) ${JSON.stringify(top)}`);
 
   // 전투
   await page.keyboard.press('Enter');
@@ -48,12 +46,17 @@ try {
   const townTop = await page.evaluate(() => {
     const g = window.__gg;
     g.mainMenuScreen.popup = null;
-    const r = window.__onestoreFake.back();
-    const popup = g.mainMenuScreen.popup;
-    g.mainMenuScreen.popup = null;
-    return { r, popup };
+    const r = [window.__onestoreFake.back(), window.__onestoreFake.back()];
+    return { r, popup: g.mainMenuScreen.popup };
   });
-  check(townTop.r === true && townTop.popup === 'exit', `마을 최상위 뒤로가기 -> 종료 확인(${townTop.popup})`);
+  check(townTop.r[0] === false && townTop.r[1] === false && townTop.popup == null, `마을 최상위 뒤로가기 -> 앱 종료 팝업(false) 반복 ${JSON.stringify(townTop)}`);
+  // 팝업이 떠 있으면 게임이 닫는다(true) - 최상위만 앱에 넘긴다
+  const townPopup = await page.evaluate(() => {
+    const g = window.__gg;
+    g.mainMenuScreen.popup = 'settings';
+    return { r: window.__onestoreFake.back(), popup: g.mainMenuScreen.popup };
+  });
+  check(townPopup.r === true && townPopup.popup == null, `마을 팝업 위 뒤로가기 -> 게임이 팝업만 닫음 ${JSON.stringify(townPopup)}`);
   await page.evaluate(() => {
     const g = window.__gg;
     g.playerState.tutorial = { ...g.playerState.tutorial, done: true };
@@ -95,7 +98,7 @@ try {
     const { platform } = await import('/src/platform/index.js');
     return { platformId: platform.id, caps: platform.caps };
   });
-  check(menuBack.platformId === 'onestore-web' && menuBack.caps.exit && !menuBack.caps.storeLinks && !menuBack.caps.login.length && !menuBack.caps.popupBanner, 'caps(exit, storeLinks null, 로그인 없음, 팝업 배너 없음)');
+  check(menuBack.platformId === 'onestore-web' && !menuBack.caps.exit && !menuBack.caps.storeLinks && !menuBack.caps.login.length && !menuBack.caps.popupBanner, 'caps(exit 없음 = 앱 종료 팝업, storeLinks null, 로그인 없음, 팝업 배너 없음)');
   const quits = await page.evaluate(async () => {
     const { platform } = await import('/src/platform/index.js');
     platform.lifecycle.exit();

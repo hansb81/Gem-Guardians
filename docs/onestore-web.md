@@ -66,7 +66,7 @@
 | `sdk.on('pause', {reason})` | 기존 `platform.onPause` (BGM 정지, 자동 일시정지, 저장). reason=`ad`/`payment`도 동일 |
 | `sdk.on('resume', {ringerSilent?})` | 기존 `onResume` |
 | `sdk.on('exit')` | 0.5초 안에 **동기 저장** |
-| `sdk.onBackPressed(fn)` | 기존 뒤로가기 처리 호출 후 **반드시 동기로 `true` 반환**(200ms 안). 최상위 화면에선 종료 확인 팝업 → 확인 시 `sdk.quit()` |
+| `sdk.onBackPressed(fn)` | 기존 뒤로가기 처리 호출, **게임이 처리했을 때만 `true`**(200ms 안, 동기). 최상위 화면(타이틀·마을)은 `false` → 원스토어 앱이 자기 종료 확인 팝업(→ `exit` 이벤트에서 저장). 게임 종료 팝업 + `sdk.quit()`은 안 씀: SDK 1.2.0 `quit()`은 페이지당 한 번만 되어, 앱의 "홈 화면 바로가기 추가"에서 취소하면 다시 종료할 수 없었다(2026-12-07). |
 | `init.safeArea` | 기존 insets |
 | `init.ringerSilent` | 첫 실행 기본 음소거 여부에 반영(설정값이 있으면 설정 우선) |
 | `init.locale` | 저장된 언어가 없을 때 ko/en 결정 |

@@ -42,7 +42,7 @@ function register(s) {
   s.on('pause', () => fire(pauseCbs)); // reason background·ad·payment 모두 같게
   s.on('resume', () => fire(resumeCbs));
   s.on('exit', closing);
-  // 200ms 안에 동기로. 게임이 실제로 처리했을 때만 true(최상위의 종료 확인도 게임 팝업 -> lifecycle.exit -> quit).
+  // 200ms 안에 동기로. 게임이 실제로 처리했을 때만 true. 최상위(caps.exit false라 게임 핸들러가 처리 안 함) = false -> 앱 종료 팝업.
   // 처리 못 함·아직 핸들러 없음(로딩 중)·예외 = false -> 앱이 자기 종료 확인 팝업을 띄운다(아무 반응 없는 뒤로가기 방지).
   s.onBackPressed(() => {
     try {
@@ -81,7 +81,10 @@ const adapter = createPlatform({
     notifications: false,
     haptics: false,
     backButton: true,
-    exit: true,
+    // 최상위 뒤로가기의 종료 확인은 원스토어 앱이 한다(onBackPressed false -> 앱 종료 팝업 -> exit 이벤트에서 저장).
+    // 게임 팝업 + sdk.quit()은 쓰지 않는다: SDK 1.2.0 quit()은 페이지당 한 번만 되고(두 번째부터 무시) 브릿지를 닫는다 -
+    // 앱의 "홈 화면 바로가기 추가"에서 취소하면 게임은 남는데 다시 종료할 수 없었다.
+    exit: false,
   },
   auth: { providers: [], redirect: false, getIdToken: async () => ({ ok: false, reason: 'unavailable' }) },
   async init() {
