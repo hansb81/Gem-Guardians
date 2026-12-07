@@ -3,9 +3,13 @@
 //   onestore : 지난 2일 원스토어 환불(voided) 목록 -> purchases refunded          (매시 7분)
 //   toss     : 최근 30일 토스 주문을 1초 간격으로 다시 조회 -> REFUNDED면 refunded   (매시, 한 번에 100건)
 //   settle   : 끝난 경쟁 시즌 정산 -> season_results                                (일 15:31 UTC)
+//   onestoreWeb : 원스토어 웹 미확인 구매(지난 4일, 3일이면 자동 취소) -> 확인·기록·consume/acknowledge(주인 = payload)
+//                 + 지난 2일 웹 환불 목록 -> refunded                                (하루 2번, 03:17·15:17 UTC)
 import { db } from "../_shared/auth.ts";
 import { json } from "../_shared/http.ts";
-import { onestoreVoided, verifyToss } from "../_shared/stores.ts";
+import { verifyToss } from "../_shared/stores.ts";
+import { onestoreUnconfirmed, onestoreVoided } from "../_shared/onestore.ts";
+import { settleWeb } from "../_shared/onestore_web.ts";
 import { RANKING } from "../_shared/ranking.ts";
 import FLOOR_GOLD from "../_shared/floor_gold.json" with { type: "json" };
 
@@ -55,7 +59,24 @@ async function settle() {
   return data;
 }
 
-const JOBS: Record<string, () => Promise<unknown>> = { onestore, toss, settle };
+// 주인을 못 찾은 것(noOwner)은 소비하지 않는다 - 3일 뒤 원스토어가 자동 취소(손님 환불). 결과는 건수만.
+async function onestoreWeb() {
+  const { items, errors } = await onestoreUnconfirmed(Date.now() - 4 * DAY);
+  const results: Record<string, number> = {};
+  for (const it of items) {
+    if (it.purchaseState !== 0) continue;
+    const r = await settleWeb(db, it).catch((e) => `error ${e}`.slice(0, 80));
+    results[r] = (results[r] ?? 0) + 1;
+  }
+  const voided = await onestoreVoided(Date.now() - 2 * DAY, Date.now(), "web");
+  const { data, error } = await db.rpc("iap_mark_refunded", { p_store: "onestore_web", p_order_ids: voided.tokens });
+  if (error) throw new Error(JSON.stringify(error));
+  const all = [...errors, ...voided.errors];
+  if (all.length) throw new Error(`${all.join(" / ")} (${JSON.stringify(results)}, voided ${voided.tokens.length})`);
+  return { unconfirmed: items.length, results, voided: voided.tokens.length, marked: data };
+}
+
+const JOBS: Record<string, () => Promise<unknown>> = { onestore, toss, settle, onestoreWeb };
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get("CRON_SECRET");

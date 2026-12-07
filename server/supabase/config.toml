@@ -416,6 +416,10 @@ verify_jwt = false
 [functions.webhook-admob-ssv]
 verify_jwt = false
 
+# 원스토어 결제 알림(PNS) - 함수 안에서 SHA512withRSA 서명(ONESTORE_WEB_LICENSE_KEY) 확인.
+[functions.onestore-pns]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

@@ -1,7 +1,8 @@
 // S3·S4 테스트(PGlite, s1/s2와 같은 방식): 원스토어·토스 판정, 환불 표시, 경쟁 랭킹·정산·보상, 광고 보상·SSV 서명.
 import { PGlite } from "npm:@electric-sql/pglite@0.3";
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { oneEnvOf, onestorePayloadOk, onestoreVoided, tossStatus, verifyOneStore } from "../functions/_shared/stores.ts";
+import { tossStatus } from "../functions/_shared/stores.ts";
+import { oneEnvOf, onestorePayloadOk, onestoreVoided, verifyOneStore } from "../functions/_shared/onestore.ts";
 import { derToRaw, importKeys, verifySsv } from "../functions/_shared/ads.ts";
 import { compMaxPoints, compScoreOk, pctOf, RANKING, tierOf } from "../functions/_shared/ranking.ts";
 import FLOOR_GOLD from "../functions/_shared/floor_gold.json" with { type: "json" };
