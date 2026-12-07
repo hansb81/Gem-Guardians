@@ -42,14 +42,15 @@ function register(s) {
   s.on('pause', () => fire(pauseCbs)); // reason background·ad·payment 모두 같게
   s.on('resume', () => fire(resumeCbs));
   s.on('exit', closing);
-  // 200ms 안에 동기로 true - 항상 게임이 처리한다(최상위의 종료 확인도 게임 팝업 -> lifecycle.exit -> quit).
+  // 200ms 안에 동기로. 게임이 실제로 처리했을 때만 true(최상위의 종료 확인도 게임 팝업 -> lifecycle.exit -> quit).
+  // 처리 못 함·아직 핸들러 없음(로딩 중)·예외 = false -> 앱이 자기 종료 확인 팝업을 띄운다(아무 반응 없는 뒤로가기 방지).
   s.onBackPressed(() => {
     try {
-      backCb?.();
+      return backCb?.() === true;
     } catch (e) {
       console.error('[onestore-web] back', e);
+      return false;
     }
-    return true;
   });
 }
 
