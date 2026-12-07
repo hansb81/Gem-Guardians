@@ -16,7 +16,7 @@
 | 실행 방식 | 원스토어 호스팅 페이지가 우리 URL을 **iframe**으로 띄움. SDK 외 방법으로 앱과 통신 불가 | [pre](https://onestore-dev.gitbook.io/dev/tools/web-sdk/pre.md), [ov](https://onestore-dev.gitbook.io/dev/tools/web-sdk/ov.md) |
 | 실행 URL | https, TLS 1.2+, HTTP 200. URL 바꾸면 재검증 | [main-info](https://onestore-dev.gitbook.io/dev/docs/apps/product/web/main-info.md) |
 | iframe 헤더 | `Content-Security-Policy: frame-ancestors https://*.onestore.co.kr https://*.onestore.net` (도메인 전체 허용, 하나만 쓰면 검증 반려). `X-Frame-Options` 금지. meta 태그는 무시됨 | pre |
-| SDK | `import { createSDK } from "https://h5sdk.onestore.net/lib/1.2.0/onestore-h5-sdk.min.js"`, 게임 문서 최상위에서 게임 코드보다 먼저 | [lifecycle](https://onestore-dev.gitbook.io/dev/tools/web-sdk/lifecycle.md) |
+| SDK | `import { createSDK } from "https://h5sdk.onestore.net/lib/v1.2.0/onestore-h5-sdk.min.js"`(경로에 **v**), 게임 문서 최상위에서 게임 코드보다 먼저 | [lifecycle](https://onestore-dev.gitbook.io/dev/tools/web-sdk/lifecycle.md) |
 | 결제 | SDK 결제만. **관리형 상품만**(구독 불가). 클라이언트 소비/복원 API 없음 → 서버가 소비. "purchase() 성공은 지급 근거가 아님" | [iap](https://onestore-dev.gitbook.io/dev/tools/web-sdk/iap.md) |
 | 광고 | SDK 보상형/전면만(배너 없음). placementId 콘솔 발급(영업일 1일, **테스트 광고 ID 없음**). "rewarded는 지급 근거가 아님" → 서버 콜백 확인 후 지급 | [iaa(SDK)](https://onestore-dev.gitbook.io/dev/tools/web-sdk/iaa.md), [iaa(콘솔)](https://onestore-dev.gitbook.io/dev/docs/apps/product/monetization/iaa.md) |
 | 금지 | 원스토어 결제 외 결제수단, 정당한 사유 없는 **타 마켓 링크/이미지/문구**, 앱 영역 밖 광고 | [결제](https://onestore-dev.gitbook.io/dev/docs/review/one-store-review-guideline/undefined-1.md), [앱기능](https://onestore-dev.gitbook.io/dev/docs/review/one-store-review-guideline/undefined-7.md) |
