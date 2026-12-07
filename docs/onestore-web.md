@@ -176,6 +176,7 @@
 - Workers static assets가 `_headers`를 그대로 적용함(배포 후 확인). `_headers`는 빌드 때 vite.config.js가 만든다.
 - 개발: `npm run dev:onestore-web` - SDK가 "Platform Not Supported"면 가짜 SDK(`src/platform/onestore-web/fakeSdk.js`, 훅 `window.__onestoreFake`). 가짜 결제·광고도 vite dev에서만. 프로덕션은 안내 화면.
 - 계정: hello `onestorePlayerId` → `onestore_restore`(토스 복구와 같은 `player_move`). 새 익명 계정 + 같은 playerId면 옛 계정 기록을 옮김 → 빈 기기는 `CloudSave.syncOnStart`가 확인 없이 서버 save를 받음. 둘 다 진행이 있으면 옮기지 않음(`notFresh`).
-- exit: localStorage는 동기로 씀. 클라우드 업로드는 보내기만(sendBeacon은 Authorization 헤더를 못 실어 못 씀). pause·층 클리어 업로드가 클라우드 기준.
+- exit: localStorage는 동기로 쓰고, 클라우드는 `CloudSave.flushKeepalive`가 keepalive fetch로 save-put(로그인 헤더 실림, 본문 64KB까지 - 정리 후 save 2~25KB). 넘으면 로컬에만. CORS `Access-Control-Max-Age: 7200`이라 세션 중 save-put을 한 번 했으면 preflight 없이 바로 나간다.
+- playerId 노출 점검(12-07): 클라이언트는 hello 본문에만 싣는다. 서버는 `players.onestore_player_id`(RLS 본인 줄만)와 관리자 player 상세(select *)에만 있고, 랭킹·회원 번호(Supabase uid)·start 정보·지표 뷰에는 없다. restore 오류 로그는 값을 가린다.
 - 약관·환불: 외부 링크 없이 게임 안 팝업(요약 + 주소), "전문 보기" = `openDeeplink` 시도(허용 도메인 O3 미확인).
 - B·C 전까지 프로덕션에서 결제 상품은 안 보이고(ids.onestoreWeb 없음), 보상형 광고는 "불러오지 못했어요".
