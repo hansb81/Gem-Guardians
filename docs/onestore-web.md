@@ -187,7 +187,7 @@
 - 구매 기록: `purchases.store = 'onestore_web'`, `order_id = purchaseToken`(안드로이드 원스토어와 같게), `store_order_ref = raw.purchaseId`, 답한 환경 `raw._env`(prod|test - 구매 조회 응답엔 환경 칸이 없어 운영 → 검증 서버 순으로 묻고 답한 쪽).
 - 소비: 기기에 API가 없어 서버가 `iap-verify` 기록 뒤 consume(소모성)/acknowledge(비소모성 starter·slot4·adfree).
 - 미지급 복구: `iap-recover`(시작·복귀 = DB 목록, 상점 "아이템이 안 들어왔어요"·already_owned = 원스토어 미확인 목록까지 scan) → 기기가 txId로 지급. 우편함 대신 이 경로(PNS와 기기 지급이 겹치지 않게).
-- PNS `onestore-pns`: 서명 확인(재직렬화 / 원문 두 방식 - 맞은 쪽이 server_log `how`에 남는다, 첫 실제 PNS로 확인) → 서버 API 재조회 → 기록·소비. 지급은 하지 않음. 항상 200.
+- PNS `onestore-pns`: 서명 확인(signature 뺀 JSON 재직렬화 - 2026-12-07 Sandbox PNS 5건으로 확정, 원문 바이트 방식은 뺌) → 서버 API 재조회 → 기록·소비. 지급은 하지 않음. 항상 200.
 - 크론 `onestoreWeb` 03:17·15:17 UTC: 미확인(지난 4일) 마무리 + 웹 환불 목록. payload로 주인을 못 찾으면 소비하지 않는다(3일 뒤 자동 취소 = 환불).
 - 서버 로그인 전(payload 주인 칸이 빔)에는 결제를 시작하지 않는다 - 상점이 "서버 연결 중이에요" 안내(주인 모름 → 자동 취소 방지).
 - 매출 집계: Sandbox 결제(웹 `raw._env = 'test'`, 안드로이드 원스토어 `order_id`가 `SANDBOX`로 시작)는 `v_sales_daily`(관리자 매출 표·대시보드)와 지표 `daily_kpi` 매출·결제자에서 뺀다. 결제 목록·플레이어 상세에는 그대로 보인다. 지표 매출 칸 플랫폼은 `onestore-web`(players.platform과 같게).
