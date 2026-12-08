@@ -1,6 +1,6 @@
 // T-rebirth(docs/rebirth.md 11장 1번). T4 진행(runOneProgression)을 판마다 이어 붙인다:
-// 한 판 = 시작 층부터, 50연패(HARD_STOP)로 멈추면 끝(--rebirthPolicy=push, 기본) | 500층을 깨면 끝(at500) | 이전 판 최고층에 닿으면 끝(atBest).
-// 판이 끝나고 runBest(게임 bestFloor 뜻 = 다음에 깰 층) >= 500이면 환생: 골드 0, 탑 Lv1, 스킬 Lv1(해금 유지), 환생석 지급, 특성 구매,
+// 한 판 = 시작 층부터, 50연패(HARD_STOP, --giveUp=N이면 N연패)로 멈추면 끝(--rebirthPolicy=push, 기본) | 500층을 깨면 끝(at500) | 이전 판 최고층에 닿으면 끝(atBest).
+// 판이 끝나고 runBest(게임 bestFloor 뜻 = 다음에 깰 층) >= 500이면 환생(환생석은 신기록 배율 포함, 이전 최고 = 이번 판 시작 전 계정 최고층): 골드 0, 탑 Lv1, 스킬 Lv1(해금 유지), 환생석 지급, 특성 구매,
 // 다음 판 시작 층·시작 골드. 정령·정령석은 유지(광산·아이템·다이아는 이 조건에서 안 씀).
 // 특성 구매(--perkrule): mix(기본) = 환생석 70%는 atk, 30%는 start -> wall -> gold -> spirit 중 살 수 있는 가장 싼 것(같으면 이 순서),
 // 30% 쪽이 다 최대면 atk로 넘긴다. atk100 = 전부 atk. 남은 몫은 다음 환생으로 이월.
@@ -61,10 +61,11 @@ export function runCampaign(env, player, seed, { policy = 'push', perkRule = 'mi
     const mods = rebirthMods(rb, perks);
     const stopAt = policy === 'at500' ? (f) => f > rb.unlockFloor : policy === 'atBest' && prevBest != null ? (f) => f >= prevBest : null;
     const r = runOneProgression(env, player, strategy, seed + 1000 * k, {
-      rebirth: { sp, skillLv, startFloor: start, startGold: sGold, mods, cumSec, stoneDays, stopAt },
+      rebirth: { sp, skillLv, startFloor: start, startGold: sGold, mods, cumSec, stoneDays, stopAt, giveUpFrom: rb.unlockFloor },
     });
     sp = r.spiritProg;
     const runBest = r.runBest;
+    const bestBefore = accountBest;
     accountBest = Math.max(accountBest, runBest);
     for (const [f, h] of Object.entries(r.maxHitByFloor)) for (const m of HIT_MARKS) if (h > m && !(hitFirst[m] <= Number(f))) hitFirst[m] = Number(f);
     const bossRetries = r.retriesByFloor.filter((x) => x.tag === 'boss' && x.floorMinutes != null);
@@ -74,7 +75,7 @@ export function runCampaign(env, player, seed, { policy = 'push', perkRule = 'mi
     const row = {
       player, policy, perkRule, seed, run: k, startFloor: start, startGold: sGold,
       startTowerLv: (r.startLevels.reduce((a, b) => a + b, 0) / r.startLevels.length).toFixed(1),
-      runBest, accountBest, stop: r.stoppedByPolicy ? 'policy' : r.stoppedEarly ? 'wall' : 'end',
+      runBest, accountBest, record: runBest > bestBefore ? 1 : 0, stop: r.stoppedByPolicy ? 'policy' : r.stoppedEarly ? 'wall' : 'end',
       atkMul: mods.atk.toFixed(3), perkAtk: perks.atk, perkGold: perks.gold, perkStart: perks.start, perkWall: perks.wall, perkSpirit: perks.spirit,
       runMin: ((r.cumulativeTimeSec - cumSec) / 60).toFixed(1), cumMin: (r.cumulativeTimeSec / 60).toFixed(1),
       bossRetries: bossRetries.length ? (bossRetries.reduce((a, x) => a + x.retries, 0) / bossRetries.length).toFixed(2) : '',
@@ -93,7 +94,7 @@ export function runCampaign(env, player, seed, { policy = 'push', perkRule = 'mi
       break;
     }
     // 환생
-    row.stones = stonesFor(rb, runBest);
+    row.stones = stonesFor(rb, runBest, bestBefore);
     buyPerks(rb, perks, pools, row.stones, perkRule);
     row.perksAfter = PERK_IDS.map((id) => perks[id]).join('/');
     prevBest = runBest;
@@ -114,11 +115,12 @@ export async function run(env) {
   const seeds = env.seedList ?? Array.from({ length: env.seeds }, (_, i) => i + 1);
   const csvRows = [];
   const seedRows = [];
-  const md = [`## T-rebirth (policy ${policy}, perkrule ${perkRule}, 끝 ${endFloor}층·환생 ${MAX_REBIRTHS}회)`];
+  const md = [`## T-rebirth (policy ${policy}, perkrule ${perkRule}, giveUp ${env.giveUp ?? 50}, 끝 ${endFloor}층·환생 ${MAX_REBIRTHS}회)`];
   for (const player of env.players) {
     for (const seed of seeds) {
       const t0 = Date.now();
       const c = runCampaign(env, player, seed, { policy, perkRule, endFloor });
+      for (const r of c.rows) r.giveUp = env.giveUp ?? 50;
       csvRows.push(...c.rows);
       const last = c.rows.at(-1);
       seedRows.push({ player, policy, perkRule, seed, rebirths: c.rows.length - 1, accountBest: last.accountBest, cumMin: last.cumMin, ...Object.fromEntries(HIT_MARKS.map((m) => [`hit>${m.toExponential(0)}`, c.hitFirst[m] ?? ''])) });

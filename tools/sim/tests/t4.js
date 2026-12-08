@@ -436,7 +436,8 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
           wallState.exchangeGold += ex;
         }
       }
-      if (attempt >= HARD_STOP_RETRIES) {
+      // --giveUp=N(T-rebirth): 환생할 수 있는 층(rebirth.giveUpFrom 이상)에서는 N연패면 그 판 끝. 그 아래는 기본 50연패(환생 못 하는 판은 포기 안 함).
+      if (attempt >= (env.giveUp != null && rebirth && floor >= rebirth.giveUpFrom ? env.giveUp : HARD_STOP_RETRIES)) {
         retriesByFloor.push({ floor, tag: result.tag, retries: attempt, avgLevelAtEntry: avgLevel, wallLeftPct: result.wallHealthPct, levelsAtEntry: levelsAtEntry });
         wallFloors.push(floor);
         stoppedEarly = true;

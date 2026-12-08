@@ -84,6 +84,7 @@ async function main() {
     perkRule: args.perkrule,
     rebirthEnd: args.rebirthEnd,
     seedList: args.seedlist,
+    giveUp: args.giveUp, // --giveUp=N(T-rebirth): 환생할 수 있는 층에서 N연패면 그 판 끝(기본 50 = HARD_STOP_RETRIES)
     emptySpawn: args.emptySpawn ?? configs.balance.floorShape.emptySpawn ?? 'off', // 빈 전장 즉시 등장: 기본 = balance.json floorShape.emptySpawn(게임 그대로), --emptySpawn=off|on|predict로 덮어쓰기
   };
   const dateTag = todayTag();
