@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { stonesFor, perkCost, perkEffect, startFloor, startGold, firstClearGold, canRebirth, rebirthMods } from '../src/core/rebirth/rebirth.js';
+import { getFloor } from '../src/core/balance/floorGen.js';
+import { normalFloorReward } from '../src/core/economy/economy.js';
+
+const CFG = join(dirname(fileURLToPath(import.meta.url)), '..', 'config');
+const load = (name) => JSON.parse(readFileSync(join(CFG, name), 'utf8'));
+const RB = load('rebirth.json');
+const data = { balance: load('balance.json'), enemies: load('enemies.json'), obstacles: load('obstacles.json'), floorsData: load('floors.json') };
+
+test('환생 기능 스위치는 꺼져 있다', () => {
+  assert.equal(RB.enabled, false);
+});
+
+test('환생석: docs/rebirth.md 4장 표', () => {
+  const table = { 500: 10, 600: 36, 700: 70, 800: 112, 900: 162, 999: 219, 1200: 300, 1500: 420 };
+  for (const [f, n] of Object.entries(table)) assert.equal(stonesFor(RB, Number(f)), n, `${f}층`);
+  assert.equal(stonesFor(RB, 499), 0);
+  assert.equal(canRebirth(RB, 499), false);
+  assert.equal(canRebirth(RB, 500), true);
+});
+
+test('시작 층: docs/rebirth.md 5장 표(특성 없음 / 귀환의 길 최대)', () => {
+  const none = { 500: 251, 600: 301, 700: 401, 900: 601, 1500: 1201 };
+  const max = { 500: 401, 600: 481, 700: 561, 900: 721, 1500: 1201 };
+  for (const [f, s] of Object.entries(none)) assert.equal(startFloor(RB, Number(f), 0), s, `${f}층 특성 없음`);
+  for (const [f, s] of Object.entries(max)) assert.equal(startFloor(RB, Number(f), RB.perks.start.maxLv), s, `${f}층 귀환의 길 최대`);
+  assert.equal(startFloor(RB, 1500, 99), 1201, '최대 레벨 넘게 줘도 0.80에서 멈춤');
+});
+
+test('특성 비용·효과: 6장 식', () => {
+  assert.deepEqual([0, 1, 2, 3].map((l) => perkCost(RB, 'atk', l)), [4, 4, 5, 5]);
+  assert.equal(perkCost(RB, 'atk', 1000), 504, 'atk는 상한 없음');
+  assert.deepEqual([0, 9].map((l) => perkCost(RB, 'gold', l)), [3, 12]);
+  assert.equal(perkCost(RB, 'gold', 10), null);
+  assert.deepEqual([0, 5].map((l) => perkCost(RB, 'start', l)), [5, 15]);
+  assert.equal(perkCost(RB, 'start', 6), null);
+  assert.equal(perkCost(RB, 'wall', 19), 22);
+  assert.equal(perkCost(RB, 'wall', 20), null);
+  assert.equal(perkCost(RB, 'spirit', 9), 13);
+  assert.equal(perkCost(RB, 'spirit', 10), null);
+  assert.ok(Math.abs(perkEffect(RB, 'atk', 10) - 1.1 ** 10) < 1e-12);
+  assert.ok(Math.abs(perkEffect(RB, 'gold', 10) - 2) < 1e-12);
+  assert.ok(Math.abs(perkEffect(RB, 'wall', 20) - 2) < 1e-12);
+  assert.ok(Math.abs(perkEffect(RB, 'spirit', 10) - 1.5) < 1e-12);
+  assert.ok(Math.abs(perkEffect(RB, 'start', 6) - 0.3) < 1e-12);
+});
+
+test('경쟁 모드(T8)에는 환생 특성이 없다', () => {
+  const perks = { atk: 30, gold: 10, start: 6, wall: 20, spirit: 10 };
+  assert.deepEqual(rebirthMods(RB, perks, 'comp'), { atk: 1, gold: 1, wall: 1, spirit: 1 });
+  assert.ok(rebirthMods(RB, perks).atk > 1);
+});
+
+test('시작 골드 = 시작 층 직전까지 첫 클리어 골드 합 x 0.5(내림)', () => {
+  let sum = 0;
+  for (let f = 1; f < 251; f++) sum += firstClearGold(data, f);
+  assert.equal(startGold(RB, data, 251), Math.floor(sum * 0.5));
+  assert.equal(startGold(RB, data, 1), 0);
+});
+
+test('economy.goldGrowthStopFloor: 기본 null은 그대로, 값이 있으면 그 층 뒤 골드 배율이 멈춘다', () => {
+  assert.equal(data.balance.economy.goldGrowthStopFloor, null);
+  const g = (B, f) => getFloor(B, data.enemies, data.obstacles, data.floorsData, f).scaling.goldMul;
+  const stop = { ...data.balance, economy: { ...data.balance.economy, goldGrowthStopFloor: 700 } };
+  assert.equal(g(stop, 650), g(data.balance, 650), '멈춤 층 전은 같다');
+  assert.equal(g(stop, 900), g(data.balance, 700));
+  assert.ok(g(data.balance, 900) > g(data.balance, 700));
+  const d2 = { ...data, balance: stop };
+  assert.ok(normalFloorReward(d2, 900) < normalFloorReward(data, 900) / 10, '아이템 가격 기준도 멈춘다');
+});

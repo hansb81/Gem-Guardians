@@ -1,0 +1,29 @@
+{
+  "_doc": "환생(docs/rebirth.md v1 4-6장). enabled false = 기능 스위치 꺼짐(게임에 아직 연결 안 함). 식은 src/core/rebirth/rebirth.js.",
+  "enabled": false,
+  "unlockFloor": 500,
+  "stones": {
+    "_doc": "환생석 = floor((runBest - offset) / per x min(depthCap, 1 + (runBest - depthFrom) / depthSpan))",
+    "offset": 450,
+    "per": 5,
+    "depthFrom": 500,
+    "depthSpan": 500,
+    "depthCap": 2.0
+  },
+  "start": {
+    "_doc": "시작 층 = roundTo 단위 내림(max(bestFloor x 비율, bestFloor - climbMax)) + 1, 비율 = min(ratioMax, ratio + 귀환의 길 효과). 시작 골드 = 1층부터 시작 층 직전까지 첫 클리어 골드 합 x goldRatio(내림).",
+    "ratio": 0.5,
+    "ratioMax": 0.8,
+    "climbMax": 300,
+    "goldRatio": 0.5,
+    "roundTo": 10
+  },
+  "perks": {
+    "_doc": "효과: mul = per^L(곱), add = 1 + per x L(start는 시작 비율에 더하는 값 per x L). 비용(L = 지금 레벨) = cost.base + floor(cost.perLv x L). maxLv null = 상한 없음.",
+    "atk": { "kind": "mul", "per": 1.1, "maxLv": null, "cost": { "base": 4, "perLv": 0.5 } },
+    "gold": { "kind": "add", "per": 0.1, "maxLv": 10, "cost": { "base": 3, "perLv": 1 } },
+    "start": { "kind": "ratio", "per": 0.05, "maxLv": 6, "cost": { "base": 5, "perLv": 2 } },
+    "wall": { "kind": "add", "per": 0.05, "maxLv": 20, "cost": { "base": 3, "perLv": 1 } },
+    "spirit": { "kind": "add", "per": 0.05, "maxLv": 10, "cost": { "base": 4, "perLv": 1 } }
+  }
+}

@@ -141,7 +141,8 @@ export function supportMods(list, towerColors) {
 // 전투에 넘길 값(BattleState.setSpirits): 칸마다 null 또는 { id, role, element, mul, every }.
 // 전설·보조는 거기에 { key(고유·보조 이름), u(cfg.uniques[key]), value(보조 값) }가 더 붙는다.
 // slots = 장착 id 5칸, owned = { id: { lv, star } }, towerColors = 수호자 순서의 색. 없는 정령·모르는 id는 null.
-export function battleSpirits(cfg, slots, owned, towerColors) {
+// effMul = 정령 효과에 곱할 배율(환생 특성 정령 공명, docs/rebirth.md 6장). 기본 1 = 예전 그대로.
+export function battleSpirits(cfg, slots, owned, towerColors, effMul = 1) {
   return towerColors.map((color, i) => {
     const id = slots[i];
     const sp = cfg.spirits[id];
@@ -150,7 +151,7 @@ export function battleSpirits(cfg, slots, owned, towerColors) {
     const key = sp.unique ?? sp.support;
     const u = cfg.uniques?.[sp.unique];
     const base = cfg.roles[sp.role]?.every ?? u?.every ?? (key === 'tinker' ? sp.value : null);
-    const mul = effectMul(cfg, id, own, color);
+    const mul = effectMul(cfg, id, own, color) * effMul;
     const out = { id, role: sp.role, element: sp.element, mul, every: base ? everyN(cfg, base, own.star) : null };
     return key ? { ...out, key, u: u ?? null, value: sp.support ? supportValue(sp, mul) : null } : out;
   });
