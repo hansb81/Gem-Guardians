@@ -57,11 +57,15 @@ export function firstClearGold(data, floor) {
 }
 
 // 시작 골드 = 1층부터 min(시작 층 - 1, startGoldFloorCap)층까지 첫 클리어 골드 합 x goldRatio(내림).
+// 누적 합은 balance 객체마다 한 번만 계산해 둔다(층마다 getFloor라 700층이면 0.5초 넘게 걸림). 더하는 순서는 1층부터 그대로라 값이 같다.
+// shortcut: balance 객체가 키 - 같은 객체를 고쳐 쓰면(층 골드가 바뀌면) 옛 값이 남는다. 그럴 일이 생기면 새 객체로 넘긴다.
+const goldSums = new WeakMap(); // balance -> [0, 1층까지 합, 2층까지 합, ...]
 export function startGold(cfg, data, start) {
-  let sum = 0;
-  const last = Math.min(start - 1, cfg.start.startGoldFloorCap);
-  for (let f = 1; f <= last; f++) sum += firstClearGold(data, f);
-  return Math.floor(sum * cfg.start.goldRatio);
+  const last = Math.max(0, Math.min(start - 1, cfg.start.startGoldFloorCap));
+  let sums = goldSums.get(data.balance);
+  if (!sums) goldSums.set(data.balance, (sums = [0]));
+  for (let f = sums.length; f <= last; f++) sums.push(sums[f - 1] + firstClearGold(data, f));
+  return Math.floor(sums[last] * cfg.start.goldRatio);
 }
 
 // ---- 게임 연결(docs/rebirth.md 3-5장). 저장 블록 save.rebirth = { count, stones, stonesTotal, perks, runBest, runStart, runBestBefore }.
@@ -83,14 +87,22 @@ export function normalizeRebirth(r, bestFloor) {
   };
 }
 
-// 환생 가능: 스위치 켜짐 + runBest >= 해금 층 + 이번 판에서 한 층 이상 깸(환생 직후 시작 층이 해금 층 이상이어도 바로 또 못 하게).
-export const rebirthReady = (cfg, rb) => !!cfg?.enabled && canRebirth(cfg, rb.runBest) && rb.runBest > rb.runStart;
+// 환생을 못 하는 이유(할 수 있으면 null): off | below_unlock(runBest < 해금 층) | below_previous_best(이번 판 시작 때 계정 최고층에 못 닿음).
+// 이전 기록까지 와야 환생 - 한 층만 깨고 바로 환생하는 반복을 막는다(시뮬 atBest와 같은 조건). 기록과 같으면 x0.3, 넘으면 x1(stonesFor).
+export function rebirthBlock(cfg, rb) {
+  if (!cfg?.enabled) return 'off';
+  if (!canRebirth(cfg, rb.runBest)) return 'below_unlock';
+  if (rb.runBest < rb.runBestBefore) return 'below_previous_best';
+  return null;
+}
+export const rebirthReady = (cfg, rb) => rebirthBlock(cfg, rb) == null;
 
 // 환생 계산(순수, 입력은 안 바꾼다). s = { bestFloor, rebirth(정리된 블록), skills(perm.skills) }, data = startGold용 층 데이터.
 // fromFloor1 = "1층부터 시작"(시작 골드 없음). 결과를 호출부가 한 번에 넣고 한 번 저장한다(중간 상태가 저장되지 않게).
 export function doRebirth(cfg, data, s, { fromFloor1 = false } = {}) {
   const rb = s.rebirth;
-  if (!rebirthReady(cfg, rb)) return { ok: false, reason: 'notReady' };
+  const block = rebirthBlock(cfg, rb);
+  if (block) return { ok: false, reason: block };
   const stones = stonesFor(cfg, rb.runBest, rb.runBestBefore);
   const start = fromFloor1 ? 1 : startFloor(cfg, s.bestFloor, rb.perks.start);
   const gold = startGold(cfg, data, start);

@@ -145,7 +145,7 @@ export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerS
   const rbShow = () => {
     const r = playerState.rebirth;
     rbInfo.textContent = playerState.rebirthOn
-      ? `환생 ${r.count} 석 ${r.stones} best ${playerState.bestFloor} run ${r.runBest}/${r.runStart} 특성 ${Object.values(r.perks).join('/')}${playerState.canRebirth() ? ' [가능]' : ''}`
+      ? `환생 ${r.count} 석 ${r.stones} best ${playerState.bestFloor} run ${r.runBest}/${r.runStart} 특성 ${Object.values(r.perks).join('/')}${controller.rebirthBlock() ? ` [${controller.rebirthBlock()}]` : ' [가능]'}`
       : '환생 꺼짐';
   };
   const rbBtn = (label, fn) => {

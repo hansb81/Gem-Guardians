@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeRebirth, doRebirth, buyPerk, rebirthReady, startFloor, startGold, stonesFor, applyRebirthBalance, rebirthMods, firstClearGold } from '../src/core/rebirth/rebirth.js';
+import { normalizeRebirth, doRebirth, buyPerk, rebirthReady, rebirthBlock, startFloor, startGold, stonesFor, applyRebirthBalance, rebirthMods, firstClearGold } from '../src/core/rebirth/rebirth.js';
 import { getFloor } from '../src/core/balance/floorGen.js';
 import { towerAttack } from '../src/core/economy/economy.js';
 import { BattleController } from '../src/game/battleController.js';
@@ -43,17 +43,34 @@ test('doRebirth: 전/후 상태(입력은 안 바뀐다), 시작 층·골드·�
   assert.equal(r.gold, startGold(RB, data, 651));
   assert.deepEqual(r.skills, { red: 1, blue: 1, lava: 0, soul: 1 }, '잠긴 특수 기술(0)은 0 그대로');
   assert.deepEqual(r.rebirth, { ...rb, count: 1, stones: r.stones, stonesTotal: r.stones, runBest: 651, runStart: 651, runBestBefore: 720 });
-  // 바로 또 하면 거절(이번 판 한 층도 안 깸 - 시작 층 651 >= 500이어도)
+  // 바로 또 하면 거절(시작 층 651 >= 500이어도 이전 기록 720에 못 닿음)
   assert.equal(rebirthReady(RB, r.rebirth), false);
-  assert.equal(doRebirth(RB, data, { bestFloor: 720, rebirth: r.rebirth, skills: r.skills }).reason, 'notReady');
+  assert.equal(doRebirth(RB, data, { bestFloor: 720, rebirth: r.rebirth, skills: r.skills }).reason, 'below_previous_best');
   // 스위치 꺼짐·해금 층 미만
   assert.equal(doRebirth(RB_OFF, data, { bestFloor: 720, rebirth: rb, skills }).ok, false);
-  assert.equal(doRebirth(RB, data, { bestFloor: 499, rebirth: normalizeRebirth(undefined, 499), skills }).ok, false);
+  assert.equal(doRebirth(RB, data, { bestFloor: 499, rebirth: normalizeRebirth(undefined, 499), skills }).reason, 'below_unlock');
+  assert.equal(doRebirth(RB_OFF, data, { bestFloor: 720, rebirth: rb, skills }).reason, 'off');
   // 1층부터 시작 = 시작 골드 없음
   const f1 = doRebirth(RB, data, { bestFloor: 720, rebirth: rb, skills }, { fromFloor1: true });
   assert.equal(f1.start, 1);
   assert.equal(f1.gold, 0);
   assert.equal(f1.rebirth.runBest, 1);
+});
+
+test('이전 기록까지 와야 환생: 최고 700 -> 시작 631, 632 거절, 700 허용(x0.3), 701 x1.0', () => {
+  const r0 = doRebirth(RB, data, { bestFloor: 700, rebirth: normalizeRebirth(undefined, 700), skills: {} });
+  assert.equal(r0.start, 631);
+  const at = (runBest) => ({ ...r0.rebirth, runBest });
+  assert.equal(rebirthBlock(RB, at(632)), 'below_previous_best');
+  assert.equal(rebirthBlock(RB, at(699)), 'below_previous_best');
+  const same = doRebirth(RB, data, { bestFloor: 700, rebirth: at(700), skills: {} });
+  assert.equal(same.ok, true);
+  assert.equal(same.stones, Math.floor(stonesFor(RB, 700) * 0.3));
+  const rec = doRebirth(RB, data, { bestFloor: 701, rebirth: at(701), skills: {} });
+  assert.equal(rec.stones, stonesFor(RB, 701));
+  // 옛 저장(블록 없음) 첫 환생: runBestBefore 0 - runBest >= 500만 본다
+  assert.equal(rebirthBlock(RB, normalizeRebirth(undefined, 500)), null);
+  assert.equal(rebirthBlock(RB, normalizeRebirth(undefined, 499)), 'below_unlock');
 });
 
 test('특성 사기: 비용 차감·최대 레벨·환생석 부족', () => {
@@ -122,7 +139,8 @@ test('스위치 켜짐: 환생 실행 -> 한 번 저장으로 전부 바뀜, 두
   const items = JSON.stringify(playerState.inventory.data.items);
 
   c.beginFloor();
-  assert.equal(c.rebirth().reason, 'inBattle');
+  assert.equal(c.rebirth().reason, 'in_battle');
+  assert.equal(c.rebirthBlock(), 'in_battle');
   c.retryFloor(); // 메뉴로(층 시작 전)
 
   // 중간 실패: 계산이 던지면 상태·저장 그대로
@@ -149,7 +167,7 @@ test('스위치 켜짐: 환생 실행 -> 한 번 저장으로 전부 바뀜, 두
   assert.equal(s.diamonds, 77, '다이아 유지');
   assert.equal(JSON.stringify(s.inv.items), items, '아이템 유지');
   assert.equal(c.floor, 651);
-  assert.equal(c.rebirth().reason, 'notReady', '두 번 실행 방지');
+  assert.equal(c.rebirth().reason, 'below_previous_best', '두 번 실행 방지');
 
   // 이번 판 골드 첫 클리어: 시작 층 이상은 다시 첫 클리어, 보스 정령·아이템은 계정 기준
   assert.equal(playerState.isRunFirstClearOf(651), true);

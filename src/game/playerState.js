@@ -13,7 +13,7 @@ import { migrateTutorialSave } from '../tutorial/tutorial.js';
 import { normalizeMine, syncUnlocks } from '../core/mine/mine.js';
 import { normalizeStory } from '../core/story.js';
 import { normalizeMissions, normalizeAch } from '../core/missions/missions.js';
-import { normalizeRebirth, rebirthReady, doRebirth, buyPerk, rebirthMods } from '../core/rebirth/rebirth.js';
+import { normalizeRebirth, rebirthBlock, doRebirth, buyPerk, rebirthMods } from '../core/rebirth/rebirth.js';
 
 const NO_MODS = Object.freeze({ atk: 1, gold: 1, wall: 1, spirit: 1 });
 
@@ -223,8 +223,9 @@ class PlayerState {
     return this.rebirthOn ? rebirthMods(this.rebirthConfig, this.rebirth.perks, comp ? 'comp' : 'normal') : NO_MODS;
   }
 
-  canRebirth() {
-    return this.rebirthOn && rebirthReady(this.rebirthConfig, this.rebirth);
+  // 환생을 못 하는 이유(core rebirthBlock) 또는 null. 전투 중(in_battle)은 BattleController.rebirthBlock이 더한다.
+  rebirthBlock() {
+    return this.rebirthOn ? rebirthBlock(this.rebirthConfig, this.rebirth) : 'off';
   }
 
   // 환생 실행 - 계산은 core doRebirth, 여기서는 결과를 한 번에 넣고 한 번 저장(저장 키 하나라 반만 저장되는 일이 없다).
