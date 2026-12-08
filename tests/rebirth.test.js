@@ -32,13 +32,13 @@ test('신기록 배율: 계정 최고층을 못 넘은 판은 x0.3(내림)', () 
   assert.equal(stonesFor(RB, 720, 0), stonesFor(RB, 720), '첫 환생(이전 최고 0)도 같은 규칙');
 });
 
-test('시작 층: docs/rebirth.md v1.1 5장 표(특성 없음 / 귀환의 길 최대)', () => {
-  const none = { 500: 401, 600: 501, 700: 601, 900: 801, 1500: 1401 };
-  const max = { 500: 451, 600: 551, 700: 651, 900: 851, 1500: 1451 };
+test('시작 층: docs/rebirth.md v1.2 5장 표(특성 없음 / 귀환의 길 최대)', () => {
+  const none = { 500: 431, 600: 531, 700: 631, 900: 831, 1500: 1431 };
+  const max = { 500: 471, 600: 571, 700: 671, 900: 871, 1500: 1471 };
   for (const [f, s] of Object.entries(none)) assert.equal(startFloor(RB, Number(f), 0), s, `${f}층 특성 없음`);
   for (const [f, s] of Object.entries(max)) assert.equal(startFloor(RB, Number(f), RB.perks.start.maxLv), s, `${f}층 귀환의 길 최대`);
-  assert.equal(startFloor(RB, 1500, 99), 1451, '최대 레벨 넘게 줘도 거리 50에서 멈춤');
-  assert.equal(startFloor(RB, 725, 0), 621, '10층 단위 내림');
+  assert.equal(startFloor(RB, 1500, 99), 1471, '최대 레벨 넘게 줘도 거리 30에서 멈춤');
+  assert.equal(startFloor(RB, 725, 0), 651, '10층 단위 내림');
 });
 
 test('특성 비용·효과: 6장 식', () => {
@@ -57,7 +57,7 @@ test('특성 비용·효과: 6장 식', () => {
   assert.ok(Math.abs(perkEffect(RB, 'gold', 5) - 1.5) < 1e-12);
   assert.ok(Math.abs(perkEffect(RB, 'wall', 20) - 2) < 1e-12);
   assert.ok(Math.abs(perkEffect(RB, 'spirit', 10) - 1.5) < 1e-12);
-  assert.equal(perkEffect(RB, 'start', 5), 50);
+  assert.equal(perkEffect(RB, 'start', 5), 40);
 });
 
 test('경쟁 모드(T8)에는 환생 특성이 없다', () => {
