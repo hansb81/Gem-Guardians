@@ -22,6 +22,7 @@ import { computeScreenFit, FRAME_LOGICAL_W, clearLayerCache } from './render/scr
 import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
 import { FONT_LOAD_SPECS } from './config/fonts.js';
 import { towerAttack, normalFloorReward } from './core/economy/economy.js';
+import { applyRebirthBalance } from './core/rebirth/rebirth.js';
 import { compLock } from './core/comp/endless.js';
 import { RankingUi } from './game/rankingUi.js';
 import { pressButton } from './render/uiKit.js';
@@ -854,6 +855,9 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     story.preload([...storyCfg.opening.map((o) => o.image), storyCfg.endingImage]);
   }
   if (!battleData || !balanceData) return;
+  // 환생 스위치: config enabled, 또는 개발 서버 ?dev=1&rebirth=1(로컬만 강제 켬, 배포 빌드엔 DEV_MODE가 없다). 켜졌을 때만 골드 성장 멈춤 층을 넣는다.
+  if (balanceData.rebirth && DEV_MODE && new URLSearchParams(location.search).get('rebirth') === '1') balanceData.rebirth = { ...balanceData.rebirth, enabled: true };
+  applyRebirthBalance(balanceData.balance, balanceData.rebirth);
   // 로컬 알림(docs/notifications.md) - 뒤로 갈 때 이 상태로 8일치 예약. caps.notifications=false(웹·토스)면 아무것도 안 함.
   // setupServer(hello) 전에 - 동의 값(net.push)을 hello에 싣는다.
   notify.setup({
@@ -890,6 +894,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     shopConfig: balanceData.shop,
     mineConfig: balanceData.mine,
     spiritsConfig: balanceData.spirits,
+    rebirthConfig: balanceData.rebirth,
     towersBaseData: balanceData.balance.tower.towers,
     battleConfig: {
       cascadeBonusPerStep: balanceData.balance.tower.puzzleShot.cascadeBonus,
@@ -2261,8 +2266,8 @@ function buildBattleHud() {
     // 경쟁 판은 석상 레벨 고정(comp.towerLevel) - 레벨 글자·모습·이펙트도 그 값으로(본편 레벨 아님).
     towerLevels: comp ? comp.towerLevels : playerState.towerLevels,
     towerCosts: comp ? null : playerState.towerLevels.map((_, i) => playerState.nextTowerLevelCost(balance, i)),
-    towerAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl)),
-    towerNextAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl + 1)),
+    towerAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl) * (comp ? 1 : playerState.rebirthMods().atk)),
+    towerNextAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl + 1) * (comp ? 1 : playerState.rebirthMods().atk)),
     maxLevel: balance.tower.maxLevel,
     towerFxTiers: balance.towerFxTiers ?? null, // 수호자 레벨 구간 이펙트(guardianFx.js)
     towerLookTiers: balance.towerLookTiers ?? null, // 수호자 모습 등급 시트(guardianFx.lookGrade)
@@ -2309,9 +2314,10 @@ function drawPrep(now) {
   v.totalAttack = 0;
   battleState.towers.forEach((tower, i) => {
     const level = playerState.towerLevel(i);
-    const atk = towerAttack(balance, level);
+    const rbAtk = playerState.rebirthMods().atk; // 환생 수호의 맹세(꺼져 있으면 1)
+    const atk = towerAttack(balance, level) * rbAtk;
     v.totalAttack += atk;
-    v.towers[i] = { color: tower.color, name: tOr(`names.tower.${tower.color}`, tower.name), level, look: lookGrade(level, balance.towerLookTiers), fxTier: guardianFxSetting.enabled() && balance.towerFxTiers ? fxTier(level, balance.towerFxTiers) : 0, atk, nextAtk: towerAttack(balance, level + 1), info: statueRowInfo(balance, level, playerState.gold) };
+    v.towers[i] = { color: tower.color, name: tOr(`names.tower.${tower.color}`, tower.name), level, look: lookGrade(level, balance.towerLookTiers), fxTier: guardianFxSetting.enabled() && balance.towerFxTiers ? fxTier(level, balance.towerFxTiers) : 0, atk, nextAtk: towerAttack(balance, level + 1) * rbAtk, info: statueRowInfo(balance, level, playerState.gold) };
   });
   v.all = statueAllInfo(balance, playerState.towerLevels, playerState.gold);
   const inv = playerState.inventory;

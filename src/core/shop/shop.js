@@ -107,7 +107,7 @@ export function isAdFree(player) {
 }
 
 function reward(ctx) {
-  ctx._reward ??= normalFloorReward(ctx.data, ctx.player.bestFloor);
+  ctx._reward ??= normalFloorReward(ctx.data, ctx.player.runBest ?? ctx.player.bestFloor); // 환생: 이번 판 최고 층(꺼져 있으면 bestFloor)
   return ctx._reward;
 }
 
@@ -136,7 +136,7 @@ function railItems(ctx) {
     for (const id of group.items) {
       const lockFloor = ctx.itemsConfig.items[id].unlockFloor ?? 1;
       out.push({
-        id: `item.${id}`, kind: 'item', item: id, cur: 'gold', price: itemPrice(ctx.data, ctx.itemsConfig, id, player.bestFloor), qty: true,
+        id: `item.${id}`, kind: 'item', item: id, cur: 'gold', price: itemPrice(ctx.data, ctx.itemsConfig, id, player.runBest ?? player.bestFloor), qty: true,
         state: itemLocked(ctx, id) ? 'locked' : '', lockFloor,
       });
     }
@@ -154,7 +154,7 @@ export function skillLevelCap(skillsCfg, bestFloor, every = skillsCfg.maxLevelBy
 function railSkills(ctx) {
   const { cfg, player } = ctx;
   const { maxLevel, levelCost } = cfg.skills;
-  const cap = skillLevelCap(cfg.skills, player.bestFloor);
+  const cap = skillLevelCap(cfg.skills, player.runBest ?? player.bestFloor); // 환생: 이번 판 최고 층 기준(docs/rebirth.md 3장)
   const every = cfg.skills.maxLevelByFloor?.every;
   // tools/sim은 inventory 없이 { shop: { skillLv } }만 넘긴다(수정 금지 구역).
   const lvOf = (id) => (player.inventory ? player.inventory.skillLevel(id) : player.shop.skillLv?.[id] ?? 0);

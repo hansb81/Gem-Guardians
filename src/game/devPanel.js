@@ -140,6 +140,55 @@ export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerS
   };
   panel.append(floorInput, floorGo, goldBtn, itemsBtn, ...spiritBtns, levelInput, levelGo, speedLabel, slowLabel, drumBtn, reviveBtn, logBtn, v1Btn, tutorialBtn, wipeBtn);
 
+  // 환생(docs/rebirth.md 11장 3번) - 화면(C) 전 확인용. 스위치 강제 켜기 = ?rebirth=1로 새로고침(이 기기 개발 서버만).
+  const rbInfo = document.createElement('span');
+  const rbShow = () => {
+    const r = playerState.rebirth;
+    rbInfo.textContent = playerState.rebirthOn
+      ? `환생 ${r.count} 석 ${r.stones} best ${playerState.bestFloor} run ${r.runBest}/${r.runStart} 특성 ${Object.values(r.perks).join('/')}${playerState.canRebirth() ? ' [가능]' : ''}`
+      : '환생 꺼짐';
+  };
+  const rbBtn = (label, fn) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => {
+      const res = fn();
+      if (res !== undefined) console.log('[rebirth]', label, res);
+      if (playerState.rebirthOn) playerState.save();
+      rbShow();
+    };
+    return b;
+  };
+  const rbOn = new URLSearchParams(location.search).get('rebirth') === '1';
+  const rbToggle = rbBtn(rbOn ? '환생 스위치 끄기' : '환생 스위치 켜기', () => {
+    const q = new URLSearchParams(location.search);
+    if (rbOn) q.delete('rebirth');
+    else q.set('rebirth', '1');
+    location.search = q.toString();
+  });
+  const rbFloors = [500, 700, 1000, 1500].map((f) =>
+    rbBtn(`최고층·run ${f}`, () => {
+      if (!playerState.rebirthOn) return;
+      playerState.bestFloor = Math.max(playerState.bestFloor, f);
+      playerState.rebirth.runBest = f;
+      controller.devSetFloor(f);
+    }),
+  );
+  rbShow();
+  panel.append(
+    rbInfo, rbToggle, ...rbFloors,
+    rbBtn('환생석 +100', () => playerState.rebirthOn && void (playerState.rebirth.stones += 100)),
+    rbBtn('특성 초기화', () => {
+      if (!playerState.rebirthOn) return;
+      for (const k of Object.keys(playerState.rebirth.perks)) playerState.rebirth.perks[k] = 0;
+      controller.towersData.forEach((t, i) => (t.stats.attack = controller._atk(playerState.towerLevel(i))));
+    }),
+    rbBtn('환생 횟수 +1', () => playerState.rebirthOn && void playerState.rebirth.count++),
+    rbBtn('환생 횟수 0', () => playerState.rebirthOn && void (playerState.rebirth.count = 0)),
+    rbBtn('환생 실행', () => controller.rebirth()),
+    ...['atk', 'gold', 'start', 'wall', 'spirit'].map((id) => rbBtn(`특성 ${id}+1`, () => controller.buyRebirthPerk(id))),
+  );
+
   // assets/effects 스프라이트 확인용 - 보드 가운데 칸에서 line/bomb/box/color 발동을
   // 하나씩 강제로 재생해본다(core 매치 규칙 없이, CanvasRenderer._spawnSpecialFx만 확인).
   if (triggerSpecialFx) {

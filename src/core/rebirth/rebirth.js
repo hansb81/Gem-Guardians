@@ -1,5 +1,5 @@
 // 환생 순수 계산(docs/rebirth.md v1.1 4-6장). 숫자는 config/rebirth.json(cfg)에서 읽는다. 브라우저 API 금지.
-// 게임에는 아직 연결하지 않았다(cfg.enabled false) - 지금은 시뮬(tools/sim/tests/trebirth.js)만 쓴다.
+// 시뮬(tools/sim/tests/trebirth.js)과 게임(src/game/playerState.js·battleController.js)이 같이 쓴다. 게임 효과는 cfg.enabled일 때만.
 import { getFloor, unitStats } from '../balance/floorGen.js';
 import { clearBonus } from '../economy/economy.js';
 
@@ -62,4 +62,58 @@ export function startGold(cfg, data, start) {
   const last = Math.min(start - 1, cfg.start.startGoldFloorCap);
   for (let f = 1; f <= last; f++) sum += firstClearGold(data, f);
   return Math.floor(sum * cfg.start.goldRatio);
+}
+
+// ---- 게임 연결(docs/rebirth.md 3-5장). 저장 블록 save.rebirth = { count, stones, stonesTotal, perks, runBest, runStart, runBestBefore }.
+// runBest는 bestFloor와 같은 뜻(다음에 깰 층) - 이번 판 첫 클리어 골드 = 층 >= runBest(층은 순서대로만 오르므로 runCleared를 따로 두지 않는다).
+// runBestBefore = 이번 판 시작 때 계정 bestFloor(신기록 배율 기준, 첫 판 0).
+const nat = (v, d) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : d);
+
+// 블록이 없던 저장 = count 0, runBest = bestFloor, runStart 1.
+export function normalizeRebirth(r, bestFloor) {
+  const p = r?.perks ?? {};
+  return {
+    count: nat(r?.count, 0),
+    stones: nat(r?.stones, 0),
+    stonesTotal: nat(r?.stonesTotal, 0),
+    perks: Object.fromEntries(PERK_IDS.map((id) => [id, nat(p[id], 0)])),
+    runBest: Math.max(1, nat(r?.runBest, bestFloor)),
+    runStart: Math.max(1, nat(r?.runStart, 1)),
+    runBestBefore: nat(r?.runBestBefore, 0),
+  };
+}
+
+// 환생 가능: 스위치 켜짐 + runBest >= 해금 층 + 이번 판에서 한 층 이상 깸(환생 직후 시작 층이 해금 층 이상이어도 바로 또 못 하게).
+export const rebirthReady = (cfg, rb) => !!cfg?.enabled && canRebirth(cfg, rb.runBest) && rb.runBest > rb.runStart;
+
+// 환생 계산(순수, 입력은 안 바꾼다). s = { bestFloor, rebirth(정리된 블록), skills(perm.skills) }, data = startGold용 층 데이터.
+// fromFloor1 = "1층부터 시작"(시작 골드 없음). 결과를 호출부가 한 번에 넣고 한 번 저장한다(중간 상태가 저장되지 않게).
+export function doRebirth(cfg, data, s, { fromFloor1 = false } = {}) {
+  const rb = s.rebirth;
+  if (!rebirthReady(cfg, rb)) return { ok: false, reason: 'notReady' };
+  const stones = stonesFor(cfg, rb.runBest, rb.runBestBefore);
+  const start = fromFloor1 ? 1 : startFloor(cfg, s.bestFloor, rb.perks.start);
+  const gold = startGold(cfg, data, start);
+  const skills = Object.fromEntries(Object.entries(s.skills).map(([k, lv]) => [k, lv >= 1 ? 1 : lv])); // 해금(>=1)은 유지, 레벨만 1
+  return {
+    ok: true, stones, start, gold, skills,
+    rebirth: { ...rb, perks: { ...rb.perks }, count: rb.count + 1, stones: rb.stones + stones, stonesTotal: rb.stonesTotal + stones, runBest: start, runStart: start, runBestBefore: s.bestFloor },
+  };
+}
+
+// 특성 1레벨 사기(rb를 고친다). { ok, reason: 'max'|'stones'|'unknown', cost }.
+export function buyPerk(cfg, rb, id) {
+  if (!cfg.perks[id]) return { ok: false, reason: 'unknown' };
+  const cost = perkCost(cfg, id, rb.perks[id]);
+  if (cost == null) return { ok: false, reason: 'max' };
+  if (rb.stones < cost) return { ok: false, reason: 'stones', cost };
+  rb.stones -= cost;
+  rb.perks[id]++;
+  return { ok: true, cost };
+}
+
+// 스위치가 켜져 있을 때만 골드 성장 멈춤 층(economy.goldGrowthStopFloor)을 balance에 넣는다. 꺼져 있으면 balance 그대로.
+export function applyRebirthBalance(balance, cfg) {
+  if (cfg?.enabled && cfg.goldGrowthStopFloor != null) balance.economy.goldGrowthStopFloor = cfg.goldGrowthStopFloor;
+  return balance;
 }
