@@ -1,7 +1,7 @@
 {
-  "_doc": "원스토어 웹(onestore-web 빌드) 설정 - src/platform/onestore-web/ads.js가 읽는다. rewardedPlacementId = 원스토어 콘솔 수익화 > 인앱 광고에서 발급받은 리워드 지면 ID(비밀 아님). 콜백 API Key는 여기·앱·저장소에 넣지 않는다 - 서버 secret ONESTORE_AD_API_KEY에만. features.iap = 현금 상품 판매 스위치(false면 상점 현금 상품·'아이템이 안 들어왔어요' 숨김, 다이아·골드 상점·광고 보상은 그대로). 2026-12-08 꺼 둠: 판매 시작 뒤에도 결제창이 Sandbox로 떠서(원스토어 문의 중) - 상용 결제가 되면 true로 바꾸고 deploy:onestore-web.",
+  "_doc": "원스토어 웹(onestore-web 빌드) 설정 - src/platform/onestore-web/ads.js가 읽는다. rewardedPlacementId = 원스토어 콘솔 수익화 > 인앱 광고에서 발급받은 리워드 지면 ID(비밀 아님). 콜백 API Key는 여기·앱·저장소에 넣지 않는다 - 서버 secret ONESTORE_AD_API_KEY에만. features.iap = 현금 상품 판매 스위치(false면 상점 현금 상품·'아이템이 안 들어왔어요' 숨김, 다이아·골드 상점·광고 보상은 그대로). 2026-12-08 잠시 껐다가(결제창 Sandbox 문의) 같은 날 다시 켬. 바꾼 뒤엔 deploy:onestore-web.",
   "features": {
-    "iap": false
+    "iap": true
   },
   "ads": {
     "rewardedPlacementId": "xUQ7W-4SYP-VTZ3-WVL5"
