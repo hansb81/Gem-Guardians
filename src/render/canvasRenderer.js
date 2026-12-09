@@ -18,6 +18,7 @@ import { boltPath, drawPixelBolt } from './effects/pixelBolt.js';
 import { ItemBarRenderer, drawItemIconFallback } from './itemBarRenderer.js';
 import { InventoryTab } from './inventoryTab.js';
 import { layoutPrepPopup, drawPrepPopup } from './ui/prepPopup.js';
+import { layoutRebirth, drawRebirth, drawRebirthFx, rebirthFx } from './ui/rebirthPopup.js';
 import { drawStageGuardian } from './ui/stageGuardian.js';
 import { layoutRankingPopup, drawRankingPopup } from './ui/rankingPopup.js';
 import { DETONATION_CONFIG } from '../config/detonation.js';
@@ -3055,7 +3056,7 @@ export class CanvasRenderer {
   drawPrepPopup(state, itemUi) {
     const { ctx, cssWidth: width, cssHeight: height } = this;
     if (width === 0 || height === 0) return;
-    const layout = layoutPrepPopup(width, height, state.context, state.tab);
+    const layout = layoutPrepPopup(width, height, state.context, state.tab, !!state.view.rebirth);
     this._prepItemUi = itemUi;
     state.view.drawStatue ??= (c, color, cx, cy, size, grade) => this._battleRenderer.drawTowerIcon(c, this.assets, color, cx, cy, size, grade);
     state.view.drawStageGuardian ??= (c, color, look, x, y, now, anim) => drawStageGuardian(c, this.assets, color, look, x, y, now, anim);
@@ -3063,6 +3064,18 @@ export class CanvasRenderer {
       this._prepItemUi?.config && this._prepItemUi.inventory ? this.inventoryTab.draw(this.ctx, rect, this.assets, this._prepItemUi, this._slotDrawers(), performance.now()) : null;
     drawPrepPopup(ctx, this.assets, state, layout);
     this.prepLayout = layout;
+  }
+
+  // 환생 확인·특성 팝업과 연출(src/render/ui/rebirthPopup.js) - 정비 팝업 위. ui = src/game/rebirthUi.js. 판정용 layout은 ui.layout에.
+  drawRebirth(ui, nowMs) {
+    const { ctx, cssWidth: width, cssHeight: height } = this;
+    if (width === 0 || height === 0) return;
+    const calm = !!this.assets?.effectsConfig?.settings?.reduceMotion;
+    if (ui.kind) {
+      ui.layout = layoutRebirth(width, height, ui.kind);
+      drawRebirth(ctx, this.assets, ui.layout, ui.view(), nowMs);
+    }
+    if (ui.fxStart != null) drawRebirthFx(ctx, layoutRebirth(width, height, 'confirm'), rebirthFx(nowMs, ui.fxStart), nowMs, ui.fxStart, calm);
   }
 
   // 랭킹 팝업(src/render/ui/rankingPopup.js) - 메인 메뉴 위. ui = src/game/rankingUi.js(그릴 값 + 판정용 layout 보관).

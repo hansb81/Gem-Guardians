@@ -741,6 +741,42 @@ export const ja = {
   },
   // 일본어 숨김 상태 - 키만 맞춘다(영어 문구). 공개할 때 번역.
   // 일일·주간 임무 + 업적(docs/missions.md 7장, src/render/missionsPopup.js)
+  // TODO(ja): 환생 문구 번역 전 - ko를 임시로 넣음(docs/rebirth.md 9장).
+  rebirth: {
+    btn: '환생',
+    title: '환생',
+    perksTitle: '환생 특성',
+    get: '받을 환생석',
+    stones: '{n}개',
+    oneMore: '한 층 더 가면 +{n}',
+    toRecord: '신기록까지 {k}층 — 넘으면 ×{mul}',
+    reset: '초기화',
+    resetList: '골드 · 탑 레벨 · 스킬 레벨',
+    keep: '남는 것',
+    keepItems: { dia: '다이아', spirit: '정령', item: '아이템' },
+    startFloor: '다음 시작 층',
+    startGold: '시작 골드',
+    fromFloor1: '1층부터 시작',
+    hold: '길게 눌러 환생',
+    cancel: '취소',
+    owned: '보유 환생석',
+    count: '환생 {n}회',
+    hud: '환생 {n}',
+    lv: 'Lv {n}',
+    max: '최대',
+    block: {
+      below_unlock: '이번 판에서 {n}층을 넘으면 환생할 수 있어요',
+      below_previous_best: '이전 기록 {n}층까지 가야 환생할 수 있어요',
+      in_battle: '마을의 수호의 제단에서 환생할 수 있어요',
+    },
+    perk: {
+      atk: { name: '수호의 맹세', stat: '공격력', fx: '×{v}' },
+      gold: { name: '황금의 기억', stat: '골드', fx: '+{v}%' },
+      start: { name: '귀환의 길', stat: '다시 오르기', fx: '{v}층' },
+      wall: { name: '성벽 축복', stat: '성벽 HP', fx: '+{v}%' },
+      spirit: { name: '정령 공명', stat: '정령 효과', fx: '+{v}%' },
+    },
+  },
   missions: {
     "title": "Missions",
     "tabs": {

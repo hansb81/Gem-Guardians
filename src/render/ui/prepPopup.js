@@ -13,6 +13,7 @@ import { towerLevelCost, maxTowerLevelUps, evenTowerLevelUps } from '../../core/
 import { vaultSections } from '../inventoryTab.js';
 import { drawSpiritTab, hitSpiritTab, newSpiritSel } from './spiritTab.js';
 import { formatNum } from '../formatNum.js'; // 골드·공격력 줄임 표기(메뉴 재화 바·상점과 같음)
+import { drawRebirthButton, rebirthFx } from './rebirthPopup.js';
 
 export const PREP_TABS = ['statue', 'spirit', 'vault'];
 // 상황별 탭 줄: 신단(village) = 수호자·정령, 보물상자(vault) = 탭 줄 없이 보관함 본문만, 나머지 = 3개.
@@ -92,7 +93,8 @@ export function statueAllInfo(balance, levels, gold) {
   return { count, cost };
 }
 
-export function layoutPrepPopup(screenW, screenH, context, tab) {
+// rebirth = 환생 입구 버튼을 보일지(docs/rebirth.md 9장) - 수호자 탭에서만, 상황 글자 자리에 큰 버튼.
+export function layoutPrepPopup(screenW, screenH, context, tab, rebirth = false) {
   const scale = screenW / BASIS_W;
   const H = Math.round(screenH / scale);
   const m = HUD_CONFIG.popup.sheet;
@@ -107,7 +109,8 @@ export function layoutPrepPopup(screenW, screenH, context, tab) {
   // 닫기 그림 16x16(화면 32), 터치 44x44.
   out.close = hasClose ? rect(sheet.x + sheet.width - 52, sheet.y + 8, 44, 44) : null;
   out.title = rect(ix + 48, sheet.y + 36, iw - 96, 32);
-  out.status = bare ? null : rect(ix, sheet.y + 72, iw - 132, 32);
+  out.rebirth = !bare && rebirth && tab === 'statue' ? rect(ix, sheet.y + 68, iw - 132, 38) : null;
+  out.status = bare || out.rebirth ? null : rect(ix, sheet.y + 72, iw - 132, 32);
   out.goldChip = bare ? null : rect(ix + iw - 124, sheet.y + 72, 124, 32);
 
   const tabY = sheet.y + 108;
@@ -175,6 +178,7 @@ export function hitPrepPopup(layout, x, y) {
   const by = y / layout.scale;
   if (inside(bx, by, layout.close)) return { type: 'close' };
   for (const key in layout.tabs) if (inside(bx, by, layout.tabs[key])) return { type: 'tab', tab: key };
+  if (inside(bx, by, layout.rebirth)) return { type: 'rebirth' };
   for (const a of layout.actions) if (inside(bx, by, a.rect)) return { type: 'action', action: a.kind };
   if (layout.statue) {
     for (let i = 0; i < 5; i++) {
@@ -205,7 +209,7 @@ export function hitPrepPopup(layout, x, y) {
 }
 
 // state = openPrepState + fx[줄] = stageFxOnUpgrade 결과 + view(그릴 값):
-// view = { floor, best, gold, totalAttack, towers: [{ color, name, level, look, fxTier(레벨 구간 이펙트 tier, 설정에서 끄면 0), atk, nextAtk, info: statueRowInfo }],
+// view = { floor, best, gold, totalAttack, rebirth: { glow, calm } | null(입구 버튼 없음), towers: [{ color, name, level, look, fxTier(레벨 구간 이펙트 tier, 설정에서 끄면 0), atk, nextAtk, info: statueRowInfo }],
 //          nowMs, drawStatue(ctx, color, cx, cy, size, grade), drawStageGuardian(ctx, color, look, x, y, now, anim),
 //          drawVault(rect) -> 터치 사각형,
 //          spirit: { cfg, owned, slots, pending, stones, gold, floorReward } (spiritTab.js, 정령 설정이 없으면 null) }
@@ -229,8 +233,9 @@ export function drawPrepPopup(ctx, assets, state, layout) {
   if (layout.status) {
     const statusText = state.context === 'towerTap' ? t('popup.pause.title') : t(`popup.prep.status.${state.context}`, { best: view.best });
     label(ctx, statusText, layout.status, C.sub, 13, false, 'left');
-    drawGoldChip(ctx, assets, layout.goldChip, view.gold);
   }
+  if (layout.goldChip) drawGoldChip(ctx, assets, layout.goldChip, view.gold);
+  if (layout.rebirth) drawRebirthButton(ctx, assets, layout.rebirth, view.rebirth.glow, view.nowMs, view.rebirth.calm);
 
   // 탭: 꺼진 탭 → 본문 → 켜진 탭(본문 윗변을 덮게).
   const body = layout.body;
@@ -273,7 +278,19 @@ function drawStatueTab(ctx, assets, state, tab, view) {
     STAGE_ANIM.atk = fx ? fx.atk : -Infinity;
     STAGE_ANIM.flash = fx ? fx.flash : -Infinity;
     STAGE_ANIM.tier = fx && now >= fx.grade && now < fx.plus + FX_GRADE_MS ? tower.fxTier ?? 0 : 0;
+    // 환생 연출: 수호자가 흰빛으로 사라졌다 다시 선다(rebirthFx).
+    const rf0 = state.rbFx != null ? rebirthFx(now, state.rbFx) : null;
+    const rf = rf0 && !rf0.done ? rf0 : null;
+    if (rf) ctx.globalAlpha = rf.guardian;
     view.drawStageGuardian?.(ctx, tower.color, tower.look, sx, sy, now, STAGE_ANIM);
+    if (rf) {
+      // 같은 그림을 더하기로 겹쳐 실루엣만 하얗게(그림 밖은 안 칠한다). shortcut: 3번 덧그림, 흰 실루엣 시트가 오면 그걸로.
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = rf.white;
+      for (let k = 0; k < 3; k++) view.drawStageGuardian?.(ctx, tower.color, tower.look, sx, sy, now, STAGE_ANIM);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
     const sparkAge = fx ? now - fx.spark : -1;
     if (sparkAge >= 0 && sparkAge < FX_SPARK_MS) {
       const ramp = assets?.skillManifest?.tint?.ramps?.[tower.color]?.[3] ?? C.white;

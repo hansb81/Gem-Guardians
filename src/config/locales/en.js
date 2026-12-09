@@ -747,6 +747,42 @@ export const en = {
   },
   // Local notifications (docs/notifications.md) - promotional (events) titles get adPrefix, bodies end with optOut.
   // 일일·주간 임무 + 업적(docs/missions.md 7장, src/render/missionsPopup.js)
+  // Rebirth (docs/rebirth.md ch.9). Names are placeholders.
+  rebirth: {
+    btn: 'Rebirth',
+    title: 'Rebirth',
+    perksTitle: 'Rebirth Perks',
+    get: 'Rebirth Stones',
+    stones: '{n}',
+    oneMore: 'One more floor: +{n}',
+    toRecord: '{k} floors to a new record, then ×{mul}',
+    reset: 'Reset',
+    resetList: 'Gold · Tower Lv · Skill Lv',
+    keep: 'Kept',
+    keepItems: { dia: 'Diamonds', spirit: 'Spirits', item: 'Items' },
+    startFloor: 'Next start floor',
+    startGold: 'Start gold',
+    fromFloor1: 'Start from floor 1',
+    hold: 'Hold to Rebirth',
+    cancel: 'Cancel',
+    owned: 'Stones',
+    count: 'Rebirths {n}',
+    hud: 'Rebirth {n}',
+    lv: 'Lv {n}',
+    max: 'MAX',
+    block: {
+      below_unlock: 'Pass floor {n} in this run to rebirth',
+      below_previous_best: 'Reach your previous record, floor {n}, to rebirth',
+      in_battle: 'You can rebirth at the altar in the village',
+    },
+    perk: {
+      atk: { name: "Guardian's Oath", stat: 'ATK', fx: '×{v}' },
+      gold: { name: 'Golden Memory', stat: 'Gold', fx: '+{v}%' },
+      start: { name: 'Path of Return', stat: 'Re-climb', fx: '{v} fl.' },
+      wall: { name: 'Wall Blessing', stat: 'Wall HP', fx: '+{v}%' },
+      spirit: { name: 'Spirit Resonance', stat: 'Spirits', fx: '+{v}%' },
+    },
+  },
   missions: {
     "title": "Missions",
     "tabs": {

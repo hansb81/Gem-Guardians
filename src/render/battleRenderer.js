@@ -256,6 +256,7 @@ export class BattleRenderer {
       }
     }
 
+    this._rebirths = hud?.rebirths ?? 0; // 층 배지 옆 "환생 N" 자리(_computeLayout)
     const layout = this._computeLayout(rect);
     const towers = battleState.towers || [];
     this._dev = { layout, assets, now }; // devShoot용(마지막 프레임)
@@ -269,6 +270,7 @@ export class BattleRenderer {
     const bg = this._drawBackground(ctx, layout.bgRect, assets, bgNow, hud?.floor ?? 1);
 
     this._drawFloorLabel(ctx, layout.floorLabel, hud, assets);
+    if (layout.rebirthTag) this._drawRebirthTag(ctx, layout.rebirthTag, hud.rebirths);
     this._drawWallHealthBar(ctx, layout.wallBar, battleState, assets);
     this._spawnReviveParticles(layout.track, battleState, assets, now); // 넉백 오프셋을 적 그리기 전에 걸어 첫 프레임 튐 방지
     this._drawEnemies(ctx, layout.track, battleState.enemies || [], battleState.events || [], towers, assets, now, battleState, paused);
@@ -494,7 +496,10 @@ export class BattleRenderer {
     const barY = rowY + (floorHeight - barHeight) / 2;
     // 폭은 "120층☠"(3자리 + 보스 마커)가 테두리 안에 들어갈 만큼(docs/balance.md §4·§6).
     const floorLabel = { x: rect.x + 6, y: rowY, width: Math.max(90, rect.width * 0.24), height: floorHeight };
-    const wallBarX = floorLabel.x + floorLabel.width + gap;
+    // 환생 1회 이상이면 배지 오른쪽에 "환생 N" 칸 - 성벽 바가 그만큼 짧아진다(docs/rebirth.md 9장).
+    const tagW = this._rebirths > 0 ? Math.round(rect.width * 0.11) : 0;
+    const rebirthTag = tagW ? { x: floorLabel.x + floorLabel.width + gap, y: rowY, width: tagW, height: floorHeight } : null;
+    const wallBarX = floorLabel.x + floorLabel.width + gap + (tagW && tagW + gap);
     const wallBar = { x: wallBarX, y: barY, width: rect.x + rect.width - 6 - wallBarX, height: barHeight };
 
     const contentY = rowY + floorHeight + 6;
@@ -522,7 +527,7 @@ export class BattleRenderer {
     // 층 배경은 패널(= frame) 가로 끝까지, 세로는 content만큼(_drawBackground).
     const bgRect = { x: rect.x, y: contentY, width: rect.width, height: contentHeight };
 
-    return { floorLabel, wallBar, towerArea, track, content, bgRect };
+    return { floorLabel, rebirthTag, wallBar, towerArea, track, content, bgRect };
   }
 
   // assets/backgrounds - 전투 패널 안쪽에 가장 먼저 그리는 층별 배경. manifest.json이나 해당
@@ -564,6 +569,25 @@ export class BattleRenderer {
 
   // panels/box_floor(9-slice) - 층수 표시 박스(README). 숫자는 계속 코드로 그린다. 보스층은
   // 해골, 엘리트층은 보라 다이아몬드 마커를 층수 옆에 붙인다(docs/balance.md §4·§6).
+  // "환생 N" 작은 글자 두 줄(위 = 환생, 아래 = N) - 칸 폭에 맞게 줄인다.
+  _drawRebirthTag(ctx, rect, n) {
+    const [word, num] = [t('rebirth.btn'), String(n)];
+    ctx.save();
+    let px = Math.max(8, rect.height * 0.3);
+    ctx.font = getFontString(px, true);
+    const w = ctx.measureText(word).width;
+    if (w > rect.width) ctx.font = getFontString((px = Math.max(7, (px * rect.width) / w)), true);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#c48ce6';
+    const cx = rect.x + rect.width / 2;
+    drawText(ctx, word, cx, rect.y + rect.height * 0.3);
+    ctx.font = getFontString(px * 1.25, true);
+    ctx.fillStyle = HUD_CONFIG.text.primary;
+    drawText(ctx, num, cx, rect.y + rect.height * 0.72);
+    ctx.restore();
+  }
+
   _drawFloorLabel(ctx, rect, hud, assets) {
     ctx.save();
     const path = 'panels/box_floor.png';
