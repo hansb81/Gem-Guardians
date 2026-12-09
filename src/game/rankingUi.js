@@ -44,7 +44,7 @@ export class RankingUi {
     this.devPlayers = null; // 개발용 ?rankPlayers=N - 가짜 순위표 인원(두 탭 모두)
   }
 
-  // server = 서버 랭킹(일반 모드) 사용 - config/server.json enabled이고 마켓 리더보드(토스)가 없을 때(main.js).
+  // server = 서버 랭킹 사용 - config/server.json enabled(main.js). 토스도 서버 순위표를 쓰고 "토스 랭킹 보기" 버튼을 같이 둔다.
   // compOpen() = 경쟁 모드가 열렸는지(main.js compStatus = core/comp compLock: config.compUnlocked + 본편 comp.unlockBestFloor층 + 서버 랭킹) - 없으면 config.compUnlocked.
   init(config, { floorGold, server = false, compOpen = null }) {
     this.config = config;
@@ -73,10 +73,10 @@ export class RankingUi {
     this._drag = null;
   }
 
-  // 마켓 리더보드가 있으면(토스) 일반 모드 탭 + "토스 랭킹 보기"만, 경쟁 모드 탭은 숨김(docs/platforms.md 3-2).
+  // 탭은 모든 마켓 같음(서버 순위표). 마켓 리더보드가 있으면(토스) 일반 모드 탭에만 "토스 랭킹 보기" - 토스 리더보드는 일반 최고층만.
   _newState(sheet, tab) {
     const market = platform.caps.leaderboard;
-    const tabs = market ? ['normal'] : RANKING_TABS;
+    const tabs = RANKING_TABS;
     if (!tabs.includes(tab)) tab = 'normal';
     return { sheet, tab, tabs, tossBoard: market, scrollBy: { normal: 0, comp: 0 }, sub: null, data: {}, blinkAt: -1, nick: null, loaded: false };
   }

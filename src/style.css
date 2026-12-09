@@ -27,12 +27,16 @@ html, body {
 }
 
 #game-canvas {
-  /* 화면 전체. 가로/세로 px는 main.js resize()가 innerWidth/innerHeight로 지정하고, 게임은 그 안
-     안전 frame(src/render/screenFit.js)에 그린다 - frame 밖은 배경 블리드. */
+  /* 화면 전체(크기는 CSS가 정한다). main.js resize()는 이 요소의 실제 크기를 읽어 픽셀 버퍼를 맞추고, 게임은 그 안
+     안전 frame(src/render/screenFit.js)에 그린다 - frame 밖은 배경 블리드.
+     JS로 innerWidth를 넣지 않는 이유: iOS WebKit(홈 화면 웹앱·앱인토스)이 순간 작은 innerWidth를 주고 resize를 다시 안 보내
+     캔버스가 1/3로 굳는 일이 있었다. */
   display: block;
   position: fixed;
   left: 0;
   top: 0;
+  width: 100%;
+  height: 100%;
   touch-action: none;
   image-rendering: pixelated;
 }

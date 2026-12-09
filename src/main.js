@@ -905,12 +905,12 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
   startCloudSave();
   if (balanceData.ranking) {
     // 참여 보상 골드 = 층 기준가 x 3(config/ranking.json tiers part.goldFloorMul) - 기준가는 상점과 같은 normalFloorReward.
-    // 서버 랭킹은 일반 모드만, 마켓 리더보드가 있는 빌드(토스)는 그대로 마켓 리더보드(docs/server.md §9).
+    // 서버 랭킹은 모든 마켓. 토스는 서버 순위표 + 토스 리더보드(제출·"토스 랭킹 보기" 버튼) 둘 다(2026-12-09 결정, docs/server.md §9).
     compCfg = balanceData.ranking.comp ?? null;
     rankingCfg = balanceData.ranking;
     ranking.init(balanceData.ranking, {
       floorGold: () => normalFloorReward(balanceData, playerState.bestFloor),
-      server: serverUi.enabled && !platform.caps.leaderboard,
+      server: serverUi.enabled,
       compOpen: () => compStatus().unlocked,
     });
     // 일반 모드 랭킹 = 클리어한 가장 높은 층(더 높을 때만 갱신, 도달 시각 기록).
@@ -1974,6 +1974,8 @@ canvas.getBoundingClientRect = () => frameBox;
 // 포인터 -> 렌더러가 그리는 frame 논리 좌표(360x640).
 const frameX = (e) => (e.clientX - frameBox.left) / frameBox.u;
 const frameY = (e) => (e.clientY - frameBox.top) / frameBox.u;
+let sizedAs = ''; // 마지막 resize의 "가로x세로@dpr" - 1초마다 실제와 다르면 다시 맞춘다(loop)
+let sizeCheckAt = 0;
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   const ins = platform.layout.getInsets();
@@ -1989,10 +1991,10 @@ function resize() {
     bannerSlot.style.height = `${slotH}px`;
   }
   if (bannerSlot) bannerSlot.style.display = slotH > 0 ? 'block' : 'none';
-  const cssW = window.innerWidth;
-  const cssH = window.innerHeight;
-  canvas.style.width = `${cssW}px`;
-  canvas.style.height = `${cssH}px`;
+  // 크기는 CSS(100%)가 정하고 여기선 읽기만(style.css #game-canvas). 아직 배치 전(0)이면 innerWidth.
+  const cssW = canvas.clientWidth || window.innerWidth;
+  const cssH = canvas.clientHeight || window.innerHeight;
+  sizedAs = `${cssW}x${cssH}@${dpr}`;
   const fit = computeScreenFit(Math.round(cssW * dpr), Math.round(cssH * dpr), dpr, ins, slotH > 0 ? slotH + BANNER_GAP : 0);
   const f = fit.frame.css;
   frameBox = { left: f.x, top: f.y, x: f.x, y: f.y, width: f.w, height: f.h, right: f.x + f.w, bottom: f.y + f.h, u: f.w / FRAME_LOGICAL_W };
@@ -2243,6 +2245,11 @@ function loop(now) {
   if (HALF_FPS_SCENES.has(scene) && !fade && now - lastInputAt > FULL_FPS_AFTER_INPUT_MS && (skipOdd = !skipOdd)) {
     requestAnimationFrame(loop);
     return;
+  }
+  // resize 이벤트를 놓쳐도(iOS WebKit) 1초 안에 캔버스 크기를 다시 맞춘다. 같으면 문자열 비교 하나.
+  if (now - sizeCheckAt > 1000) {
+    sizeCheckAt = now;
+    if (`${canvas.clientWidth}x${canvas.clientHeight}@${window.devicePixelRatio || 1}` !== sizedAs) resize();
   }
   syncBanner();
   syncPopupBanner();
