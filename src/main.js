@@ -1976,7 +1976,7 @@ const frameX = (e) => (e.clientX - frameBox.left) / frameBox.u;
 const frameY = (e) => (e.clientY - frameBox.top) / frameBox.u;
 // iOS WebKit 버그: 전투 중 잠깐 멈춘 뒤(그래픽 재시작) 캔버스가 화면에 1/3 크기로 표시된다. JS가 보는 크기·배율은 다 정상이라
 // 감지는 못 하고, 버퍼를 새로 만들면 돌아온다(12-09 아이폰13mini 앱인토스 진단 빌드 A 버튼으로 확인). 그때 큰 오프스크린
-// 캐시(보드 바닥 등 drawCached)도 깨지므로 같이 비운다. 긴 프레임 멈춤·백그라운드 복귀 때 부른다(loop).
+// 캐시(보드 바닥 등 drawCached)도 깨지므로 같이 비운다. 프레임 멈춤·백그라운드 복귀 때, iOS는 10초마다도 부른다(loop).
 let canvasRefreshes = 0;
 function refreshCanvas() {
   const w = canvas.width;
@@ -1986,7 +1986,11 @@ function refreshCanvas() {
   resize();
   canvasRefreshes++;
 }
-const STALL_REFRESH_MS = 500;
+const STALL_REFRESH_MS = 250; // 기기 확인: 첫 축소는 506ms 멈춤 뒤, 그다음은 그보다 짧은 멈춤 뒤에도 났다
+// iOS WebKit만(아이폰·아이패드, 데스크톱 모드 아이패드 = 터치 되는 Mac): 멈춤 없이 축소될 수도 있어 10초마다 한 번 더.
+const IOS_WEBKIT = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+const IOS_REFRESH_EVERY_MS = 10e3;
+let canvasRefreshAt = 0;
 let sizedAs = ''; // 마지막 resize의 "가로x세로@dpr" - 1초마다 실제와 다르면 다시 맞춘다(loop)
 let sizeCheckAt = 0;
 function resize() {
@@ -2331,7 +2335,11 @@ function loop(now) {
   }
   syncBanner();
   syncPopupBanner();
-  if (now - lastTime > STALL_REFRESH_MS && !appHidden) refreshCanvas(); // 위 refreshCanvas - 멈춤 뒤(복귀 포함) 한 번
+  // 위 refreshCanvas: 멈춤 뒤(복귀 포함) 한 번, iOS는 10초마다도. 그리기 전이라 깜빡이지 않는다.
+  if (!appHidden && (now - lastTime > STALL_REFRESH_MS || (IOS_WEBKIT && now - canvasRefreshAt > IOS_REFRESH_EVERY_MS))) {
+    canvasRefreshAt = now;
+    refreshCanvas();
+  }
   const rawDtMs = Math.min(64, now - lastTime);
   const dt = Math.min((now - lastTime) / 1000, MAX_DT_SEC) * timeScale;
   lastTime = now;
