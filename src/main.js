@@ -18,7 +18,7 @@ import { setupDevPanel, devCheats } from './game/devPanel.js';
 import { setupSfxTestPanel } from './game/sfxTestPanel.js';
 import { audio, bgmForScene, setBgmBackgrounds } from './audio/AudioManager.js';
 import { ANIMATION_DURATIONS_MS } from './config/animation.js';
-import { computeScreenFit, FRAME_LOGICAL_W, clearLayerCache } from './render/screenFit.js';
+import { computeScreenFit, FRAME_LOGICAL_W, clearLayerCache, setLayerCacheEnabled } from './render/screenFit.js';
 import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
 import { FONT_LOAD_SPECS } from './config/fonts.js';
 import { towerAttack, normalFloorReward } from './core/economy/economy.js';
@@ -1980,6 +1980,8 @@ const frameY = (e) => (e.clientY - frameBox.top) / frameBox.u;
 let canvasRefreshes = 0;
 let canvasRefreshAtText = '-'; // 진단 표시용 마지막 시각
 function refreshCanvas() {
+  // eslint-disable-next-line no-undef
+  if (typeof __DIAG__ !== 'undefined' && __DIAG__ && globalThis.__diagMode !== 'off') return; // 진단 모드는 자동 복구 끔(축소를 보려고) - A 버튼은 따로
   const w = canvas.width;
   canvas.width = 0;
   canvas.width = w;
@@ -2004,10 +2006,17 @@ function queueCanvasRefresh() {
   }, 0);
 }
 if (IOS_WEBKIT) setInterval(() => !appHidden && queueCanvasRefresh(), IOS_REFRESH_EVERY_MS);
+// 캔버스 버퍼 배율: iOS는 최대 2. iOS 27.2.x에서 그래픽 재시작 뒤 배율 3 버퍼만 1/3로 표시되고 2는 정상이었다
+// (12-09 아이폰13mini 앱인토스 진단 모드 plain·nocache·nosound·nopixel은 45초 안팎에 축소, dpr2만 깜빡임 뒤 정상).
+// 픽셀 아트라 CSS pixelated 확대로 거의 같게 보인다. 같은 이유로 iOS는 패널 캐시도 끈다(재시작 때 내용이 날아감, setLayerCacheEnabled).
+// eslint-disable-next-line no-undef
+const DIAG_DPR3 = typeof __DIAG__ !== 'undefined' && __DIAG__ && globalThis.__diagMode === 'dpr3'; // 진단: iOS도 배율 3(예전대로)
+const canvasRatio = () => (IOS_WEBKIT && !DIAG_DPR3 ? Math.min(2, window.devicePixelRatio || 1) : window.devicePixelRatio || 1);
+setLayerCacheEnabled(!IOS_WEBKIT || DIAG_DPR3);
 let sizedAs = ''; // 마지막 resize의 "가로x세로@dpr" - 1초마다 실제와 다르면 다시 맞춘다(loop)
 let sizeCheckAt = 0;
 function resize() {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = canvasRatio();
   const ins = platform.layout.getInsets();
   const slotH = bannerReserved ? platform.ads.getBannerSlotHeight() : 0;
   if (slotH > 0) {
@@ -2091,7 +2100,7 @@ if (typeof __DIAG__ !== 'undefined' && __DIAG__) {
   const ruler = document.createElement('div');
   ruler.style.cssText = 'position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden';
   document.body.append(box, ruler);
-  let resizes = 0, lost = 0, gapMax = 0, gapAt = '-', tz = false;
+  let resizes = 0, lost = 0, gapMax = 0, gapAt = '-';
   // 프레임 멈춤(축소 직전 '버벅임' 확인용): 가장 긴 rAF 간격과 그 시각.
   let lastRaf = performance.now();
   const gapTick = (t) => {
@@ -2116,13 +2125,16 @@ if (typeof __DIAG__ !== 'undefined' && __DIAG__) {
     const w = canvas.width;
     canvas.width = 0;
     canvas.width = w;
+    clearLayerCache();
     resize();
   });
-  btn('B display', () => {
-    canvas.style.display = 'none';
-    requestAnimationFrame(() => requestAnimationFrame(() => (canvas.style.display = '')));
+  // 원인 찾기 모드: 누르면 다음 모드로 바꾸고 새로 고침(boot.js가 읽음).
+  const MODES = ['off', 'plain', 'nocache', 'nosound', 'dpr3', 'nopixel'];
+  if (globalThis.__diagMode === 'nopixel') canvas.style.imageRendering = 'auto'; // 진단: CSS pixelated 끔
+  btn(`mode ${globalThis.__diagMode}`, () => {
+    location.hash = `diag=${MODES[(MODES.indexOf(globalThis.__diagMode) + 1) % MODES.length]}`;
+    location.reload();
   });
-  btn('C layer', () => (canvas.style.transform = (tz = !tz) ? 'translateZ(0)' : ''));
   document.body.append(bar);
   canvas.addEventListener('contextlost', () => lost++);
   addEventListener('resize', () => resizes++);
@@ -2139,7 +2151,8 @@ if (typeof __DIAG__ !== 'undefined' && __DIAG__) {
       `canvas css ${canvas.clientWidth}x${canvas.clientHeight} rect ${r(cr.width)}x${r(cr.height)} buf ${canvas.width}x${canvas.height}`,
       `ruler100 ${r(ruler.getBoundingClientRect().width)} zoom ${getComputedStyle(de).zoom} resizes ${resizes} sized ${sizedAs}`,
       `mq dpr3 ${matchMedia('(resolution: 3dppx)').matches} w375 ${matchMedia('(width: 375px)').matches} tf ${r(renderer.ctx.getTransform().a)}/${r(renderer.fit?.frame.unit)} lost ${lost}`,
-      `gapMax ${gapMax}ms at ${gapAt} tz ${tz} auto ${canvasRefreshes} @${canvasRefreshAtText}`,
+      `MODE ${globalThis.__diagMode}  play ${Math.round(performance.now() / 1000)}s`,
+      `gapMax ${gapMax}ms at ${gapAt} auto ${canvasRefreshes} @${canvasRefreshAtText}`,
       navigator.userAgent.slice(0, 160),
     ].join('\n');
   }, 1000);
@@ -2343,7 +2356,7 @@ function loop(now) {
     sizeCheckAt = now;
     // 배율(transform)도 본다: iOS가 메모리 부족 때 2D 컨텍스트를 버렸다 되살리면 기본 배율로 돌아가 그림이 왼쪽 위 1/3에만 그려진다
     // (아이폰 앱인토스·홈 화면 웹앱에서 전투 중 확인, 12-09 진단 빌드). contextrestored가 안 와도 여기서 다시 맞춘다.
-    if (`${canvas.clientWidth}x${canvas.clientHeight}@${window.devicePixelRatio || 1}` !== sizedAs ||
+    if (`${canvas.clientWidth}x${canvas.clientHeight}@${canvasRatio()}` !== sizedAs ||
       (renderer.fit && Math.abs(renderer.ctx.getTransform().a - renderer.fit.frame.unit) > 1e-3)) resize();
   }
   syncBanner();

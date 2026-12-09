@@ -3,6 +3,11 @@
 import { initPlatform, platform, DEV_MODE, DEV_ALLOWED, PLATFORM_ID } from './platform/index.js';
 import { initStorage, storage } from './platform/storage.js';
 
+// 진단 빌드(DIAG=1)만: 원인 찾기 모드(main.js 진단 표시의 mode 버튼) - off(보통) | plain(자동 복구 끔) | nocache | nosound | dpr3(iOS도 배율 3·캐시 켬 = 예전) | nopixel.
+// 다른 모듈이 읽기 전에 정한다. 릴리스 번들엔 이 줄이 없다.
+// eslint-disable-next-line no-undef
+if (typeof __DIAG__ !== 'undefined' && __DIAG__) globalThis.__diagMode = /diag=(\w+)/.exec(location.hash)?.[1] || 'off'; // 주소 #diag=모드(새로 고침에만 남으면 됨)
+
 initPlatform({ dev: DEV_MODE })
   .catch((e) => console.error('[platform]', e)) // 어댑터 실패 - no-op 기본값으로 계속.
   .then(() => initStorage(platform.storage))

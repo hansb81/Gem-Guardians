@@ -63,11 +63,18 @@ export function drawImageSnapped(ctx, img, a, b, c, d, e, f, g, h) {
 const layerCache = new Map(); // key -> canvas
 const seenOnce = new Set(); // 한 번만 본 key - 애니메이션 크기는 여기서만 돌고 layerCache를 밀어내지 않는다.
 // iOS가 그래픽을 재시작하면 큰 오프스크린 캔버스 내용이 깨진다(보드 바닥) - main.js refreshCanvas가 비운다.
+let layerCacheOn = true;
+export function setLayerCacheEnabled(on) {
+  layerCacheOn = on;
+  if (!on) clearLayerCache();
+}
 export function clearLayerCache() {
   layerCache.clear();
   seenOnce.clear();
 }
 export function drawCached(ctx, key, x, y, w, h, paint) {
+  // eslint-disable-next-line no-undef
+  if (!layerCacheOn || (typeof __DIAG__ !== 'undefined' && __DIAG__ && globalThis.__diagMode === 'nocache')) return paint(ctx); // iOS·진단: 캐시 없이
   const u = screen.unit;
   const m = typeof document !== 'undefined' && ctx.getTransform ? ctx.getTransform() : null;
   if (!m || m.a !== u || m.d !== u || m.b !== 0 || m.c !== 0 || m.e % 1 !== 0 || m.f % 1 !== 0) return paint(ctx);
