@@ -16,6 +16,17 @@ export function perkFxText(cfg, id, lv) {
   return t(`rebirth.perk.${id}.fx`, { v });
 }
 
+// 환생석이 처음 늘어나는 가장 가까운 층까지 { d: 몇 층 더, n: 몇 개 더 }. 깊이 보너스가 x2에서 멈추면 2~3층마다 1개라
+// "한 층 더 가면 +0" 대신 "3층 더 가면 +1"을 보여 준다. limit 안에 안 늘면 null(공식상 일어나지 않음).
+export function nextStoneStep(cfg, runBest, before, limit = 100) {
+  const now = stonesFor(cfg, runBest, before);
+  for (let d = 1; d <= limit; d++) {
+    const n = stonesFor(cfg, runBest + d, before) - now;
+    if (n > 0) return { d, n };
+  }
+  return null;
+}
+
 // deps = { getController, playerState, audio, haptics, onDone(result) }.
 export function createRebirthUi({ getController, playerState, audio, haptics, onDone }) {
   let warmedTo = 0;
@@ -86,7 +97,7 @@ export function createRebirthUi({ getController, playerState, audio, haptics, on
       const ready = Math.min(start - 1, cfg.start.startGoldFloorCap) <= warmedTo;
       return {
         stones,
-        oneMore: stonesFor(cfg, rb.runBest + 1, rb.runBestBefore) - stones,
+        more: nextStoneStep(cfg, rb.runBest, rb.runBestBefore) ?? { d: 1, n: 0 },
         toRecord: rb.runBest > rb.runBestBefore ? null : rb.runBestBefore - rb.runBest + 1,
         mul: (1 / cfg.stones.nonRecordMul).toFixed(1),
         start,

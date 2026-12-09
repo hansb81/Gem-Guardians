@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { layoutRebirth, hitRebirth, rebirthFx, FX_HALF_MS } from '../src/render/ui/rebirthPopup.js';
 import { layoutPrepPopup, hitPrepPopup } from '../src/render/ui/prepPopup.js';
-import { perkFxText } from '../src/game/rebirthUi.js';
-import { PERK_IDS } from '../src/core/rebirth/rebirth.js';
+import { perkFxText, nextStoneStep } from '../src/game/rebirthUi.js';
+import { PERK_IDS, stonesFor } from '../src/core/rebirth/rebirth.js';
 import { setLocale } from '../src/config/i18n.js';
 
 const CFG = JSON.parse(readFileSync(new URL('../config/rebirth.json', import.meta.url), 'utf8'));
@@ -69,4 +69,14 @@ test('특성 효과 글자: 배율·다시 오르는 층(최소 30)·퍼센트',
   assert.equal(perkFxText(CFG, 'gold', 3), '+30%');
   assert.equal(perkFxText(CFG, 'wall', 20), '+100%');
   assert.match(perkFxText(CFG, 'atk', 80), /^×\d/); // 2048배 - 줄임 표기
+});
+
+test('환생석이 처음 늘어나는 가장 가까운 층: 1000층은 +0 대신 "3층 더 가면 +1"', () => {
+  assert.deepEqual(nextStoneStep(CFG, 1000, 0), { d: 3, n: 1 });
+  for (const [best, before] of [[500, 0], [700, 0], [999, 0], [1500, 0], [1500, 1400]]) {
+    const { d, n } = nextStoneStep(CFG, best, before);
+    assert.ok(n > 0);
+    for (let k = 1; k < d; k++) assert.equal(stonesFor(CFG, best + k, before), stonesFor(CFG, best, before), `${best}+${k}`);
+    assert.equal(stonesFor(CFG, best + d, before) - stonesFor(CFG, best, before), n);
+  }
 });

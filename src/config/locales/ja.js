@@ -749,6 +749,7 @@ export const ja = {
     get: '받을 환생석',
     stones: '{n}개',
     oneMore: '한 층 더 가면 +{n}',
+    moreFloors: '{d}층 더 가면 +{n}', // TODO(ja)
     toRecord: '신기록까지 {k}층 — 넘으면 ×{mul}',
     reset: '초기화',
     resetList: '골드 · 탑 레벨 · 스킬 레벨',

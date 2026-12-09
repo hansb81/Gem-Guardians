@@ -755,6 +755,7 @@ export const en = {
     get: 'Rebirth Stones',
     stones: '{n}',
     oneMore: 'One more floor: +{n}',
+    moreFloors: '{d} more floors: +{n}',
     toRecord: '{k} floors to a new record, then ×{mul}',
     reset: 'Reset',
     resetList: 'Gold · Tower Lv · Skill Lv',

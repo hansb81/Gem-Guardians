@@ -17,7 +17,7 @@ export const HOLD_MS = 1200; // 확인 버튼 길게 누르기
 export const FX_HALF_MS = 600; // 연출: 사라짐 0.6초 + 다시 나타남 0.6초
 const C = {
   title: HUD_CONFIG.text.title, text: HUD_CONFIG.text.primary, sub: HUD_CONFIG.text.dim, outline: '#0d0a10',
-  red: HUD_CONFIG.popup.loseColor, green: HUD_CONFIG.popup.upgradeColor, purL: '#c48ce6', purM: '#7a3cae', purD: '#48206e',
+  red: HUD_CONFIG.popup.loseColor, green: HUD_CONFIG.popup.upgradeColor, purL: '#c48ce6',
 };
 const rect = (x, y, width, height) => ({ x, y, width, height });
 const inside = (x, y, r) => r && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
@@ -79,21 +79,14 @@ export function rebirthFx(now, start) {
   return { guardian: out ? 1 - p : p, white: out ? p : 1 - p, screen: 0.55 * Math.sin((Math.PI * ms) / (FX_HALF_MS * 2)), done: false };
 }
 
-// 환생석 아이콘 - 그림(rebirth/stone.png)이 없으면 보라 마름모(임시).
-export function drawStone(ctx, assets, cx, cy, s = K) {
-  if (drawFixedImage(ctx, assets, 'rebirth/stone.png', cx, cy, s)) return;
-  const u = s; // 원본 1px
-  const rows = [[3, 2], [2, 4], [1, 6], [0, 8], [1, 6], [2, 4], [3, 2]];
-  rows.forEach(([x0, n], i) => {
-    ctx.fillStyle = C.outline;
-    ctx.fillRect(cx - 4 * u + x0 * u - u, cy - 3.5 * u + i * u, (n + 2) * u, u);
-    ctx.fillStyle = i < 3 ? C.purL : i === 3 ? C.purM : C.purD;
-    ctx.fillRect(cx - 4 * u + x0 * u, cy - 3.5 * u + i * u, n * u, u);
-  });
+// 환생석 아이콘(흰 룬 돌 + 금 고리). px = 화면 크기: 16 = stone.png x2, 24 = stone_12.png x2, 36 = stone_12.png x3.
+export function drawStone(ctx, assets, cx, cy, px = 16) {
+  if (px <= 16) drawFixedImage(ctx, assets, 'rebirth/stone.png', cx, cy, px / 8);
+  else drawFixedImage(ctx, assets, 'rebirth/stone_12.png', cx, cy, px / 12);
 }
 
 // v(그릴 값, src/game/rebirthUi.js view()):
-// confirm: { stones, oneMore, toRecord, mul, start, gold(null = 계산 중), fromFloor1, hold(0~1) }
+// confirm: { stones, more: { d(층), n(+개) }, toRecord, mul, start, gold(null = 계산 중), fromFloor1, hold(0~1) }
 // perks:   { stones, count, reason(문구 | null), rows: [{ id, lv, max(최대 레벨 | null), cur, next(값 문구 | null), cost(null = 최대), can }] }
 export function drawRebirth(ctx, assets, L, v, nowMs) {
   ctx.save();
@@ -114,10 +107,10 @@ function drawConfirm(ctx, assets, L, v) {
   // 받을 환생석 - 큰 숫자 + 한 층 더/신기록 안내.
   const s = L.stones;
   nine(ctx, assets, 'upgrade/card_selected.png', s, '#1f1b2b');
-  drawStone(ctx, assets, s.x + 44, s.y + s.height / 2, 4);
+  drawStone(ctx, assets, s.x + 44, s.y + s.height / 2, 36);
   label(ctx, t('rebirth.get'), rect(s.x + 88, s.y + 14, s.width - 100, 20), C.sub, 14, false, 'left');
   label(ctx, t('rebirth.stones', { n: v.stones }), rect(s.x + 88, s.y + 46, s.width - 100, 32), C.title, 28, true, 'left');
-  const hint = v.toRecord != null ? t('rebirth.toRecord', { k: v.toRecord, mul: v.mul }) : t('rebirth.oneMore', { n: v.oneMore });
+  const hint = v.toRecord != null ? t('rebirth.toRecord', { k: v.toRecord, mul: v.mul }) : v.more.d === 1 ? t('rebirth.oneMore', { n: v.more.n }) : t('rebirth.moreFloors', { d: v.more.d, n: v.more.n });
   label(ctx, hint, rect(s.x + 88, s.y + 84, s.width - 100, 18), v.toRecord != null ? C.purL : C.green, 13, false, 'left');
 
   // 초기화되는 것
@@ -183,7 +176,7 @@ function drawPerks(ctx, assets, L, v) {
   drawFixedImage(ctx, assets, 'menu/btn_close.png', L.close.x + 22, L.close.y + 22, K);
   const h = L.head;
   nine(ctx, assets, 'menu/inset.png', h, C.outline);
-  drawStone(ctx, assets, h.x + 26, h.y + h.height / 2, 3);
+  drawStone(ctx, assets, h.x + 26, h.y + h.height / 2, 24);
   label(ctx, t('rebirth.owned'), rect(h.x + 48, h.y, 140, h.height), C.sub, 14, false, 'left');
   label(ctx, String(v.stones), rect(h.x + 150, h.y, 100, h.height), C.title, 20, true, 'left');
   label(ctx, t('rebirth.count', { n: v.count }), rect(h.x + h.width - 200, h.y, 188, h.height), C.text, 15, true, 'right');
@@ -231,7 +224,7 @@ function drawPerks(ctx, assets, L, v) {
       const w = 22 + 6 + ctx.measureText(text).width;
       const left = Math.round(b.x + b.width / 2 - w / 2);
       ctx.globalAlpha = p.can ? 1 : 0.5;
-      drawStone(ctx, assets, left + 11, b.y + b.height / 2, 2);
+      drawStone(ctx, assets, left + 11, b.y + b.height / 2, 16);
       label(ctx, text, rect(left + 28, b.y, w - 28, b.height), p.can ? meta?.textColor ?? C.outline : C.sub, 18, true, 'left', { outline: false });
       ctx.globalAlpha = 1;
     }
@@ -245,7 +238,7 @@ export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm) {
   const text = t('rebirth.btn');
   const w = 22 + 8 + ctx.measureText(text).width;
   const left = Math.round(r.x + r.width / 2 - w / 2);
-  drawStone(ctx, assets, left + 11, r.y + r.height / 2, 2);
+  drawStone(ctx, assets, left + 11, r.y + r.height / 2, 16);
   label(ctx, text, rect(left + 30, r.y, w - 30, r.height), meta?.textColor ?? (glow ? C.outline : C.text), 17, true, 'left', glow ? { outline: false } : undefined);
   if (!glow || calm) return;
   const sp = getUi(assets, 'shop/sparkle.png');
@@ -256,8 +249,10 @@ export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm) {
   });
 }
 
-// 연출 - 화면 흰 덮개 + 위로 뜨는 빛 조각(움직임 줄이기면 덮개만). 수호자 흰빛은 prepPopup 석상 줄이 rebirthFx로 그린다.
-export function drawRebirthFx(ctx, L, fx, nowMs, start, calm) {
+// 연출 - 화면 흰 덮개 + 위로 뜨는 빛 조각(rebirth/fx_sparkle.png 5x5 4프레임 90ms, x3. 움직임 줄이기면 덮개만).
+// 수호자 흰빛은 prepPopup 석상 줄이 rebirthFx로 그린다.
+const SPARK = { w: 5, frames: 4, ms: 90, k: 3 };
+export function drawRebirthFx(ctx, assets, L, fx, nowMs, start, calm) {
   if (fx.done) return;
   const F = screen.full;
   ctx.save();
@@ -266,13 +261,15 @@ export function drawRebirthFx(ctx, L, fx, nowMs, start, calm) {
   if (!calm) {
     const k = L.scale;
     const p = (nowMs - start) / (FX_HALF_MS * 2);
-    ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < 24; i++) {
-      const x = F.x + ((i * 97) % 540) * k * (F.width / (540 * k));
+    const sp = getUi(assets, 'rebirth/fx_sparkle.png');
+    const s = Math.round(SPARK.w * SPARK.k * k);
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = Math.max(0, Math.sin(Math.PI * p));
+    for (let i = 0; i < 24 && uiReady(sp); i++) {
+      const x = F.x + (((i * 97) % 540) / 540) * F.width;
       const y = F.y + F.height * (1 - ((p * 1.4 + (i * 37) / 100) % 1));
-      const s = Math.max(2, Math.round((2 + (i % 3) * 2) * k));
-      ctx.globalAlpha = Math.max(0, Math.sin(Math.PI * p)) * 0.9;
-      ctx.fillRect(Math.round(x), Math.round(y), s, s);
+      const f = (Math.floor((nowMs - start) / SPARK.ms) + i) % SPARK.frames; // 조각마다 박자를 엇갈림
+      ctx.drawImage(sp.img, f * SPARK.w, 0, SPARK.w, SPARK.w, Math.round(x), Math.round(y), s, s);
     }
   }
   ctx.restore();

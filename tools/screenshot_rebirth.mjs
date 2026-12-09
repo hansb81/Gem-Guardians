@@ -141,13 +141,17 @@ assert.deepEqual(after.lv, [1, 1, 1, 1, 1]);
 await page.evaluate(() => window.__gg.back());
 
 // 5) HUD(1500층 보스, 환생 3) + 4자리 층 결과 팝업·메뉴
-await setRb(page, { best: 1500, run: 1500, count: 3 });
-await page.evaluate(() => {
-  window.__gg.controller.devSetAllTowerLevels(300);
-  window.__gg.enterGame();
-});
-await wait(5000);
-await shot(page, '15_hud_1500_rebirth3');
+// HUD 4자리(1000·1500 보스, 9999 일반) - 층 배지 줄만 크게 한 장 더(15_hud_<층>_zoom)
+for (const f of [1000, 1500, 9999]) {
+  await setRb(page, { best: f, run: f, count: 3 });
+  await page.evaluate(() => {
+    window.__gg.controller.devSetAllTowerLevels(300);
+    window.__gg.enterGame();
+  });
+  await wait(f === 1000 ? 5000 : 2500);
+  await shot(page, `15_hud_${f}_rebirth3`);
+  await page.screenshot({ path: `${out}/15_hud_${f}_zoom.png`, clip: { x: 0, y: 56, width: 300, height: 56 }, scale: 'css' });
+}
 for (const ctx of ['floorClear', 'defeat']) {
   await page.evaluate((c) => window.__gg.openPrep(c), ctx);
   await wait(500);

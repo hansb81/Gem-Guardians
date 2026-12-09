@@ -3075,7 +3075,7 @@ export class CanvasRenderer {
       ui.layout = layoutRebirth(width, height, ui.kind);
       drawRebirth(ctx, this.assets, ui.layout, ui.view(), nowMs);
     }
-    if (ui.fxStart != null) drawRebirthFx(ctx, layoutRebirth(width, height, 'confirm'), rebirthFx(nowMs, ui.fxStart), nowMs, ui.fxStart, calm);
+    if (ui.fxStart != null) drawRebirthFx(ctx, this.assets, layoutRebirth(width, height, 'confirm'), rebirthFx(nowMs, ui.fxStart), nowMs, ui.fxStart, calm);
   }
 
   // 랭킹 팝업(src/render/ui/rankingPopup.js) - 메인 메뉴 위. ui = src/game/rankingUi.js(그릴 값 + 판정용 layout 보관).
