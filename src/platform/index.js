@@ -8,7 +8,10 @@ export const PLATFORM_ID = typeof __PLATFORM__ === 'undefined' ? 'web' : __PLATF
 
 // 개발 기능(?dev=1 가짜 결제·개발 패널, ?sfxtest)은 vite dev·serve.py에서만 - 프로덕션 번들(vite build)은 URL로 못 켠다.
 export const DEV_ALLOWED = !import.meta.env?.PROD;
-export const DEV_MODE = DEV_ALLOWED && typeof location !== 'undefined' && new URLSearchParams(location.search).get('dev') === '1';
+// 스테이징 웹 빌드(vite --mode staging)는 개발 패널을 항상 켠다. DEV_ALLOWED는 false 그대로라 가짜 결제·?jitter 같은 개발 서버 기능은 없다.
+// eslint-disable-next-line no-undef
+export const STAGING = typeof __STAGING__ !== 'undefined' && __STAGING__;
+export const DEV_MODE = STAGING || (DEV_ALLOWED && typeof location !== 'undefined' && new URLSearchParams(location.search).get('dev') === '1');
 
 /** @type {import('./interface.js').Platform} */
 export const platform = defaultPlatform();

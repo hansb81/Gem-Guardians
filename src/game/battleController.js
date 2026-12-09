@@ -332,7 +332,7 @@ export class BattleController {
   }
 
   // 환생(docs/rebirth.md) - 전투 중·결과 팝업 중(층을 시작했음)·경쟁·연습 판에는 못 한다. opts = { fromFloor1 }.
-  // data = { balance, enemies, obstacles, floorsData }는 이 컨트롤러가 가진 것. 지표 이벤트 rebirth는 TODO(지표 모듈에 이벤트 형식이 없음 - 서버 metrics 스키마 추가 필요).
+  // data = { balance, enemies, obstacles, floorsData }는 이 컨트롤러가 가진 것. 지표 이벤트 rebirth는 main.js(rebirthUi onDone)가 metrics.rebirth로 보낸다.
   // 환생을 못 하는 이유(C의 확인 팝업 문구용) 또는 null: off | in_battle | below_unlock | below_previous_best.
   rebirthBlock() {
     if (!playerState.rebirthOn) return 'off';

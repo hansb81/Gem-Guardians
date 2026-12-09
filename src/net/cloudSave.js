@@ -22,7 +22,7 @@ export function saveSummary(d) {
     gold: int(d?.gold),
     towerSum: towers.reduce((a, v) => a + int(v), 0),
     tutorialDone: d?.tutorial?.done === true,
-    rebirths: int(d?.rebirth?.count), // 환생 횟수 - 서버 save_summary에는 아직 없다(D에서 더함, 그 전엔 서버 카드에 안 보임)
+    rebirths: int(d?.rebirth?.count), // 환생 횟수 - 서버 save_summary rebirths(20261211000000_rebirth.sql)와 같음
   };
 }
 

@@ -244,6 +244,11 @@ class PlayerState {
     return r;
   }
 
+  // 이번 판 전투 시간(초) - main 루프가 지표 playSec과 같은 조건(경쟁 제외)으로 부른다. 저장은 다음 저장에 같이 실린다.
+  addRunSec(sec) {
+    if (this.rebirthOn) this.rebirth.runSec += sec;
+  }
+
   buyRebirthPerk(id) {
     if (!this.rebirthOn) return { ok: false, reason: 'off' };
     const r = buyPerk(this.rebirthConfig, this.rebirth, id);

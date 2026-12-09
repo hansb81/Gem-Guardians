@@ -93,6 +93,7 @@ function savePick(d: Record<string, unknown> | null) {
     passes: shop.passes ?? null, passHistory: shop.passHistory ?? null, // 패스 해지 환불의 "받은 일수" 확인용
     gold: d.gold, diamonds: d.diamonds, paidDiamonds: d.paidDiamonds ?? null, floor: d.floor, bestFloor: d.bestFloor, towerLevels: d.towerLevels,
     items: inv.items ?? null, skills: inv.perm?.skills ?? null, flags: inv.perm?.flags ?? null,
+    rebirth: d.rebirth ?? null, // 환생 블록(docs/rebirth.md 8장) - 횟수·환생석·특성
   };
 }
 
@@ -579,6 +580,16 @@ export const ACTIONS: Record<string, Action> = {
   },
 
   "metrics.sizes": { role: "viewer", run: ({ db }) => rpc(db, "admin_metrics_sizes") },
+
+  // 하루 환생 수(docs/rebirth.md 8장 지표) {from, to: 'YYYY-MM-DD'(이벤트 KST 날짜, 최대 400일)} -> { ok, days: [{day, n, players}] }
+  "metrics.rebirths": {
+    role: "viewer",
+    run: async ({ body, db }) => {
+      const from = dayOf(body.from), to = dayOf(body.to);
+      if (!from || !to || from > to || Date.parse(to) - Date.parse(from) > 400 * 86400e3) return fail("badRequest");
+      return { ok: true, days: await rpc(db, "admin_metrics_rebirths", { p_from: from, p_to: to }) };
+    },
+  },
 
   // {level?, source?, uid?, since?, limit?}
   "log.list": {

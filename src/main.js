@@ -347,6 +347,7 @@ const rebirthUi = createRebirthUi({
       prep.rbFx = now;
       prep.fx = [];
     }
+    metrics.rebirth({ count: r.rebirth.count, runBest: r.runBest, stones: r.stones, playMinutes: r.playMinutes });
     CloudSave.flush('grant'); // 판이 통째로 바뀌므로 바로 올린다(5분 간격 안 기다림)
   },
 });
@@ -2390,6 +2391,7 @@ function loop(now) {
   if (scene === 'game' && !paused && !appHidden && controller && !controller.practice) {
     metrics.tick(dt / timeScale);
     missions.tick(dt / timeScale); // 임무 "전투 화면에서 플레이"
+    if (!controller.comp) playerState.addRunSec(dt / timeScale); // 환생 지표 playMinutes(이번 판)
   }
   // 지표 층 결과: 일반 모드만, 패배는 이어하기 없이 끝났을 때(다시 하기·나가기) 1번.
   if (controller) floorWatch.update(controller.battleState, controller.floor, {

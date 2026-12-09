@@ -19,12 +19,13 @@ const bar = (ratio, label, cls = '') => h('div.bar', h('div.bar-fill', { class: 
 const card = (k, v, sub = '') => h('div.card', h('div.k', k), h('div.v', v), sub && h('div.muted', sub));
 
 export async function render(root) {
-  const [r, z] = await Promise.all([
+  const [r, z, rb] = await Promise.all([
     call('metrics.summary', { from: state.from, to: state.to, platform: state.platform }),
     call('metrics.sizes'),
+    call('metrics.rebirths', { from: kstDate(Date.now() - 14 * 86400e3), to: kstDate() }),
   ]);
   if (!r.ok) return root.replaceChildren(h('div.red', reasonText(r)));
-  draw(root, r, z.ok ? z : null, () => render(root));
+  draw(root, { ...r, rebirths: rb.ok ? rb.days : null }, z.ok ? z : null, () => render(root));
 }
 
 // 그리기만(가짜 데이터로 스크린샷을 찍을 때 바로 부른다).
@@ -33,6 +34,7 @@ export function draw(root, r, sizes, reload = () => {}) {
     h('h1', '지표 ', h('span.muted', `카드는 어제(${r.cards?.day ?? '-'}) 기준 · 밤 정리 04:10 KST`)),
     filters(reload),
     cards(r.cards),
+    rebirthLine(r.rebirths),
     h('h2', '설치와 잔존 ', h('span.muted', '설치일별 · 아직 안 지난 칸은 비움'), ' ', csvButton('코호트 CSV', `cohort_${state.from}_${state.to}.csv`, cohortCsv(r.cohorts))),
     cohortTable(r.cohorts, reload),
     h('div.cols2',
@@ -61,6 +63,13 @@ function cards(c) {
   const ret = (x, label) => card(label, x?.installs ? pct(x.n ?? 0, x.installs) : '-', x?.installs ? `${num(x.n ?? 0)} / ${num(x.installs)}명` : '코호트 없음');
   return h('div.grid', card('어제 DAU', num(c.dau)), card('어제 신규', num(c.new)), card('평균 플레이 시간', mmss(c.playSecAvg)),
     ret(c.d1, 'D1 (그제 설치)'), ret(c.d7, 'D7 (8일 전 설치)'));
+}
+
+// 하루 환생 수 한 줄(최근 14일, 이벤트 KST 날짜 - 전체 마켓, 기간 필터와 무관). 0인 날은 안 보인다.
+function rebirthLine(days) {
+  if (days == null) return '';
+  const text = days.length ? days.map((d) => `${d.day.slice(5)} ${num(d.n)}회(${num(d.players)}명)`).join(' · ') : '없음';
+  return h('p', h('b', '하루 환생 수 '), h('span.muted', '최근 14일 · '), text);
 }
 
 function cohortTable(rows, reload) {

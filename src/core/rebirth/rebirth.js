@@ -68,7 +68,8 @@ export function startGold(cfg, data, start) {
   return Math.floor(sums[last] * cfg.start.goldRatio);
 }
 
-// ---- 게임 연결(docs/rebirth.md 3-5장). 저장 블록 save.rebirth = { count, stones, stonesTotal, perks, runBest, runStart, runBestBefore }.
+// ---- 게임 연결(docs/rebirth.md 3-5장). 저장 블록 save.rebirth = { count, stones, stonesTotal, perks, runBest, runStart, runBestBefore, runSec }.
+// runSec = 이번 판 전투 화면 시간(초, 경쟁 제외) - 지표 이벤트 rebirth의 playMinutes.
 // runBest는 bestFloor와 같은 뜻(다음에 깰 층) - 이번 판 첫 클리어 골드 = 층 >= runBest(층은 순서대로만 오르므로 runCleared를 따로 두지 않는다).
 // runBestBefore = 이번 판 시작 때 계정 bestFloor(신기록 배율 기준, 첫 판 0).
 const nat = (v, d) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : d);
@@ -84,6 +85,7 @@ export function normalizeRebirth(r, bestFloor) {
     runBest: Math.max(1, nat(r?.runBest, bestFloor)),
     runStart: Math.max(1, nat(r?.runStart, 1)),
     runBestBefore: nat(r?.runBestBefore, 0),
+    runSec: nat(r?.runSec, 0),
   };
 }
 
@@ -109,7 +111,8 @@ export function doRebirth(cfg, data, s, { fromFloor1 = false } = {}) {
   const skills = Object.fromEntries(Object.entries(s.skills).map(([k, lv]) => [k, lv >= 1 ? 1 : lv])); // 해금(>=1)은 유지, 레벨만 1
   return {
     ok: true, stones, start, gold, skills,
-    rebirth: { ...rb, perks: { ...rb.perks }, count: rb.count + 1, stones: rb.stones + stones, stonesTotal: rb.stonesTotal + stones, runBest: start, runStart: start, runBestBefore: s.bestFloor },
+    runBest: rb.runBest, playMinutes: Math.floor(rb.runSec / 60), // 끝낸 판(지표 이벤트 rebirth)
+    rebirth: { ...rb, perks: { ...rb.perks }, count: rb.count + 1, stones: rb.stones + stones, stonesTotal: rb.stonesTotal + stones, runBest: start, runStart: start, runBestBefore: s.bestFloor, runSec: 0 },
   };
 }
 

@@ -88,6 +88,34 @@ function webManifestLink() {
   };
 }
 
+// 스테이징 웹(docs/rebirth.md 11장 4번, npm run build:staging): 웹 빌드 + 환생 켬 + 서버 끔 + 개발 패널 + 구석 STAGING 표시.
+// 레포의 config 파일은 그대로 두고 빌드 결과(dist-staging/config)만 덮는다. 서버 주소·키가 결과물에 없어야 한다(tools/check-staging.mjs).
+// 결제·광고는 웹 어댑터가 원래 없음(caps.iap/ads false), 가짜 결제(?dev=1)는 개발 서버 전용이라 여기서도 안 켜진다.
+// 환생 스위치를 빌드 결과에서만 켠다: 스테이징, 또는 REBIRTH=1(Play 내부 테스트 빌드 - docs/rebirth.md 11장 출시 체크리스트).
+function rebirthOnFiles() {
+  return {
+    name: 'rebirth-on',
+    apply: 'build',
+    writeBundle({ dir }) {
+      const rebirth = JSON.parse(readFileSync('config/rebirth.json', 'utf8'));
+      writeFileSync(`${dir}/config/rebirth.json`, JSON.stringify({ ...rebirth, enabled: true }, null, 2));
+    },
+  };
+}
+
+function stagingFiles() {
+  return {
+    name: 'staging-files',
+    apply: 'build',
+    writeBundle({ dir }) {
+      writeFileSync(`${dir}/config/server.json`, JSON.stringify({ _doc: '스테이징 빌드 - 서버 끔(로컬 저장만)', enabled: false, url: '', anonKey: '', googleWebClientId: '', features: {} }, null, 2));
+    },
+    transformIndexHtml: () => [
+      { tag: 'div', attrs: { style: 'position:fixed;left:4px;bottom:4px;z-index:9999;pointer-events:none;font:bold 11px monospace;color:#fff;background:#c0392b;padding:2px 6px;border-radius:3px;opacity:.85' }, children: 'STAGING', injectTo: 'body' },
+    ],
+  };
+}
+
 export default defineConfig(({ mode, command }) => {
   const PLATFORM = process.env.PLATFORM || (PLATFORMS.includes(mode) ? mode : 'web');
   if (!PLATFORMS.includes(PLATFORM)) throw new Error(`PLATFORM must be one of ${PLATFORMS.join('|')}`);
@@ -95,8 +123,10 @@ export default defineConfig(({ mode, command }) => {
   base: './', // 토스 .ait / Capacitor는 하위 경로·file 스킴에서 열리므로 상대 경로.
   publicDir: false,
   // __NOTIFY_TEST__ = 알림 테스트 버튼(src/notify/devTest.js): vite dev, 또는 NOTIFY_TEST=1로 만든 기기 확인용 빌드만. 릴리스 번들엔 코드째 없다.
-  define: { __PLATFORM__: JSON.stringify(PLATFORM), __NOTIFY_TEST__: JSON.stringify(command === 'serve' || process.env.NOTIFY_TEST === '1'), __DIAG__: JSON.stringify(process.env.DIAG === '1') },
-  build: { outDir: PLATFORM === 'onestore-web' ? 'dist-onestore-web' : 'dist', emptyOutDir: true, assetsDir: '_app' }, // 게임 assets/와 섞이지 않게.
-  plugins: [copyRuntimeFiles(PLATFORM), PLATFORM === 'web' && webManifestLink(), PLATFORM === 'onestore-web' && onestoreSdkScript()],
+  // __STAGING__ = vite build --mode staging(웹 빌드 + 개발 패널, src/platform/index.js).
+  define: { __PLATFORM__: JSON.stringify(PLATFORM), __NOTIFY_TEST__: JSON.stringify(command === 'serve' || process.env.NOTIFY_TEST === '1'), __STAGING__: JSON.stringify(mode === 'staging'), __DIAG__: JSON.stringify(process.env.DIAG === '1') },
+  build: { outDir: mode === 'staging' ? 'dist-staging' : PLATFORM === 'onestore-web' ? 'dist-onestore-web' : 'dist', emptyOutDir: true, assetsDir: '_app' }, // 게임 assets/와 섞이지 않게.
+  plugins: [copyRuntimeFiles(PLATFORM), PLATFORM === 'web' && webManifestLink(), PLATFORM === 'onestore-web' && onestoreSdkScript(), mode === 'staging' && stagingFiles(),
+    (mode === 'staging' || process.env.REBIRTH === '1') && rebirthOnFiles()],
   };
 });

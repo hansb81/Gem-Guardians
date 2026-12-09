@@ -10,12 +10,13 @@ export const STORAGE_KEY = 'metrics';
 const LIMIT = { sessions: 1000, playSec: 86400, clears: 10000, fails: 10000, ads: 1000, bestFloor: 10000, missions: 4 };
 const FLOOR_MAX = 10000, FLOOR_VAL_MAX = 1000, FLOOR_KEYS_MAX = 200;
 const ERR_SEND = 5, ERR_QUEUE = 20, MSG_LEN = 300, STACK_LEN = 800;
+const REBIRTHS_MAX = 20; // 하루 환생 이벤트 수(서버 metricsOf 상한과 같음)
 const SAVE_EVERY_SEC = 10; // playSec은 10초마다 저장(매 프레임 저장 안 함)
 const RESUME_SESSION_MS = 30e3; // 이만큼 백그라운드에 있다 돌아와야 세션 +1(광고·결제 창·탭 전환은 안 셈)
 
-export const emptyDay = (day) => ({ day, sessions: 0, playSec: 0, clears: 0, fails: 0, ads: 0, bestFloor: 0, missions: 0, dChest: false, floors: {}, tutorial: null });
+export const emptyDay = (day) => ({ day, sessions: 0, playSec: 0, clears: 0, fails: 0, ads: 0, bestFloor: 0, missions: 0, dChest: false, floors: {}, tutorial: null, rebirths: [] });
 const prevDay = (day) => new Date(Date.parse(day) - 86400e3).toISOString().slice(0, 10);
-const hasData = (d) => !!d && (d.sessions > 0 || d.playSec > 0 || d.clears > 0 || d.fails > 0 || d.ads > 0 || d.tutorial != null);
+const hasData = (d) => !!d && (d.sessions > 0 || d.playSec > 0 || d.clears > 0 || d.fails > 0 || d.ads > 0 || d.tutorial != null || d.rebirths?.length > 0);
 
 // 날짜 넘김: 오늘이 바뀌었으면 옛 오늘(또는 남은 어제)이 '어제'면 yesterday로, 그보다 오래된 것은 버린다(서버가 안 받음).
 export function rollDay(s, today) {
@@ -45,6 +46,7 @@ export function bundleOf(d, errors = []) {
   out.floors = keys.length ? Object.fromEntries(keys.map((k) => [k, d.floors[k].map((v) => Math.min(FLOOR_VAL_MAX, v))])) : null;
   out.dChest = d.dChest === true;
   out.tutorial = d.tutorial ?? null;
+  if (d.rebirths?.length) out.rebirths = d.rebirths.slice(0, REBIRTHS_MAX); // 없으면 안 실음(옛 서버도 모르는 키는 무시)
   out.errors = errors.map(({ message, stack }) => ({ message, stack }));
   return out;
 }
@@ -141,6 +143,15 @@ export function createMetrics() {
       if (m === t.missions && c === t.dChest) return;
       t.missions = m;
       t.dChest = c;
+      save();
+    },
+    // 환생 이벤트(docs/rebirth.md 8장) { count, runBest, stones, playMinutes } - 서버가 (플레이어, count)로 한 번만 센다.
+    rebirth(e) {
+      if (!ready()) return;
+      const t = cur();
+      t.rebirths = t.rebirths ?? []; // 옛 버전이 저장한 오늘 묶음
+      if (t.rebirths.length >= REBIRTHS_MAX) return;
+      t.rebirths.push({ count: e.count | 0, runBest: e.runBest | 0, stones: e.stones | 0, playMinutes: e.playMinutes | 0 });
       save();
     },
     // 'done' | 'skipped' - 처음 한 번만(다시 보기 연습은 부르지 않음).

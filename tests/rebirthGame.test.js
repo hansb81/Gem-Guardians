@@ -24,7 +24,7 @@ const data = { balance, enemies, obstacles, floorsData };
 const SAVE_KEY = 'gemGuardians.save.v2';
 
 test('옛 저장(블록 없음) = count 0, runBest = bestFloor, runStart 1, 특성 0', () => {
-  assert.deepEqual(normalizeRebirth(undefined, 612), { count: 0, stones: 0, stonesTotal: 0, perks: { atk: 0, gold: 0, start: 0, wall: 0, spirit: 0 }, runBest: 612, runStart: 1, runBestBefore: 0 });
+  assert.deepEqual(normalizeRebirth(undefined, 612), { count: 0, stones: 0, stonesTotal: 0, perks: { atk: 0, gold: 0, start: 0, wall: 0, spirit: 0 }, runBest: 612, runStart: 1, runBestBefore: 0, runSec: 0 });
   const kept = normalizeRebirth({ count: 2, stones: 5, perks: { atk: 3, bogus: 9 }, runBest: 640, runStart: 631, runBestBefore: 720 }, 720);
   assert.equal(kept.count, 2);
   assert.deepEqual(kept.perks, { atk: 3, gold: 0, start: 0, wall: 0, spirit: 0 });
@@ -50,6 +50,9 @@ test('doRebirth: 전/후 상태(입력은 안 바뀐다), 시작 층·골드·�
   assert.equal(doRebirth(RB_OFF, data, { bestFloor: 720, rebirth: rb, skills }).ok, false);
   assert.equal(doRebirth(RB, data, { bestFloor: 499, rebirth: normalizeRebirth(undefined, 499), skills }).reason, 'below_unlock');
   assert.equal(doRebirth(RB_OFF, data, { bestFloor: 720, rebirth: rb, skills }).reason, 'off');
+  // 지표 이벤트용 끝낸 판(runBest·playMinutes), 새 판 runSec 0
+  const timed = doRebirth(RB, data, { bestFloor: 720, rebirth: { ...rb, runSec: 3661 }, skills });
+  assert.deepEqual([timed.runBest, timed.playMinutes, timed.rebirth.runSec], [720, 61, 0]);
   // 1층부터 시작 = 시작 골드 없음
   const f1 = doRebirth(RB, data, { bestFloor: 720, rebirth: rb, skills }, { fromFloor1: true });
   assert.equal(f1.start, 1);
@@ -124,6 +127,17 @@ test('스위치 꺼짐: 저장에 rebirth 키 없음, 배율 1, 골드 첫 클�
   assert.deepEqual(playerState.rebirthMods(), { atk: 1, gold: 1, wall: 1, spirit: 1 });
   assert.equal(c.towersData[0].stats.attack, towerAttack(balance, playerState.towerLevel(0)));
   assert.equal(c.rebirth().ok, false);
+});
+
+test('되돌리기: 스위치를 끄면 환생은 off로 막히고 저장에 있던 블록은 그대로 남는다(runSec도 안 늘어남)', () => {
+  const c = makeController(RB_OFF);
+  const block = { count: 2, stones: 5, stonesTotal: 90, perks: { atk: 3, gold: 0, start: 0, wall: 0, spirit: 0 }, runBest: 640, runStart: 631, runBestBefore: 720, runSec: 60 };
+  playerState.rebirth = structuredClone(block); // 켜진 빌드가 저장한 블록을 꺼진 빌드가 불러옴
+  playerState.addRunSec(30);
+  assert.deepEqual(playerState.snapshot().rebirth, block);
+  assert.equal(c.rebirthBlock(), 'off');
+  assert.deepEqual(playerState.rebirthMods(), { atk: 1, gold: 1, wall: 1, spirit: 1 });
+  playerState.rebirth = undefined;
 });
 
 test('스위치 켜짐: 환생 실행 -> 한 번 저장으로 전부 바뀜, 두 번째는 거절, 전투 중엔 거절', () => {

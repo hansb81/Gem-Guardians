@@ -198,3 +198,16 @@ test('층 결과: 이어하기 없는 패배만 1번(다시 하기·나가기), 
   w.update({ status: 'active' }, 1, { normal: false });
   assert.equal(got.length, 3);
 });
+
+test('환생 이벤트: 오늘 묶음 rebirths로 실림(옛 저장 묶음에도), 하루 20개까지, 없으면 키 없음', () => {
+  const old = { today: { day: '2026-12-03', sessions: 1, playSec: 0, clears: 0, fails: 0, ads: 0, bestFloor: 0, floors: {}, tutorial: null }, yesterday: null, errors: [] };
+  const { m } = setup({ saved: old }); // rebirths 키가 없던 옛 묶음
+  assert.equal('rebirths' in m.take().metrics, false);
+  m.rebirth({ count: 1, runBest: 612, stones: 47, playMinutes: 590.7 });
+  assert.deepEqual(m.take().metrics.rebirths, [{ count: 1, runBest: 612, stones: 47, playMinutes: 590 }]);
+  for (let i = 2; i <= 25; i++) m.rebirth({ count: i, runBest: 600, stones: 1, playMinutes: 1 });
+  assert.equal(m.take().metrics.rebirths.length, 20);
+  const only = setup();
+  only.m.rebirth({ count: 1, runBest: 500, stones: 10, playMinutes: 1 });
+  assert.notEqual(only.m.take(), null, '환생만 있는 날도 보낸다');
+});

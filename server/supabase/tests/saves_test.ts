@@ -148,9 +148,9 @@ Deno.test("summary는 서버가 계산(기기가 보낸 summary 무시), 이상�
   const pg = await setup();
   await put(pg, A, { baseRev: 0, data: { ...DATA, summary: { bestFloor: 999 } }, summary: { bestFloor: 999 } });
   const [s] = await rows(pg, "select summary from public.saves where player_id = $1", [A]);
-  assertEquals(s.summary, { bestFloor: 8, floor: 7, diamonds: 50, gold: 120, towerSum: 9, tutorialDone: true });
+  assertEquals(s.summary, { bestFloor: 8, floor: 7, diamonds: 50, gold: 120, towerSum: 9, tutorialDone: true, rebirths: 0, rebirthStonesTotal: 0 });
   const [z] = await rows(pg, `select public.save_summary('{"bestFloor":"9","diamonds":-5,"towerLevels":[1,"x",2]}'::jsonb) s`);
-  assertEquals(z.s, { bestFloor: 0, floor: 0, diamonds: 0, gold: 0, towerSum: 3, tutorialDone: false });
+  assertEquals(z.s, { bestFloor: 0, floor: 0, diamonds: 0, gold: 0, towerSum: 3, tutorialDone: false, rebirths: 0, rebirthStonesTotal: 0 });
 });
 
 Deno.test("summary gold는 9e15로 자른다(1e15 이상도 0이 아님), 다른 필드는 1e15 이상이면 0 그대로", async () => {

@@ -7,6 +7,7 @@
     "dev": "vite",
     "test": "node --test tests/*.test.js",
     "build:web": "vite build && node tools/check-bundle-secrets.mjs dist && node tools/check-no-onestore-sdk.mjs dist",
+    "build:staging": "vite build --mode staging && node tools/check-bundle-secrets.mjs dist-staging && node tools/check-staging.mjs dist-staging",
     "preview": "vite preview",
     "dev:admin": "vite --config vite.config.admin.js",
     "build:admin": "vite build --config vite.config.admin.js && node tools/check-bundle-secrets.mjs dist-admin",
