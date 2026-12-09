@@ -1978,6 +1978,7 @@ const frameY = (e) => (e.clientY - frameBox.top) / frameBox.u;
 // 감지는 못 하고, 버퍼를 새로 만들면 돌아온다(12-09 아이폰13mini 앱인토스 진단 빌드 A 버튼으로 확인). 그때 큰 오프스크린
 // 캐시(보드 바닥 등 drawCached)도 깨지므로 같이 비운다. 프레임 멈춤·백그라운드 복귀 때, iOS는 10초마다도 부른다(loop).
 let canvasRefreshes = 0;
+let canvasRefreshAtText = '-'; // 진단 표시용 마지막 시각
 function refreshCanvas() {
   const w = canvas.width;
   canvas.width = 0;
@@ -1985,12 +1986,24 @@ function refreshCanvas() {
   clearLayerCache();
   resize();
   canvasRefreshes++;
+  canvasRefreshAtText = new Date().toTimeString().slice(0, 8);
 }
 const STALL_REFRESH_MS = 250; // 기기 확인: 첫 축소는 506ms 멈춤 뒤, 그다음은 그보다 짧은 멈춤 뒤에도 났다
 // iOS WebKit만(아이폰·아이패드, 데스크톱 모드 아이패드 = 터치 되는 Mac): 멈춤 없이 축소될 수도 있어 10초마다 한 번 더.
 const IOS_WEBKIT = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 const IOS_REFRESH_EVERY_MS = 10e3;
-let canvasRefreshAt = 0;
+// 그리기(rAF) 밖의 작업으로 부른다: 기기에서 같은 코드가 버튼(클릭 작업)으로는 복구되고 루프 안에서는 안 됐다(12-09).
+// 다음 rAF가 화면에 내기 전에 다시 그리므로 깜빡이지 않는다.
+let refreshQueued = false;
+function queueCanvasRefresh() {
+  if (refreshQueued) return;
+  refreshQueued = true;
+  setTimeout(() => {
+    refreshQueued = false;
+    refreshCanvas();
+  }, 0);
+}
+if (IOS_WEBKIT) setInterval(() => !appHidden && queueCanvasRefresh(), IOS_REFRESH_EVERY_MS);
 let sizedAs = ''; // 마지막 resize의 "가로x세로@dpr" - 1초마다 실제와 다르면 다시 맞춘다(loop)
 let sizeCheckAt = 0;
 function resize() {
@@ -2126,7 +2139,7 @@ if (typeof __DIAG__ !== 'undefined' && __DIAG__) {
       `canvas css ${canvas.clientWidth}x${canvas.clientHeight} rect ${r(cr.width)}x${r(cr.height)} buf ${canvas.width}x${canvas.height}`,
       `ruler100 ${r(ruler.getBoundingClientRect().width)} zoom ${getComputedStyle(de).zoom} resizes ${resizes} sized ${sizedAs}`,
       `mq dpr3 ${matchMedia('(resolution: 3dppx)').matches} w375 ${matchMedia('(width: 375px)').matches} tf ${r(renderer.ctx.getTransform().a)}/${r(renderer.fit?.frame.unit)} lost ${lost}`,
-      `gapMax ${gapMax}ms at ${gapAt} tz ${tz} auto ${canvasRefreshes}`,
+      `gapMax ${gapMax}ms at ${gapAt} tz ${tz} auto ${canvasRefreshes} @${canvasRefreshAtText}`,
       navigator.userAgent.slice(0, 160),
     ].join('\n');
   }, 1000);
@@ -2335,11 +2348,7 @@ function loop(now) {
   }
   syncBanner();
   syncPopupBanner();
-  // 위 refreshCanvas: 멈춤 뒤(복귀 포함) 한 번, iOS는 10초마다도. 그리기 전이라 깜빡이지 않는다.
-  if (!appHidden && (now - lastTime > STALL_REFRESH_MS || (IOS_WEBKIT && now - canvasRefreshAt > IOS_REFRESH_EVERY_MS))) {
-    canvasRefreshAt = now;
-    refreshCanvas();
-  }
+  if (!appHidden && now - lastTime > STALL_REFRESH_MS) queueCanvasRefresh(); // 멈춤 뒤(복귀 포함) 한 번 - iOS 10초 주기는 위 setInterval
   const rawDtMs = Math.min(64, now - lastTime);
   const dt = Math.min((now - lastTime) / 1000, MAX_DT_SEC) * timeScale;
   lastTime = now;
