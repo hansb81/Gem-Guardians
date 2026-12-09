@@ -18,7 +18,7 @@ import { setupDevPanel, devCheats } from './game/devPanel.js';
 import { setupSfxTestPanel } from './game/sfxTestPanel.js';
 import { audio, bgmForScene, setBgmBackgrounds } from './audio/AudioManager.js';
 import { ANIMATION_DURATIONS_MS } from './config/animation.js';
-import { computeScreenFit, FRAME_LOGICAL_W } from './render/screenFit.js';
+import { computeScreenFit, FRAME_LOGICAL_W, clearLayerCache } from './render/screenFit.js';
 import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
 import { FONT_LOAD_SPECS } from './config/fonts.js';
 import { towerAttack, normalFloorReward } from './core/economy/economy.js';
@@ -1974,6 +1974,19 @@ canvas.getBoundingClientRect = () => frameBox;
 // 포인터 -> 렌더러가 그리는 frame 논리 좌표(360x640).
 const frameX = (e) => (e.clientX - frameBox.left) / frameBox.u;
 const frameY = (e) => (e.clientY - frameBox.top) / frameBox.u;
+// iOS WebKit 버그: 전투 중 잠깐 멈춘 뒤(그래픽 재시작) 캔버스가 화면에 1/3 크기로 표시된다. JS가 보는 크기·배율은 다 정상이라
+// 감지는 못 하고, 버퍼를 새로 만들면 돌아온다(12-09 아이폰13mini 앱인토스 진단 빌드 A 버튼으로 확인). 그때 큰 오프스크린
+// 캐시(보드 바닥 등 drawCached)도 깨지므로 같이 비운다. 긴 프레임 멈춤·백그라운드 복귀 때 부른다(loop).
+let canvasRefreshes = 0;
+function refreshCanvas() {
+  const w = canvas.width;
+  canvas.width = 0;
+  canvas.width = w;
+  clearLayerCache();
+  resize();
+  canvasRefreshes++;
+}
+const STALL_REFRESH_MS = 500;
 let sizedAs = ''; // 마지막 resize의 "가로x세로@dpr" - 1초마다 실제와 다르면 다시 맞춘다(loop)
 let sizeCheckAt = 0;
 function resize() {
@@ -2061,7 +2074,39 @@ if (typeof __DIAG__ !== 'undefined' && __DIAG__) {
   const ruler = document.createElement('div');
   ruler.style.cssText = 'position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden';
   document.body.append(box, ruler);
-  let resizes = 0, lost = 0;
+  let resizes = 0, lost = 0, gapMax = 0, gapAt = '-', tz = false;
+  // 프레임 멈춤(축소 직전 '버벅임' 확인용): 가장 긴 rAF 간격과 그 시각.
+  let lastRaf = performance.now();
+  const gapTick = (t) => {
+    if (t - lastRaf > gapMax && !document.hidden) (gapMax = Math.round(t - lastRaf)), (gapAt = new Date().toTimeString().slice(0, 8));
+    lastRaf = t;
+    requestAnimationFrame(gapTick);
+  };
+  requestAnimationFrame(gapTick);
+  document.addEventListener('visibilitychange', () => (lastRaf = performance.now()));
+  // 축소됐을 때 눌러 볼 복구 후보 3개(어느 것이 되는지 기기에서 확인).
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;left:4px;bottom:120px;z-index:99999;display:flex;gap:6px';
+  const btn = (label, fn) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.style.cssText = 'font:14px monospace;padding:8px 10px;background:#222;color:#0f0;border:1px solid #0f0';
+    b.addEventListener('click', (e) => (e.stopPropagation(), fn(), (b.textContent = `${label} ✓`)));
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    bar.append(b);
+  };
+  btn('A width', () => {
+    const w = canvas.width;
+    canvas.width = 0;
+    canvas.width = w;
+    resize();
+  });
+  btn('B display', () => {
+    canvas.style.display = 'none';
+    requestAnimationFrame(() => requestAnimationFrame(() => (canvas.style.display = '')));
+  });
+  btn('C layer', () => (canvas.style.transform = (tz = !tz) ? 'translateZ(0)' : ''));
+  document.body.append(bar);
   canvas.addEventListener('contextlost', () => lost++);
   addEventListener('resize', () => resizes++);
   const r = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
@@ -2077,6 +2122,7 @@ if (typeof __DIAG__ !== 'undefined' && __DIAG__) {
       `canvas css ${canvas.clientWidth}x${canvas.clientHeight} rect ${r(cr.width)}x${r(cr.height)} buf ${canvas.width}x${canvas.height}`,
       `ruler100 ${r(ruler.getBoundingClientRect().width)} zoom ${getComputedStyle(de).zoom} resizes ${resizes} sized ${sizedAs}`,
       `mq dpr3 ${matchMedia('(resolution: 3dppx)').matches} w375 ${matchMedia('(width: 375px)').matches} tf ${r(renderer.ctx.getTransform().a)}/${r(renderer.fit?.frame.unit)} lost ${lost}`,
+      `gapMax ${gapMax}ms at ${gapAt} tz ${tz} auto ${canvasRefreshes}`,
       navigator.userAgent.slice(0, 160),
     ].join('\n');
   }, 1000);
@@ -2285,6 +2331,7 @@ function loop(now) {
   }
   syncBanner();
   syncPopupBanner();
+  if (now - lastTime > STALL_REFRESH_MS && !appHidden) refreshCanvas(); // 위 refreshCanvas - 멈춤 뒤(복귀 포함) 한 번
   const rawDtMs = Math.min(64, now - lastTime);
   const dt = Math.min((now - lastTime) / 1000, MAX_DT_SEC) * timeScale;
   lastTime = now;

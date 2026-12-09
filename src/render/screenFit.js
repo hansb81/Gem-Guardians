@@ -62,6 +62,11 @@ export function drawImageSnapped(ctx, img, a, b, c, d, e, f, g, h) {
 // 화면 ctx가 unit 배율이 아니면(팝업 ctx.scale 등) 캐시 없이 그냥 그린다.
 const layerCache = new Map(); // key -> canvas
 const seenOnce = new Set(); // 한 번만 본 key - 애니메이션 크기는 여기서만 돌고 layerCache를 밀어내지 않는다.
+// iOS가 그래픽을 재시작하면 큰 오프스크린 캔버스 내용이 깨진다(보드 바닥) - main.js refreshCanvas가 비운다.
+export function clearLayerCache() {
+  layerCache.clear();
+  seenOnce.clear();
+}
 export function drawCached(ctx, key, x, y, w, h, paint) {
   const u = screen.unit;
   const m = typeof document !== 'undefined' && ctx.getTransform ? ctx.getTransform() : null;
