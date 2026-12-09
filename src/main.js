@@ -2052,6 +2052,35 @@ function watchDevicePixelRatio() {
 }
 
 window.addEventListener('resize', resize);
+canvas.addEventListener('contextrestored', resize); // 되살린 2D 컨텍스트는 배율이 초기화돼 있다(위 1초 확인과 같은 이유)
+// 화면 크기 진단(DIAG=1 빌드만, 아이폰 1/3 축소 조사): 크기 값을 1초마다 화면 위쪽에 글자로. 릴리스 번들엔 코드째 없다.
+// eslint-disable-next-line no-undef
+if (typeof __DIAG__ !== 'undefined' && __DIAG__) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;right:0;top:40px;z-index:99999;pointer-events:none;font:12px/1.35 monospace;color:#0f0;background:rgba(0,0,0,.75);white-space:pre-wrap;padding:4px';
+  const ruler = document.createElement('div');
+  ruler.style.cssText = 'position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden';
+  document.body.append(box, ruler);
+  let resizes = 0, lost = 0;
+  canvas.addEventListener('contextlost', () => lost++);
+  addEventListener('resize', () => resizes++);
+  const r = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+  setInterval(() => {
+    const vv = window.visualViewport;
+    const de = document.documentElement;
+    const cr = Element.prototype.getBoundingClientRect.call(canvas); // canvas 것은 frame으로 바꿔 둠(위)
+    box.textContent = [
+      `inner ${innerWidth}x${innerHeight} outer ${outerWidth}x${outerHeight} dpr ${r(devicePixelRatio)}`,
+      `docEl ${de.clientWidth}x${de.clientHeight} body ${document.body.clientWidth}x${document.body.clientHeight}`,
+      `screen ${screen.width}x${screen.height} avail ${screen.availWidth}x${screen.availHeight}`,
+      `vv ${vv ? `${r(vv.width)}x${r(vv.height)} scale ${r(vv.scale)} off ${r(vv.offsetLeft)},${r(vv.offsetTop)}` : '-'}`,
+      `canvas css ${canvas.clientWidth}x${canvas.clientHeight} rect ${r(cr.width)}x${r(cr.height)} buf ${canvas.width}x${canvas.height}`,
+      `ruler100 ${r(ruler.getBoundingClientRect().width)} zoom ${getComputedStyle(de).zoom} resizes ${resizes} sized ${sizedAs}`,
+      `mq dpr3 ${matchMedia('(resolution: 3dppx)').matches} w375 ${matchMedia('(width: 375px)').matches} tf ${r(renderer.ctx.getTransform().a)}/${r(renderer.fit?.frame.unit)} lost ${lost}`,
+      navigator.userAgent.slice(0, 160),
+    ].join('\n');
+  }, 1000);
+}
 platform.layout.onInsetsChange(resize);
 window.addEventListener('orientationchange', resize);
 watchDevicePixelRatio();
@@ -2249,7 +2278,10 @@ function loop(now) {
   // resize 이벤트를 놓쳐도(iOS WebKit) 1초 안에 캔버스 크기를 다시 맞춘다. 같으면 문자열 비교 하나.
   if (now - sizeCheckAt > 1000) {
     sizeCheckAt = now;
-    if (`${canvas.clientWidth}x${canvas.clientHeight}@${window.devicePixelRatio || 1}` !== sizedAs) resize();
+    // 배율(transform)도 본다: iOS가 메모리 부족 때 2D 컨텍스트를 버렸다 되살리면 기본 배율로 돌아가 그림이 왼쪽 위 1/3에만 그려진다
+    // (아이폰 앱인토스·홈 화면 웹앱에서 전투 중 확인, 12-09 진단 빌드). contextrestored가 안 와도 여기서 다시 맞춘다.
+    if (`${canvas.clientWidth}x${canvas.clientHeight}@${window.devicePixelRatio || 1}` !== sizedAs ||
+      (renderer.fit && Math.abs(renderer.ctx.getTransform().a - renderer.fit.frame.unit) > 1e-3)) resize();
   }
   syncBanner();
   syncPopupBanner();
