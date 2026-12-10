@@ -13,6 +13,9 @@ import { migrateTutorialSave } from '../tutorial/tutorial.js';
 import { normalizeMine, syncUnlocks } from '../core/mine/mine.js';
 import { normalizeStory } from '../core/story.js';
 import { normalizeMissions, normalizeAch } from '../core/missions/missions.js';
+import { normalizeRebirth, rebirthBlock, doRebirth, buyPerk, rebirthMods } from '../core/rebirth/rebirth.js';
+
+const NO_MODS = Object.freeze({ atk: 1, gold: 1, wall: 1, spirit: 1 });
 
 // 키 v2: 상점(shop) 추가 때 올린 저장 키. 예전 키(v1)만 있으면 그걸 읽어 v2 키로 저장한다.
 // 저장 형식 버전(saveVersion)은 키와 별개 - 2 = 아이템·장착·예약·젬 스킬이 inv 묶음(docs/inventory.md 2장).
@@ -78,6 +81,8 @@ class PlayerState {
     // shortcut: 앱을 새로 켠 횟수(백그라운드 복귀는 안 셈), 세션 수를 다른 곳에 쓰게 되면 복귀도 센다. 저장은 initShop이 한다.
     this.sessions = (this.sessions ?? 0) + 1;
     this.mineConfig = null; // config/mine.json - 없으면 광산 기능 없음
+    // 환생(docs/rebirth.md) - 블록은 스위치가 켜졌을 때만 initRebirth가 만든다. 꺼져 있으면 저장에 있던 블록을 그대로 두고(undefined면 저장에 안 들어감) 쓰지 않는다.
+    this.rebirthConfig = null;
     this.onSaved = null; // 클라우드 저장(src/net/cloudSave.js)이 dirty 표시용으로 끼운다 - playerState는 net을 모른다.
     this.saveBlocked = false; // 서버 save를 받아 다시 불러오기 직전 - 그 사이 저장이 받은 save를 덮지 않게.
   }
@@ -111,6 +116,7 @@ class PlayerState {
       reviewPrompt: this.reviewPrompt,
       installedAt: this.installedAt,
       sessions: this.sessions,
+      ...(this.rebirth && { rebirth: this.rebirth }), // 스위치가 꺼져 있고 블록이 없던 저장은 키 자체를 안 넣는다
     };
   }
 
@@ -196,6 +202,60 @@ class PlayerState {
     return passActive(this.shop?.passes?.monthly, today);
   }
 
+  // config/rebirth.json(스위치가 켜졌을 때만 넘긴다). 블록이 없던 저장 = 기본값(runBest = bestFloor).
+  initRebirth(cfg) {
+    if (!cfg?.enabled) return;
+    this.rebirthConfig = cfg;
+    this.rebirth = normalizeRebirth(this.rebirth, this.bestFloor);
+  }
+
+  get rebirthOn() {
+    return !!this.rebirthConfig;
+  }
+
+  // 이번 판 최고 층(bestFloor와 같은 뜻 = 다음에 깰 층). 스위치가 꺼져 있으면 bestFloor.
+  get runBest() {
+    return this.rebirthOn ? this.rebirth.runBest : this.bestFloor;
+  }
+
+  // 전투 배율 { atk, gold, wall, spirit }. comp = 경쟁 모드(특성 없음).
+  rebirthMods(comp = false) {
+    return this.rebirthOn ? rebirthMods(this.rebirthConfig, this.rebirth.perks, comp ? 'comp' : 'normal') : NO_MODS;
+  }
+
+  // 환생을 못 하는 이유(core rebirthBlock) 또는 null. 전투 중(in_battle)은 BattleController.rebirthBlock이 더한다.
+  rebirthBlock() {
+    return this.rebirthOn ? rebirthBlock(this.rebirthConfig, this.rebirth) : 'off';
+  }
+
+  // 환생 실행 - 계산은 core doRebirth, 여기서는 결과를 한 번에 넣고 한 번 저장(저장 키 하나라 반만 저장되는 일이 없다).
+  // data = { balance, enemies, obstacles, floorsData }. 전투 중인지는 호출부(BattleController.rebirth)가 본다.
+  rebirthNow(data, opts) {
+    if (!this.rebirthOn) return { ok: false, reason: 'off' };
+    const r = doRebirth(this.rebirthConfig, data, { bestFloor: this.bestFloor, rebirth: this.rebirth, skills: this.inventory.data.perm.skills }, opts);
+    if (!r.ok) return r;
+    this.rebirth = r.rebirth;
+    this.gold = capGold(r.gold);
+    this.towerLevels = Array(TOWER_COUNT).fill(1);
+    Object.assign(this.inventory.data.perm.skills, r.skills);
+    this.floor = r.start;
+    this.save();
+    Promise.resolve(storage.flush()).catch(() => {}); // 저장 즉시
+    return r;
+  }
+
+  // 이번 판 전투 시간(초) - main 루프가 지표 playSec과 같은 조건(경쟁 제외)으로 부른다. 저장은 다음 저장에 같이 실린다.
+  addRunSec(sec) {
+    if (this.rebirthOn) this.rebirth.runSec += sec;
+  }
+
+  buyRebirthPerk(id) {
+    if (!this.rebirthOn) return { ok: false, reason: 'off' };
+    const r = buyPerk(this.rebirthConfig, this.rebirth, id);
+    if (r.ok) this.save();
+    return r;
+  }
+
   isItemUnlocked(id) {
     return this.bestFloor >= (this.inventory.config?.items[id]?.unlockFloor ?? 1);
   }
@@ -223,10 +283,16 @@ class PlayerState {
     return floor >= this.bestFloor;
   }
 
+  // 골드 첫 클리어 - 환생이 켜져 있으면 이번 판 기준(docs/rebirth.md 3장), 아니면 isFirstClearOf와 같다.
+  isRunFirstClearOf(floor) {
+    return floor >= this.runBest;
+  }
+
   // 층 클리어 후 다음 층으로 진행 - bestFloor를 갱신하고 저장한다. 클리어 보상은
   // BattleController가 economy.clearBonus()로 계산해 addGold로 넣어준 뒤 이 메서드를 부른다.
   advanceFloor() {
     this.bestFloor = Math.max(this.bestFloor, this.floor + 1);
+    if (this.rebirthOn) this.rebirth.runBest = Math.max(this.rebirth.runBest, this.floor + 1);
     this.floor += 1;
     this.save();
   }

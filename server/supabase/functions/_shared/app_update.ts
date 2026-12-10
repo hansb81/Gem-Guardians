@@ -28,3 +28,15 @@ export async function updateOf(db: Db, platform: unknown, build: number): Promis
     return NONE;
   }
 }
+
+// 환생 원격 끄기(docs/rebirth.md 11-3) - app_versions.rebirth_off. 못 읽으면(열 없음·오류·줄 없음) undefined = 앱이 마지막 값을 쓴다.
+// updateOf와 따로 읽는다 - 마이그레이션 전에 함수가 먼저 배포돼도 minBuild 판정은 깨지지 않게.
+export async function rebirthOffOf(db: Db, platform: unknown): Promise<boolean | undefined> {
+  if (typeof platform !== "string") return undefined;
+  try {
+    const { data, error } = await db.from("app_versions").select("rebirth_off").eq("platform", platform).maybeSingle();
+    return error || typeof data?.rebirth_off !== "boolean" ? undefined : data.rebirth_off;
+  } catch {
+    return undefined;
+  }
+}

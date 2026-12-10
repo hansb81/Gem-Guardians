@@ -22,6 +22,7 @@ import { computeScreenFit, FRAME_LOGICAL_W, clearLayerCache } from './render/scr
 import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
 import { FONT_LOAD_SPECS } from './config/fonts.js';
 import { towerAttack, normalFloorReward } from './core/economy/economy.js';
+import { applyRebirthBalance } from './core/rebirth/rebirth.js';
 import { compLock } from './core/comp/endless.js';
 import { RankingUi } from './game/rankingUi.js';
 import { pressButton } from './render/uiKit.js';
@@ -40,6 +41,8 @@ import { titleLoginMode, linkFromTitle } from './game/titleLogin.js';
 import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
 import { CloudSave, saveSummary, lostPurchases } from './net/cloudSave.js';
+import { createRebirthUi } from './game/rebirthUi.js';
+import { haptics } from './platform/haptics.js';
 import { net, call, sayHello, helloUpdate, refreshSessionUser, authClient, setMetricsSource, callKeepalive } from './net/api.js';
 import { metrics, installErrorHandlers, createFloorWatch } from './game/metrics.js';
 import { missions } from './game/missions.js';
@@ -332,6 +335,22 @@ function drawFade(rawDtMs) {
 // 정비 팝업(docs/upgrade-popup.md, src/render/ui/prepPopup.js) - null이 아니면 열려 있고 전투가 멈춘다.
 // { context: 'floorClear'|'defeat'|'village'|'vault'|'towerTap', tab, selectedTower, flash, view }.
 let prep = null;
+// 환생 확인·특성 팝업과 연출(docs/rebirth.md 9장) - 정비 팝업 위. 환생 뒤에는 정비 팝업(수호자 탭)에 남아 시작 골드로 바로 강화한다.
+const rebirthUi = createRebirthUi({
+  getController: () => controller,
+  playerState,
+  audio,
+  haptics,
+  onDone: (r, now) => {
+    if (prep) {
+      prep.tab = 'statue';
+      prep.rbFx = now;
+      prep.fx = [];
+    }
+    metrics.rebirth({ count: r.rebirth.count, runBest: r.runBest, stones: r.stones, playMinutes: r.playMinutes });
+    CloudSave.flush('grant'); // 판이 통째로 바뀌므로 바로 올린다(5분 간격 안 기다림)
+  },
+});
 let rankingOpenAt = null; // 메뉴 원석 누름 연출이 끝나 랭킹 팝업을 열 시각(ms). 연출 중이 아니면 null.
 let vaultOpenAt = null; // 메뉴 보물상자 열기 연출이 끝나 보관함 팝업을 열 시각(ms). 연출 중이 아니면 null.
 let spiritEnv = null; // { cfg: config/spirits.json, floorReward() } - 데이터 로드 뒤(정령 탭 view·레벨업 비용)
@@ -854,6 +873,9 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     story.preload([...storyCfg.opening.map((o) => o.image), storyCfg.endingImage]);
   }
   if (!battleData || !balanceData) return;
+  // 환생 스위치: config enabled, 또는 개발 서버 ?dev=1&rebirth=1(로컬만 강제 켬, 배포 빌드엔 DEV_MODE가 없다). 켜졌을 때만 골드 성장 멈춤 층을 넣는다.
+  if (balanceData.rebirth && DEV_MODE && new URLSearchParams(location.search).get('rebirth') === '1') balanceData.rebirth = { ...balanceData.rebirth, enabled: true };
+  applyRebirthBalance(balanceData.balance, balanceData.rebirth);
   // 로컬 알림(docs/notifications.md) - 뒤로 갈 때 이 상태로 8일치 예약. caps.notifications=false(웹·토스)면 아무것도 안 함.
   // setupServer(hello) 전에 - 동의 값(net.push)을 hello에 싣는다.
   notify.setup({
@@ -880,6 +902,9 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
   serverUi = { ...serverUi, ...setupServer(serverConfig, { menu: mainMenuScreen, rewardPopup, player: playerState, dev: DEV_MODE, beforeStart: accountRedirect }) };
   serverUi.started?.then(() => (titleNetReady = true));
   serverUi.ready?.then(() => appUpdate.apply(net.hello?.update ?? null)); // hello 판정(못 닿았으면 저장된 minBuild로)
+  // 환생 원격 끄기(docs/rebirth.md 11-3): 시작은 기억한 값, hello 뒤 flags.rebirthOff(못 닿으면 기억한 값 그대로).
+  rebirthUi.applyRemote(null);
+  serverUi.ready?.then(() => rebirthUi.applyRemote(net.hello?.flags));
   if (balanceData.spirits) spiritEnv = { cfg: balanceData.spirits, floorReward: () => normalFloorReward(balanceData, playerState.bestFloor) };
   controller = new BattleController({
     balance: balanceData.balance,
@@ -890,6 +915,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     shopConfig: balanceData.shop,
     mineConfig: balanceData.mine,
     spiritsConfig: balanceData.spirits,
+    rebirthConfig: balanceData.rebirth,
     towersBaseData: balanceData.balance.tower.towers,
     battleConfig: {
       cascadeBonusPerStep: balanceData.balance.tower.puzzleShot.cascadeBonus,
@@ -1138,6 +1164,8 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       enterShop,
       titleScreen,
       laneJitter: LANE_JITTER, // 적 줄 안 흩기 - 콘솔에서 바로 바꿔 비교(__gg.laneJitter.normal = 8)
+      rebirthUi, // tools/screenshot_rebirth.mjs
+      setLocale, // 같은 모듈 인스턴스로(개발 서버가 고친 모듈엔 ?t=를 붙여 import()로는 다른 사본이 된다)
       mainMenuScreen, // 예: __gg.mainMenuScreen.events = [{ id: 1, title: { ko: "테스트" } }]
     };
   }
@@ -1359,6 +1387,7 @@ function useDyeColor(color) {
 
 function openPrep(context) {
   prep = openPrepState(context, prepLastTab);
+  rebirthUi.close();
   prep.view = { floor: 1, best: 1, gold: 0, totalAttack: 0, towers: [], nowMs: 0 };
   invSel = null;
   renderer.inventoryTab.reset();
@@ -1367,11 +1396,16 @@ function openPrep(context) {
 // 정비 팝업 터치 - 닫기/탭/아래 버튼/석상 강화·MAX/보관함 본문. 팝업이 떠 있으면 다른 입력은 받지 않는다.
 // 강화 버튼은 탭 = 1레벨, 누르고 있으면 upgradeHold를 세팅해 loop()가 연속 강화를 진행한다.
 function handlePrepPointerDown(x, y) {
+  if (rebirthUi.pointerDown(x, y)) return; // 환생 팝업·연출이 위에 있으면 그쪽만
   const layout = renderer.prepLayout;
   if (!layout) return;
   const hit = hitPrepPopup(layout, x, y);
   if (!hit) return;
   switch (hit.type) {
+    case 'rebirth':
+      upgradeHold = null;
+      rebirthUi.open();
+      return;
     case 'close':
       audio.play('ui_cancel');
       prep = null;
@@ -1784,6 +1818,7 @@ window.addEventListener('pointerup', (e) => {
   spiritDrag = null;
   if (aim?.down) aimPointerUp();
   upgradeHold = null;
+  rebirthUi.pointerUp();
   sliderDrag = null;
   const menuUp = scene === 'menu' && !fade && !compBusy ?mainMenuScreen.handlePointerUp(frameX(e), frameY(e)) : mainMenuScreen.handlePointerUp();
   if (menuUp === 'openRanking') rankingOpenAt = mainMenuScreen.crystalTapAt + mainMenuScreen.crystalTapMs();
@@ -1801,6 +1836,7 @@ window.addEventListener('pointercancel', () => {
   invDrag = null;
   if (aim) aim.down = false;
   upgradeHold = null;
+  rebirthUi.pointerUp();
   sliderDrag = null;
   mainMenuScreen.handlePointerUp();
   shopScreen.cancelPointer();
@@ -1841,6 +1877,7 @@ canvas.addEventListener(
 // 열린 팝업 닫기 -> 게임 중이면 일시정지 팝업 -> 메뉴면 종료 확인 모달. true = 처리함(앱이 닫히지 않는다).
 const backHandlers = [
   () => fade != null || compBusy || reviewLocksInput(), // 화면 전환·리뷰 창 대기·경쟁 판 시작 응답 대기 중엔 무시.
+  () => prep != null && rebirthUi.back(), // 환생 확인·특성 팝업 닫기, 연출 중엔 무시
   () => story.active && (story.close(), true), // 스토리 = 건너뛰기
   // 획득 팝업(출석·우편·전투 보상)은 메뉴 팝업 위에 그려지고 입력도 먼저 받는다 - 마을에서도 먼저 닫아야 뒤로가기가 보인다
   // (예전엔 전투만: 마을에선 밑의 팝업을 닫거나 종료 확인을 그 밑에 띄워 아무 반응 없는 것처럼 보였다). 그리는 장면(마을·전투·상점)만.
@@ -2255,14 +2292,15 @@ function buildBattleHud() {
     compScore: comp ? comp.score.total : null,
     chapter: comp ? t('comp.waveBanner', { wave: battleState.wave }) : tOr(`names.chapter.${Math.floor((controller.floor - 1) / 10) % controller.enemies.chapters.length}`, controller.currentFloor.chapter),
     tag: controller.floorTag,
+    rebirths: !comp && playerState.rebirthOn ? playerState.rebirth.count : 0, // 층 배지 옆 "환생 N"
     remainingEnemies: battleState.remainingEnemies,
     totalEnemies: battleState.totalEnemies,
     gold: playerState.gold,
     // 경쟁 판은 석상 레벨 고정(comp.towerLevel) - 레벨 글자·모습·이펙트도 그 값으로(본편 레벨 아님).
     towerLevels: comp ? comp.towerLevels : playerState.towerLevels,
     towerCosts: comp ? null : playerState.towerLevels.map((_, i) => playerState.nextTowerLevelCost(balance, i)),
-    towerAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl)),
-    towerNextAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl + 1)),
+    towerAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl) * (comp ? 1 : playerState.rebirthMods().atk)),
+    towerNextAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl + 1) * (comp ? 1 : playerState.rebirthMods().atk)),
     maxLevel: balance.tower.maxLevel,
     towerFxTiers: balance.towerFxTiers ?? null, // 수호자 레벨 구간 이펙트(guardianFx.js)
     towerLookTiers: balance.towerLookTiers ?? null, // 수호자 모습 등급 시트(guardianFx.lookGrade)
@@ -2309,15 +2347,19 @@ function drawPrep(now) {
   v.totalAttack = 0;
   battleState.towers.forEach((tower, i) => {
     const level = playerState.towerLevel(i);
-    const atk = towerAttack(balance, level);
+    const rbAtk = playerState.rebirthMods().atk; // 환생 수호의 맹세(꺼져 있으면 1)
+    const atk = towerAttack(balance, level) * rbAtk;
     v.totalAttack += atk;
-    v.towers[i] = { color: tower.color, name: tOr(`names.tower.${tower.color}`, tower.name), level, look: lookGrade(level, balance.towerLookTiers), fxTier: guardianFxSetting.enabled() && balance.towerFxTiers ? fxTier(level, balance.towerFxTiers) : 0, atk, nextAtk: towerAttack(balance, level + 1), info: statueRowInfo(balance, level, playerState.gold) };
+    v.towers[i] = { color: tower.color, name: tOr(`names.tower.${tower.color}`, tower.name), level, look: lookGrade(level, balance.towerLookTiers), fxTier: guardianFxSetting.enabled() && balance.towerFxTiers ? fxTier(level, balance.towerFxTiers) : 0, atk, nextAtk: towerAttack(balance, level + 1) * rbAtk, info: statueRowInfo(balance, level, playerState.gold) };
   });
   v.all = statueAllInfo(balance, playerState.towerLevels, playerState.gold);
   const inv = playerState.inventory;
   // 정령 탭: 층 중에 바꾼 장착(pendingSpirits)이 있으면 그쪽을 보여 준다(하단 아이템 장착 칸과 같은 규칙).
   v.spirit = spiritEnv && { cfg: spiritEnv.cfg, owned: inv.data.perm.spirits, slots: inv.pendingSpirits() ?? inv.spiritSlots(), pending: inv.inFloor, stones: inv.spiritStones, gold: playerState.gold, floorReward: spiritEnv.floorReward() };
+  v.rebirth = rebirthUi.prepView(!!renderer.assets?.effectsConfig?.settings?.reduceMotion);
+  rebirthUi.tick(now);
   renderer.drawPrepPopup(prep, buildItemUi());
+  if (rebirthUi.active) renderer.drawRebirth(rebirthUi, now);
 }
 
 let lastBattleStatus = null;
@@ -2352,6 +2394,7 @@ function loop(now) {
   if (scene === 'game' && !paused && !appHidden && controller && !controller.practice) {
     metrics.tick(dt / timeScale);
     missions.tick(dt / timeScale); // 임무 "전투 화면에서 플레이"
+    if (!controller.comp) playerState.addRunSec(dt / timeScale); // 환생 지표 playMinutes(이번 판)
   }
   // 지표 층 결과: 일반 모드만, 패배는 이어하기 없이 끝났을 때(다시 하기·나가기) 1번.
   if (controller) floorWatch.update(controller.battleState, controller.floor, {

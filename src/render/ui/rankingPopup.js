@@ -512,7 +512,8 @@ function drawRow(ctx, assets, st, e, r, fixed) {
     const v = valueText(st.tab, e.value);
     valW = Math.ceil(textWidth(ctx, v)) + 8;
     label(ctx, v, rect(right - valW, mid - 19, valW, 22), C.goldL, 22, 'right');
-    const sub = st.tab === 'comp' ? t('ranking.floor', { n: e.sub }) : dateText(e.at);
+    // 환생 N - 서버 rank-top 일반 모드 줄의 rebirths(save 요약).
+    const sub = st.tab === 'comp' ? t('ranking.floor', { n: e.sub }) : e.rebirths > 0 ? `${t('rebirth.hud', { n: e.rebirths })} · ${dateText(e.at)}` : dateText(e.at);
     label(ctx, sub, rect(right - 120, mid + 6, 120, 14), C.dim, 11, 'right');
   }
   label(ctx, e?.nickname || st.myName || t('ranking.me'), rect(r.x + 102, r.y, right - valW - 8 - r.x - 102, r.height), C.bone, 22, 'left');

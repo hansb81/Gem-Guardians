@@ -1698,7 +1698,7 @@ export class MainMenuScreen {
       const ly = CONFLICT.lineY;
       const lines = [
         [c.titles[i], 15, COLORS.title],
-        [t('menu.saveConflict.best', { n: fmt(s.bestFloor) }), 14],
+        [s.rebirths > 0 ? `${t('menu.saveConflict.best', { n: fmt(s.bestFloor) })} · ${t('rebirth.count', { n: s.rebirths })}` : t('menu.saveConflict.best', { n: fmt(s.bestFloor) }), 14],
         [t('menu.saveConflict.dia', { n: fmt(s.diamonds) }), 13],
         [t('menu.saveConflict.statue', { n: fmt(s.towerSum) }), 13],
         [i === 0 ? t('menu.saveConflict.savedAt', { time: shortTime(s.updatedAt) }) : t('menu.saveConflict.now'), 12, COLORS.dim],

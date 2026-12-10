@@ -1,0 +1,32 @@
+{
+  "_doc": "환생(docs/rebirth.md v1.2 4-6장). enabled false = 기능 스위치 꺼짐(저장 블록·효과·골드 멈춤 전부 없음, 개발 패널 ?dev=1&rebirth=1로만 켬). 식은 src/core/rebirth/rebirth.js.",
+  "enabled": false,
+  "unlockFloor": 500,
+  "goldGrowthStopFloor": 700,
+  "_docGoldGrowthStopFloor": "enabled일 때만 balance economy.goldGrowthStopFloor에 넣는다(applyRebirthBalance). 꺼져 있으면 balance의 null 그대로.",
+  "stones": {
+    "_doc": "환생석 = floor((runBest - offset) / per x min(depthCap, 1 + (runBest - depthFrom) / depthSpan) x 신기록 배율), 신기록 배율 = runBest > 이번 판 시작 전 계정 최고층이면 1, 아니면 nonRecordMul",
+    "offset": 450,
+    "per": 5,
+    "depthFrom": 500,
+    "depthSpan": 500,
+    "depthCap": 2.0,
+    "nonRecordMul": 0.3
+  },
+  "start": {
+    "_doc": "다시 오르는 거리 = max(climbMin, climbBase - 귀환의 길 효과), 시작 층 = roundTo 단위 내림(bestFloor - 거리) + 1. 시작 골드 = 1층부터 min(시작 층 - 1, startGoldFloorCap)층까지 첫 클리어 골드 합 x goldRatio(내림).",
+    "climbBase": 70,
+    "climbMin": 30,
+    "goldRatio": 0.8,
+    "startGoldFloorCap": 700,
+    "roundTo": 10
+  },
+  "perks": {
+    "_doc": "효과: mul = per^L(곱), add = 1 + per x L(곱할 배율), climb = 다시 오르는 거리에서 빼는 층 per x L. 비용(L = 지금 레벨) = cost.base + floor(cost.perLv x L). maxLv null = 상한 없음.",
+    "atk": { "kind": "mul", "per": 1.1, "maxLv": null, "cost": { "base": 4, "perLv": 0.5 } },
+    "gold": { "kind": "add", "per": 0.1, "maxLv": 5, "cost": { "base": 3, "perLv": 1 } },
+    "start": { "kind": "climb", "per": 8, "maxLv": 5, "cost": { "base": 5, "perLv": 2 } },
+    "wall": { "kind": "add", "per": 0.05, "maxLv": 20, "cost": { "base": 3, "perLv": 1 } },
+    "spirit": { "kind": "add", "per": 0.05, "maxLv": 10, "cost": { "base": 4, "perLv": 1 } }
+  }
+}

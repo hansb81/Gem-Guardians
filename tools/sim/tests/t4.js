@@ -64,8 +64,10 @@ export function spendGold(strategy, balance, towerLevels, gold, colorUsage) {
 // wallBuy(v13-sw T10) = { kind: 'continue'|'pack'|'exchange', floors: [30, 60, 90] }: 그 층에서 처음 진 순간 한 번만 산다/쓴다.
 // continue = 그 패배를 이어하기 1회(광고·깃털 같은 효과), pack = 보스 돌파 팩 아이템(products.json pack.boss grant.items)을 받아 다음 도전부터 장착해 씀
 // (남은 것은 그 층을 깨면 버림), exchange = 골드 교환 small(shop.json goldExchange[0]) 골드를 받아 바로 탑에 씀.
+// rebirth(T-rebirth, tests/trebirth.js) = 환생 뒤 한 판: { sp(이어 쓰는 정령 진행), skillLv(해금 유지·레벨 1), startFloor, startGold,
+// mods: { atk, gold, wall, spirit }(core/rebirth rebirthMods), cumSec·stoneDays(이어지는 시간), stopAt(floor) -> true면 그 층에 닿는 순간 판을 끝냄 }. null = 예전 그대로.
 // onAttempt(T11 업적) = 도전마다(반복 사냥 포함) ({ floor, bestCleared, result, cumSec, towerLevels, spirits }) - 진행은 바꾸지 않는다.
-export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'none', itemSet = null, wallBuy = null, onAttempt = null } = {}) {
+export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'none', itemSet = null, wallBuy = null, onAttempt = null, rebirth = null } = {}) {
   const { balance, enemies, obstacles, floorsData, sim, battleEffects, summon, items: itemsCfg } = env.configs;
   const playerCfg = sim.players[player];
   const agg = newAgg();
@@ -77,12 +79,16 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
   const coin = !!itemSet?.includes('gold_coin');
   const feather = !!itemSet?.includes('revive');
   const itemStat = { attempts: 0, uses: {}, usable: {}, unused: {}, bought: {}, revives: 0 }; // T9: 본 층 도전 기준
-  let goldEarned = 0;
+  let goldEarned = rebirth?.startGold ?? 0;
+  const gMul = rebirth?.mods.gold ?? 1; // 환생 특성 황금의 기억: 받는 골드 x 배율
+  const rg = (x) => (gMul === 1 ? x : Math.round(x * gMul));
+  let goldPeak = 0; // 들고 있던 골드 최대(받은 직후)
+  const maxHitByFloor = rebirth ? {} : null; // 층마다 가장 큰 한 번 피해(T-rebirth 숫자 크기)
   let goldSpentItems = 0;
   let goldSpentLevels = 0;
   // --skills=shop: 특수 기술 해금은 상점에서 골드로 산다(A안). 조건이 풀린 기술이 있으면 그 골드를 모을 때까지
   // 탑 레벨업을 미루고, 모이면 바로 산다. 사기 전에는 잠긴 채로 싸운다. 다른 모드는 skillLv = null(조건만 봄).
-  const skillLv = env.skillsMode === 'shop' ? defaultShopSave(env.configs.shop).skillLv : null;
+  const skillLv = env.skillsMode === 'shop' ? (rebirth?.skillLv ?? defaultShopSave(env.configs.shop).skillLv) : null;
   const unlockFloors = {}; // 기술 id -> 산 시점의 층(= bestFloor)
   const unlockShareAt = {}; // 기술 id -> 해금가 / 그 시점 누적 수입
   let goldSpentUnlock = 0;
@@ -90,9 +96,10 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
   // S4 골드 흐름 + S6 허공 사격·칸 잠금 계측, 10층 구간별(구간 = 그 시도의 층).
   const flow = [];
   // --spirits=prog(tools/sim/spiritProg.js): 시작 정령 + 보스 첫 클리어 보상, 층 시작마다 장착, 탑·스킬 뒤 남은 골드로 레벨업.
-  const sp = env.spiritsProg ? newSpiritProg(env.configs.spirits) : null;
+  const sp = rebirth?.sp ?? (env.spiritsProg ? newSpiritProg(env.configs.spirits) : null);
+  const spGold0 = sp?.goldSpent ?? 0; // 정령 레벨 상한은 이번 판 수입 기준(이전 판 지출은 빼고 본다)
   const colors = balance.tower.towers.map((t) => t.color);
-  let tutorial = !!sp; // 최초 튜토리얼 층(1층 첫 도전)은 게임에서 정령이 꺼진다(docs/spirits.md 10장 10)
+  let tutorial = !!sp && !rebirth?.sp; // 최초 튜토리얼 층(1층 첫 도전)은 게임에서 정령이 꺼진다(docs/spirits.md 10장 10)
   let spiritGoldTotal = 0; // 재물 정령이 더 준 골드(모든 시도)
   const wealthStat = []; // --spiritstats: 10층 구간별 { g = 재물 골드, m = 시도마다 장착 재물 배율 합, a = 시도 수 }
   const spiritSnap = {}; // --spiritstats: 100·200층을 깬 순간(보스 보상 전) 정령 상태
@@ -222,20 +229,20 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
     towerLevels = spent.towerLevels;
     gold = spent.gold + reserve;
     if (sp && env.spiritBuy > 0) {
-      const used = spiritLevelUp(sp, spent.gold, env.spiritBuy * goldEarned, floorReward(floor));
+      const used = spiritLevelUp(sp, spent.gold, spGold0 + env.spiritBuy * goldEarned, floorReward(floor));
       gold -= used;
       bucketOf(floor).spirit += used;
     }
   };
 
   let towerLevels = [1, 1, 1, 1, 1];
-  let gold = 0;
+  let gold = rebirth?.startGold ?? 0;
   let wallState = { packFloor: null, pack: null, exchangeGold: 0 }; // wallBuy 상태
   const colorUsage = Object.fromEntries(GEM_TYPES.map((g) => [g.id, 0]));
-  let floor = 1;
+  let floor = rebirth?.startFloor ?? 1;
   let attempt = 0;
   let farmRuns = 0;
-  let cumulativeTimeSec = 0;
+  let cumulativeTimeSec = rebirth?.cumSec ?? 0;
   let floorTimeSec = 0; // 지금 층에 쓴 시간(도전 + 반복 사냥)
   const bossWallMin = sim.targets.bossWallMinutesByPlayer?.[player];
   const rpf = sim.targets.retriesPerFloor;
@@ -265,7 +272,7 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
   };
 
   // --stonesPerDay(docs/spirit-stones.md 5장): idle과 같은 "하루"(idleDayHours)가 지날 때마다 정령석 N개. 광산 해금(10층 보스) 전 날은 0.
-  let stoneDays = 0;
+  let stoneDays = rebirth?.stoneDays ?? 0;
   const stoneTick = () => {
     if (!sp || !(env.stonesPerDay > 0)) return;
     const d = Math.floor(cumulativeTimeSec / 3600 / env.idleDayHours);
@@ -277,7 +284,14 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
     sp.stonesGot += n;
   };
 
+  if (rebirth?.startGold && always) levelUp(); // 시작 골드로 바로 탑·스킬을 산다
+  const startLevels = towerLevels.slice();
+  let stoppedByPolicy = false;
   while (floor <= env.floorsRange.to) {
+    if (rebirth?.stopAt?.(floor)) {
+      stoppedByPolicy = true;
+      break;
+    }
     idleTick();
     stoneTick();
     const avgLevel = towerLevels.reduce((s, l) => s + l, 0) / towerLevels.length;
@@ -341,7 +355,9 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
         shotFlight: !!env.flight,
         emptySpawn: env.emptySpawn,
         spiritSlots: spiritsNow,
+        ...(rebirth ? { attackMul: rebirth.mods.atk, wallMul: rebirth.mods.wall, spiritMul: rebirth.mods.spirit } : {}),
       });
+      if (maxHitByFloor && r.maxHit > (maxHitByFloor[floorNumber] ?? 0)) maxHitByFloor[floorNumber] = r.maxHit;
       spiritGoldTotal += r.spiritGold;
       onAttempt?.({ floor: floorNumber, bestCleared: floor - 1, result: r, cumSec: cumulativeTimeSec + r.timeSec, towerLevels, spirits: sp ? Object.keys(sp.inv.data.perm.spirits).length : 0 });
       if (env.spiritStats && sp) {
@@ -376,8 +392,9 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
       const base = result.killGoldTotal + result.spiritGold + clearBonus(balance, result.killGoldTotal, true);
       const reward = gm === 1 ? base : result.killGoldTotal * gm + result.spiritGold + clearBonus(balance, result.killGoldTotal, true) * gm;
       const cg = comboGold(balance, base, result.maxCombo); // 콤보 골드(기본 config, --combogold=off면 0). 황금 주화 배율 전 기준(게임과 같음)
-      gold += reward + cg;
-      goldEarned += reward + cg;
+      gold += rg(reward + cg);
+      goldEarned += rg(reward + cg);
+      if (gold > goldPeak) goldPeak = gold;
       bucketOf(floor).first += reward;
       bucketOf(floor).combo += cg;
       comboByTag[result.tag] += cg;
@@ -405,9 +422,10 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
       if (always && floor <= env.floorsRange.to) levelUp();
       else buySkills();
     } else {
-      const fg = failKillGold(balance, result.tag, result.killGoldTotal * gm + result.spiritGold); // 진 판 처치 골드(게임 BattleController.failGold와 같은 함수)
+      const fg = rg(failKillGold(balance, result.tag, result.killGoldTotal * gm + result.spiritGold)); // 진 판 처치 골드(게임 BattleController.failGold와 같은 함수)
       gold += fg;
       goldEarned += fg;
+      if (gold > goldPeak) goldPeak = gold;
       bucketOf(floor).fail += fg;
       if (wb && attempt === 1) {
         if (wb.kind === 'pack') wallState = { packFloor: floor, pack: { ...env.configs.products['pack.boss'].grant.items } };
@@ -418,7 +436,8 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
           wallState.exchangeGold += ex;
         }
       }
-      if (attempt >= HARD_STOP_RETRIES) {
+      // --giveUp=N(T-rebirth): 환생할 수 있는 층(rebirth.giveUpFrom 이상)에서는 N연패면 그 판 끝. 그 아래는 기본 50연패(환생 못 하는 판은 포기 안 함).
+      if (attempt >= (env.giveUp != null && rebirth && floor >= rebirth.giveUpFrom ? env.giveUp : HARD_STOP_RETRIES)) {
         retriesByFloor.push({ floor, tag: result.tag, retries: attempt, avgLevelAtEntry: avgLevel, wallLeftPct: result.wallHealthPct, levelsAtEntry: levelsAtEntry });
         wallFloors.push(floor);
         stoppedEarly = true;
@@ -434,8 +453,9 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
         track(floor, farm, true);
         const farmReward = farm.status === 'cleared' ? farm.killGoldTotal + farm.spiritGold + clearBonus(balance, farm.killGoldTotal, false) : failKillGold(balance, farm.tag, farm.killGoldTotal + farm.spiritGold);
         const cg = farm.status === 'cleared' ? comboGold(balance, farmReward, farm.maxCombo) : 0;
-        gold += farmReward + cg;
-        goldEarned += farmReward + cg;
+        gold += rg(farmReward + cg);
+        goldEarned += rg(farmReward + cg);
+        if (gold > goldPeak) goldPeak = gold;
         bucketOf(floor).replay += farmReward;
         bucketOf(floor).combo += cg;
         comboByTag[farm.tag] += cg;
@@ -448,6 +468,14 @@ export function runOneProgression(env, player, strategy, seed, { itemPolicy = 'n
     reachedFloor: floor - 1,
     farmRuns,
     cumulativeTimeMin: cumulativeTimeSec / 60,
+    cumulativeTimeSec,
+    stoneDays,
+    goldPeak,
+    startLevels,
+    maxHitByFloor,
+    stoppedByPolicy,
+    ...(rebirth ? { spiritProg: sp } : {}), // 다음 판이 이어 쓴다
+    runBest: floor, // 게임 bestFloor와 같은 뜻(= 다음에 깰 층, 50연패면 막힌 층)
     retriesByFloor,
     wallFloors,
     stoppedEarly,

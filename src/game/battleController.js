@@ -16,7 +16,7 @@ import { shouldStartTutorial } from '../tutorial/tutorial.js';
 // 그 자리를 바로 고친다 - BattleState.applyGemClear는 towersData를 그대로 읽으므로 전투
 // 중에도 즉시 반영된다(src/battle/battleState.js 쪽 설명 참고).
 export class BattleController {
-  constructor({ balance, enemies, obstacles, floorsData, towersBaseData, battleConfig, itemsConfig, shopConfig = null, mineConfig = null, spiritsConfig = null, onBattleStateChanged }) {
+  constructor({ balance, enemies, obstacles, floorsData, towersBaseData, battleConfig, itemsConfig, shopConfig = null, mineConfig = null, spiritsConfig = null, rebirthConfig = null, onBattleStateChanged }) {
     this.balance = balance;
     this.enemies = enemies;
     this.obstacles = obstacles;
@@ -28,10 +28,12 @@ export class BattleController {
     // 층이 바뀔 때마다(클리어/재도전/dev 이동) 새 BattleState를 만든다 - PuzzleBattleBridge가
     // 계속 그 최신 인스턴스에 쏘도록 main.js가 이 콜백으로 자기 참조를 갈아 끼운다.
     this.onBattleStateChanged = onBattleStateChanged;
+    // 환생(config/rebirth.json) - enabled일 때만 블록을 만들고 특성 배율이 붙는다(꺼져 있으면 배율 1 = 예전 그대로).
+    playerState.initRebirth(rebirthConfig);
 
     this.towersData = towersBaseData.map((tower, i) => ({
       ...tower,
-      stats: { ...tower.stats, attack: towerAttack(balance, playerState.towerLevel(i)) },
+      stats: { ...tower.stats, attack: this._atk(playerState.towerLevel(i)) },
     }));
 
     // 하단 아이템(config/items.json) - 없으면 아이템 기능 없음. gameState는 main.js가 퍼즐 보드를
@@ -68,12 +70,13 @@ export class BattleController {
     this.practice = practice;
     this.comp = comp;
     const base = { emptySpawn: this.balance.floorShape.emptySpawn, emptySpawnCooldown: this.balance.floorShape.emptySpawnCooldown, packGap: this.balance.floorShape.pack?.gap };
+    this.mods = playerState.rebirthMods(!!comp); // 환생 특성 배율 - 경쟁 모드는 전부 1
     let floor, resolvedFloor;
     if (comp) {
       ({ floor, resolved: resolvedFloor } = endlessFloor({ balance: this.balance, enemies: this.enemies, obstacles: this.obstacles }, comp.cfg, comp.seed, base));
     } else {
       floor = getFloor(this.balance, this.enemies, this.obstacles, this.floorsData, floorNumber);
-      resolvedFloor = { ...base, wallHp: floor.wallHp, interval: floor.spawnInterval, spawnAt: floor.spawnAt, spawns: resolveFloorSpawns(this.balance, this.enemies, floor) };
+      resolvedFloor = { ...base, wallHp: this.mods.wall === 1 ? floor.wallHp : Math.round(floor.wallHp * this.mods.wall), interval: floor.spawnInterval, spawnAt: floor.spawnAt, spawns: resolveFloorSpawns(this.balance, this.enemies, floor) };
     }
     this.currentFloor = floor;
     this.floorTag = comp ? 'comp' : floor.tag;
@@ -122,7 +125,7 @@ export class BattleController {
     const cfg = this.spiritsConfig;
     if (!cfg || shouldStartTutorial(playerState.tutorial, this.floor)) return;
     const inv = playerState.inventory;
-    this._spirits = battleSpirits(cfg, inv.spiritSlots(), inv.data.perm.spirits, this.towersData.map((t) => t.color));
+    this._spirits = battleSpirits(cfg, inv.spiritSlots(), inv.data.perm.spirits, this.towersData.map((t) => t.color), this.mods.spirit);
     this.battleState.setSpirits(this._spirits, { roles: cfg.roles, rng: createRng(this.floor * 7919 + 13) });
     // 퍼즐 쪽 보조(시계태엽·해체·물감) - 이 층의 보드에 건다. 정령이 하나도 없으면 부르지 않는다(보드는 기존과 같다).
     if (this.battleState.spirits || this.gameState?.board.bombTimerPlus || this.gameState?.board.paint) {
@@ -212,12 +215,15 @@ export class BattleController {
   }
 
   _applyClearReward() {
+    // 골드 첫 클리어는 이번 판 기준(환생), 보스 아이템·정령·광맥은 계정 기준(bestFloor). 환생이 꺼져 있으면 둘이 같다.
     const isFirstClear = playerState.isFirstClearOf(this.floor);
-    const baseBonus = clearBonus(this.balance, this._killGoldBase, isFirstClear);
-    const bonusGold = baseBonus * this.goldMul;
+    const goldFirst = playerState.isRunFirstClearOf(this.floor);
+    const baseBonus = clearBonus(this.balance, this._killGoldBase, goldFirst);
+    // 환생 황금의 기억은 황금 주화 배율 뒤에 곱한다(시뮬 t4 rg와 같게 반올림).
+    const bonusGold = this._rbGold(baseBonus * this.goldMul);
     // 콤보 골드 보너스 - 골드 배율 전 클리어 골드 기준(시뮬 A줄과 같게). 이어하기 전후 모두 같은 보드라 maxComboStreak가 큰 값.
     const maxCombo = this.gameState?.maxComboStreak ?? 0;
-    const comboGold = comboGoldBonus(this.balance, this._killGoldBase + baseBonus, maxCombo);
+    const comboGold = this._rbGold(comboGoldBonus(this.balance, this._killGoldBase + baseBonus, maxCombo));
     // 진 판 몫만 미리 줬으면(failGoldMul < 1) 남은 처치 골드도 여기서 - 클리어 판은 처치 골드 전부.
     playerState.addGold(bonusGold + comboGold + this.killGoldThisFloor - this._killGoldPaid);
     this._killGoldPaid = this.killGoldThisFloor;
@@ -231,7 +237,7 @@ export class BattleController {
     // 경쟁 모드(아직 없음): 판을 시작할 때 seasonId = rankingService.currentSeason().id를 판 상태에 저장해 두고,
     // 판이 끝날 때 rankingService.submit('comp', { value: 판 점수, floor, at, seasonId })로 그 시즌에 넣는다(docs/ranking.md 5-1).
     // grant = 보스 첫 처치 보상 delta(획득 팝업용, 없으면 null).
-    this.lastClearReward = { floor: this.floor, firstClearMul: isFirstClear ? 1 + this.balance.economy.clearBonusMul : null, killGold: this.killGoldThisFloor, bonusGold, comboGold, maxCombo, comboFull: maxCombo >= (this.balance.economy.comboGold?.comboCap ?? Infinity), total: this.killGoldThisFloor + bonusGold + comboGold, items, mineOpened, grant: isFirstClear ? this._lastBossGrant : null, spirit };
+    this.lastClearReward = { floor: this.floor, firstClearMul: goldFirst ? 1 + this.balance.economy.clearBonusMul : null, killGold: this.killGoldThisFloor, bonusGold, comboGold, maxCombo, comboFull: maxCombo >= (this.balance.economy.comboGold?.comboCap ?? Infinity), total: this.killGoldThisFloor + bonusGold + comboGold, items, mineOpened, grant: isFirstClear ? this._lastBossGrant : null, spirit };
   }
 
   // 보스층 첫 클리어 = 서로 다른 무작위 아이템(층 번호 seed - 같은 층이면 같은 보상). 20층(설정값) 첫 클리어 = 4번째 슬롯.
@@ -304,6 +310,8 @@ export class BattleController {
         this._wealthCarry = extra - whole;
         gold += whole;
       }
+      gold = this._rbGold(gold); // 환생 황금의 기억 - 황금 주화·재물 정령 뒤
+
       this._killGoldBase += event.gold;
       this.killGoldThisFloor += gold;
       // 지갑에는 "지면 받는 몫"까지만 바로 넣는다(failGoldMul 1이면 처치 골드 전부 = 예전과 같음).
@@ -311,6 +319,42 @@ export class BattleController {
       playerState.addGold(paid - this._killGoldPaid);
       this._killGoldPaid = paid;
     }
+  }
+
+  // 탑 공격력 = 레벨 공격력 x 환생 수호의 맹세(경쟁 모드는 _resetBattleState가 따로 계산).
+  _atk(level) {
+    return towerAttack(this.balance, level) * playerState.rebirthMods().atk;
+  }
+
+  _rbGold(x) {
+    const m = this.mods?.gold ?? 1;
+    return m === 1 ? x : Math.round(x * m);
+  }
+
+  // 환생(docs/rebirth.md) - 전투 중·결과 팝업 중(층을 시작했음)·경쟁·연습 판에는 못 한다. opts = { fromFloor1 }.
+  // data = { balance, enemies, obstacles, floorsData }는 이 컨트롤러가 가진 것. 지표 이벤트 rebirth는 main.js(rebirthUi onDone)가 metrics.rebirth로 보낸다.
+  // 환생을 못 하는 이유(C의 확인 팝업 문구용) 또는 null: off | in_battle | below_unlock | below_previous_best.
+  rebirthBlock() {
+    if (!playerState.rebirthOn) return 'off';
+    if (this._floorStarted || this.comp || this.practice) return 'in_battle';
+    return playerState.rebirthBlock();
+  }
+
+  rebirth(opts) {
+    const block = this.rebirthBlock();
+    if (block) return { ok: false, reason: block };
+    const r = playerState.rebirthNow({ balance: this.balance, enemies: this.enemies, obstacles: this.obstacles, floorsData: this.floorsData }, opts);
+    if (!r.ok) return r;
+    for (let i = 0; i < this.towersData.length; i++) this.towersData[i].stats.attack = this._atk(playerState.towerLevel(i));
+    this._resetBattleState(playerState.floor);
+    return r;
+  }
+
+  // 특성 사기 - 공격력 배율이 바뀌므로 탑 공격력을 다시 계산한다(전투 중에도 바로 반영).
+  buyRebirthPerk(id) {
+    const r = playerState.buyRebirthPerk(id);
+    if (r.ok) for (let i = 0; i < this.towersData.length; i++) this.towersData[i].stats.attack = this._atk(playerState.towerLevel(i));
+    return r;
   }
 
   // 클리어 팝업의 "다음 층" - 보상은 이미 _applyClearReward()가 지급했으니 여기선 그냥 진행.
@@ -331,7 +375,7 @@ export class BattleController {
   tryLevelUpTower(index) {
     if (this.comp) return false; // 경쟁 모드는 레벨 고정
     const ok = playerState.tryLevelUpTower(this.balance, index);
-    if (ok) this.towersData[index].stats.attack = towerAttack(this.balance, playerState.towerLevel(index));
+    if (ok) this.towersData[index].stats.attack = this._atk(playerState.towerLevel(index));
     return ok;
   }
 
@@ -339,7 +383,7 @@ export class BattleController {
   maxLevelUpTower(index) {
     if (this.comp) return false; // 경쟁 모드는 레벨 고정
     const ok = playerState.levelUpTowerMax(this.balance, index);
-    if (ok) this.towersData[index].stats.attack = towerAttack(this.balance, playerState.towerLevel(index));
+    if (ok) this.towersData[index].stats.attack = this._atk(playerState.towerLevel(index));
     return ok;
   }
 
@@ -347,7 +391,7 @@ export class BattleController {
   levelUpAllEven() {
     if (this.comp) return false; // 경쟁 모드는 레벨 고정
     const ok = playerState.levelUpAllEven(this.balance);
-    if (ok) for (let i = 0; i < this.towersData.length; i++) this.towersData[i].stats.attack = towerAttack(this.balance, playerState.towerLevel(i));
+    if (ok) for (let i = 0; i < this.towersData.length; i++) this.towersData[i].stats.attack = this._atk(playerState.towerLevel(i));
     return ok;
   }
 
@@ -355,6 +399,7 @@ export class BattleController {
   devSetFloor(floorNumber) {
     playerState.floor = Math.max(1, Math.floor(floorNumber));
     playerState.bestFloor = Math.max(playerState.bestFloor, playerState.floor);
+    if (playerState.rebirthOn) playerState.rebirth.runBest = Math.max(playerState.rebirth.runBest, playerState.floor);
     playerState.save();
     if (this.itemsConfig) playerState.initItems(this.itemsConfig);
     this._resetBattleState(playerState.floor);
@@ -390,7 +435,7 @@ export class BattleController {
     const clamped = Math.max(1, Math.min(this.balance.tower.maxLevel, Math.floor(level)));
     for (let i = 0; i < playerState.towerLevels.length; i++) {
       playerState.towerLevels[i] = clamped;
-      this.towersData[i].stats.attack = towerAttack(this.balance, clamped);
+      this.towersData[i].stats.attack = this._atk(clamped);
     }
     playerState.save();
   }

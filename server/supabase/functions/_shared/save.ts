@@ -3,6 +3,7 @@ import { fail, must } from "./result.ts";
 import { submitNormal } from "./ranking.ts";
 import products from "./products.json" with { type: "json" };
 import { appBuildOf } from "./app_update.ts";
+import { rebirthCheck, rebirthOf } from "./rebirth.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -52,8 +53,9 @@ export async function savePut(db: Db, uid: string, body: Record<string, unknown>
     (rank != null && (typeof rank !== "object" || Array.isArray(rank)))
   ) return fail("badRequest");
   const player = must(await db.from("players").select("platform").eq("id", uid).maybeSingle()) as { platform: string | null } | null;
-  const res = must(await db.rpc("save_put", {
-    p_player: uid, p_base_rev: baseRev, p_data: data, p_device: deviceId ?? null, p_platform: player?.platform ?? null,
+  const checked = await rebirthGate(db, uid, data as Record<string, unknown>, force === true);
+  const res = "reject" in checked ? checked.reject : must(await db.rpc("save_put", {
+    p_player: uid, p_base_rev: baseRev, p_data: checked.data, p_device: deviceId ?? null, p_platform: player?.platform ?? null,
     p_app: appVersion ?? null, p_force: force === true, p_dia_by_key: DIA_BY_KEY,
     p_reason: reason ?? null, p_local_rev: localRev ?? null,
   })) as Record<string, unknown>;
@@ -69,4 +71,27 @@ export async function savePut(db: Db, uid: string, body: Record<string, unknown>
     return { ...res, rank: r.ok ? { ok: true } : { ok: false, reason: r.reason } };
   }
   return res;
+}
+
+// 환생 블록(docs/rebirth.md 8장). 스위치가 꺼진 지금은 블록이 없어 그대로 통과.
+// - 요청에 블록이 없고 서버에 있으면 서버 블록을 넣어 저장한다(구버전 앱은 모르는 키를 빼고 올린다 - 환생 기록이 지워지지 않게).
+// - 있으면 서버 블록과 비교(_shared/rebirth.ts). 실패는 server_log(save-put warn, kind rebirth)에 남기고 저장 거부:
+//   count가 줄었으면 충돌(다음 시작 때 충돌 화면 - 서버 쪽 고르기 또는 이 기기 force), 나머지는 reason 'rebirth'(기기는 dirty로 남김).
+//   force(충돌 화면에서 이 기기를 고름)의 count 감소는 로그만 남기고 통과 - 막으면 그 기기는 영영 못 올린다(이전 save는 overwrite 백업).
+// shortcut: 서버 블록을 save_put 잠금 밖에서 읽는다 - force 두 개가 동시에 오면 비교가 한 박자 늦을 수 있다. 일반 put은 rev 검사가 막는다.
+async function rebirthGate(db: Db, uid: string, data: Record<string, unknown>, force: boolean):
+  Promise<{ data: Record<string, unknown> } | { reject: Record<string, unknown> }> {
+  const prev = must(await db.rpc("save_rebirth", { p_player: uid })) as unknown;
+  if (data.rebirth === undefined) return { data: prev == null ? data : { ...data, rebirth: prev } };
+  const from = rebirthOf(prev), to = rebirthOf(data.rebirth);
+  const why = rebirthCheck(from, to, typeof data.bestFloor === "number" ? data.bestFloor : 0);
+  if (!why) return { data };
+  must(await db.from("server_log").insert({ source: "save-put", level: "warn", body: {
+    uid, kind: "rebirth", why, force, bestFloor: data.bestFloor ?? null,
+    from: { count: from.count, stonesTotal: from.stonesTotal }, to: { count: to.count, stonesTotal: to.stonesTotal, perks: to.perks } } }));
+  if (why === "count" && force) return { data };
+  if (why !== "count") return { reject: fail("rebirth") };
+  // save_put 충돌과 같은 모양(appBuild는 savePut의 충돌 처리가 붙인다).
+  const s = must(await db.from("saves").select("rev, summary, updated_at, device_id, platform").eq("player_id", uid).maybeSingle()) as SaveRow;
+  return { reject: { ok: false, reason: "conflict", server: { rev: Number(s.rev), summary: s.summary, updatedAt: ms(s.updated_at), deviceId: s.device_id, platform: s.platform } } };
 }

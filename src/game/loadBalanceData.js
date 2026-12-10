@@ -9,7 +9,7 @@ async function fetchJson(path) {
 
 export async function loadBalanceData() {
   try {
-    const [balance, enemies, obstacles, floorsData, items, shopCfg, products, ranking, mine, spirits, missions] = await Promise.all([
+    const [balance, enemies, obstacles, floorsData, items, shopCfg, products, ranking, mine, spirits, missions, rebirth] = await Promise.all([
       fetchJson('config/balance.json'),
       fetchJson('config/enemies.json'),
       fetchJson('config/obstacles.json'),
@@ -27,9 +27,11 @@ export async function loadBalanceData() {
       fetchJson('config/spirits.json').catch(() => null),
       // 임무·업적(config/missions.json)도 없으면 임무만 없다.
       fetchJson('config/missions.json').catch(() => null),
+      // 환생(config/rebirth.json, docs/rebirth.md) - enabled false면 게임에 아무 효과 없음. 없으면 환생 없음.
+      fetchJson('config/rebirth.json').catch(() => null),
     ]);
     const shop = shopCfg && products ? { ...shopCfg, products } : null;
-    return { balance, enemies, obstacles, floorsData, items, shop, ranking, mine, spirits, missions };
+    return { balance, enemies, obstacles, floorsData, items, shop, ranking, mine, spirits, missions, rebirth };
   } catch {
     return null;
   }

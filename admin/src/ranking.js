@@ -21,7 +21,7 @@ function prep(rows, floorKey, atKey) {
     const sec = (Date.parse(r[atKey]) - Date.parse(p.created_at)) / 1000;
     const floor = r[floorKey];
     const s = one(p.saves)?.summary ?? {};
-    return { ...r, p, rank: i + 1, sec, perFloor: floor > 0 ? sec / floor : null, towerSum: s.towerSum, diamonds: s.diamonds, gold: s.gold };
+    return { ...r, p, rank: i + 1, sec, perFloor: floor > 0 ? sec / floor : null, towerSum: s.towerSum, diamonds: s.diamonds, gold: s.gold, rebirths: s.rebirths ?? 0 };
   });
 }
 
@@ -34,6 +34,7 @@ const tail = [
   { key: 'sec', label: '가입→도달', num: true, fmt: dur },
   { key: 'state', label: '상태', fmt: (_, r) => state(r.p), sort: (r) => (r.p.banned ? 2 : 0) + (r.p.rank_hidden ? 1 : 0) },
   { key: 'towerSum', label: '탑 합', num: true },
+  { key: 'rebirths', label: '환생', num: true },
   { key: 'diamonds', label: '다이아', num: true, fmt: num },
   { key: 'gold', label: '골드', num: true, fmt: num },
   { key: 'plat', label: '플랫폼', fmt: (_, r) => `${r.p.platform ?? ''} ${r.p.app_version ?? ''}`, sort: (r) => r.p.platform },

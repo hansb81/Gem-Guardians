@@ -109,6 +109,8 @@
     "replayClearMul": 0.3,
     "failGoldMul": 1.0,
     "failGoldScope": "all",
+    "goldGrowthStopFloor": null,
+    "_docGoldGrowthStopFloor": "환생(docs/rebirth.md 7장): 값이 있으면 그 층 뒤 처치·클리어 골드와 아이템 가격 기준(일반층 보상)의 골드 배율이 그 층 값에서 멈춘다(floorGen.js scaling goldMul). null = 꺼짐(지금 게임 그대로).",
     "_docFailGold": "출시 뒤 조정용, 지금 효과 없음(1.0). v13-sw: 진 판의 처치 골드 = floor(처치 골드 x failGoldMul), 클리어 판은 그대로. failGoldScope = all(모든 층) | boss(보스층만). 게임은 진 판 몫만 바로 주고 나머지는 클리어할 때 준다(economy.js failKillGold).",
     "comboGold": {
       "maxPct": 0.05,

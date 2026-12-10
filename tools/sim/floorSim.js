@@ -55,6 +55,9 @@ export function runFloorAttempt({
   spiritSlots = simRules.spirits,
   // 시작 부스터(v13-6 T9): [{ special, count }] - 게임(BattleController.beginFloor -> ItemController.applyStarterSpecials)처럼 보드 준비 뒤 placeStarterSpecials.
   starterSpecials = null,
+  // 환생 특성(T-rebirth): 성벽 최대 HP 배율, 정령 효과 배율. 기본 1 = 예전 그대로. 공격력은 attackMul.
+  wallMul = 1,
+  spiritMul = 1,
 }) {
   const ew = endless ? endlessFloor({ balance, enemies, obstacles }, endless.cfg, endless.seed) : null;
   const floor = ew ? ew.floor : getFloor(balance, enemies, obstacles, floorsData, floorNumber);
@@ -70,7 +73,7 @@ export function runFloorAttempt({
   // 게임(BattleController._resetBattleState)과 같은 필드. emptySpawn만 옵션으로 덮어쓸 수 있다.
   const resolvedFloor = {
     ...(ew ? ew.resolved : {}),
-    wallHp: floor.wallHp, interval: floor.spawnInterval, spawnAt: ew ? ew.resolved.spawnAt : floor.spawnAt, spawns,
+    wallHp: wallMul === 1 ? floor.wallHp : Math.round(floor.wallHp * wallMul), interval: floor.spawnInterval, spawnAt: ew ? ew.resolved.spawnAt : floor.spawnAt, spawns,
     emptySpawn: emptySpawn ?? balance.floorShape.emptySpawn, emptySpawnCooldown: balance.floorShape.emptySpawnCooldown, packGap: balance.floorShape.pack?.gap,
   };
   const score = endless ? createScore(endless.cfg, enemies) : null;
@@ -89,7 +92,7 @@ export function runFloorAttempt({
   const battleState = new BattleState({ towersData, resolvedFloor, battleConfig });
   // 정령(--spirits): 게임(BattleController.beginFloor)과 같은 주입. 경쟁 모드(endless)는 정령 없음.
   const spiritsConfig = simRules.spiritsConfig;
-  const spiritList = spiritSlots && !endless ? battleSpirits(spiritsConfig, spiritSlots.map((s) => s?.id ?? null), Object.fromEntries(spiritSlots.filter(Boolean).map((s) => [s.id, s])), towersData.map((t) => t.color)) : null;
+  const spiritList = spiritSlots && !endless ? battleSpirits(spiritsConfig, spiritSlots.map((s) => s?.id ?? null), Object.fromEntries(spiritSlots.filter(Boolean).map((s) => [s.id, s])), towersData.map((t) => t.color), spiritMul) : null;
   if (spiritList) battleState.setSpirits(spiritList, { roles: spiritsConfig.roles, rng: createRng(deriveSeed(seed, floorNumber, 3)) });
   const obstaclesConfigForBoard = obstaclesEnabled ? obstacles : undefined;
   const floorObstacles = obstaclesEnabled ? floor.obstacles : null;
@@ -134,6 +137,7 @@ export function runFloorAttempt({
   {
     const origDamage = battleState._damageEnemy.bind(battleState);
     battleState._damageEnemy = (target, damage, fields, sourceTower) => {
+      if (damage > maxHit) maxHit = damage;
       const over = damage - Math.max(0, target.currentHealth);
       if (over > 0) {
         const k = fields?.source ?? 'basic';
@@ -142,6 +146,7 @@ export function runFloorAttempt({
       return origDamage(target, damage, fields, sourceTower);
     };
   }
+  let maxHit = 0; // 한 번에 준 가장 큰 피해(방어 뒤, T-rebirth 숫자 크기)
   const hasAlive = () => battleState.enemies.some((e) => e.state === 'alive');
   let emptySpawns = 0; // 즉시 등장(_pullSpawn)으로 앞당겨 등장시킨 횟수
   {
@@ -407,6 +412,7 @@ export function runFloorAttempt({
     swapsDuringAnim,
     continueUsed,
     maxCombo,
+    maxHit,
     stats: bridge.stats,
     wave: battleState.wave,
     score: score ? score.total : null,

@@ -26,6 +26,7 @@ const TEST_MODULES = {
   t9: () => import('./tests/t9.js'), // v13-6 아이템 하나씩 쓸모 - all에는 안 넣음(--itemset=none,scythe_h,...)
   t10: () => import('./tests/t10.js'), // v13-sw 벽 층 구매 가치 - all에는 안 넣음(--wallfloors=30,60,90)
   t11: () => import('./tests/t11.js'), // 업적 도달 시점(docs/missions.md v1.2, 요청서 T9) - all에는 안 넣음(--floors=1-300)
+  trebirth: () => import('./tests/trebirth.js'), // 환생 루프(docs/rebirth.md 11장) - all에는 안 넣음(--rebirthPolicy, --perkrule, --rebirthEnd, --seedlist)
 };
 
 async function main() {
@@ -79,6 +80,11 @@ async function main() {
     spiritStats: args.spiritstats, // --spiritstats=on(v13-8): T4 정령 골드 효율·레벨업 멈춘 이유 csv(t4spiriteff, t4spiritstat). 기본 off = 기존 출력 그대로
     stonesPerDay: args.stonesPerDay, // --stonesPerDay: 하루 정령석 수입(T4 정령 진행, 0 = 없음)
     comboSeek: !!args.comboseek, // T11 머리말 표시용(봇 동작은 simRules.comboSeek)
+    rebirthPolicy: args.rebirthPolicy,
+    perkRule: args.perkrule,
+    rebirthEnd: args.rebirthEnd,
+    seedList: args.seedlist,
+    giveUp: args.giveUp, // --giveUp=N(T-rebirth): 환생할 수 있는 층에서 N연패면 그 판 끝(기본 50 = HARD_STOP_RETRIES)
     emptySpawn: args.emptySpawn ?? configs.balance.floorShape.emptySpawn ?? 'off', // 빈 전장 즉시 등장: 기본 = balance.json floorShape.emptySpawn(게임 그대로), --emptySpawn=off|on|predict로 덮어쓰기
   };
   const dateTag = todayTag();

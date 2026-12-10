@@ -20,6 +20,54 @@
       "h": 16,
       "use": "정령석 재화 아이콘"
     },
+    "rebirth/stone.png": {
+      "w": 8,
+      "h": 8,
+      "use": "환생석(흰 룬 돌 + 금 고리) x2 = 16 - 특성 비용 버튼, 입구 버튼 글자 앞"
+    },
+    "rebirth/stone_12.png": {
+      "w": 12,
+      "h": 12,
+      "use": "환생석 큰 것 - 특성 팝업 머리 x2 = 24, 확인 팝업 받을 환생석 x3 = 36"
+    },
+    "rebirth/keep_item.png": {
+      "w": 16,
+      "h": 16,
+      "use": "확인 팝업 남는 것 · 아이템 x2 = 32"
+    },
+    "rebirth/perk_atk.png": {
+      "w": 16,
+      "h": 16,
+      "use": "환생 특성 아이콘 수호의 맹세 x3 = 48 - 특성 팝업 줄 왼쪽"
+    },
+    "rebirth/perk_gold.png": {
+      "w": 16,
+      "h": 16,
+      "use": "환생 특성 아이콘 황금의 기억 x3 = 48 - 특성 팝업 줄 왼쪽"
+    },
+    "rebirth/perk_start.png": {
+      "w": 16,
+      "h": 16,
+      "use": "환생 특성 아이콘 귀환의 길 x3 = 48 - 특성 팝업 줄 왼쪽"
+    },
+    "rebirth/perk_wall.png": {
+      "w": 16,
+      "h": 16,
+      "use": "환생 특성 아이콘 성벽 축복 x3 = 48 - 특성 팝업 줄 왼쪽"
+    },
+    "rebirth/perk_spirit.png": {
+      "w": 16,
+      "h": 16,
+      "use": "환생 특성 아이콘 정령 공명 x3 = 48 - 특성 팝업 줄 왼쪽"
+    },
+    "rebirth/fx_sparkle.png": {
+      "w": 20,
+      "h": 5,
+      "use": "환생 연출 빛 조각 - 5x5 4프레임 가로, 90ms, x3",
+      "frames": 4,
+      "frameW": 5,
+      "frameMs": 90
+    },
     "icons/wall.png": {
       "w": 16,
       "h": 16,

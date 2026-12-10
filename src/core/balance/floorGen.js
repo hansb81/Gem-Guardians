@@ -31,8 +31,14 @@ function scaling(B, f) {
     wallDmgMul: rdec(wallDmgRaw(B, f), 4),
     speedMul: rdec(Math.min(s.speedCap, 1 + s.speedPerFloor * (f - 1)), 4),
     defAdd: Math.floor((f - 1) / s.defEvery),
-    goldMul: rdec(s.goldGrowth ** (f - 1), 4),
+    goldMul: rdec(s.goldGrowth ** (goldFloor(B, f) - 1), 4),
   };
+}
+
+// 골드 배율에 쓰는 층: economy.goldGrowthStopFloor(null = 꺼짐)가 있으면 그 층에서 멈춘다(환생, docs/rebirth.md 7장).
+function goldFloor(B, f) {
+  const stop = B.economy?.goldGrowthStopFloor;
+  return stop != null && f > stop ? stop : f;
 }
 
 // 적 HP 층 배율(반올림 전, 일반·엘리트·보스 공통). 200층까지 hpGrowth^(f-1), 201층부터는 200층 누적에 scaling.hpGrowthAfter200(없으면 hpGrowth)을 층마다 곱한다(v13-9b).
