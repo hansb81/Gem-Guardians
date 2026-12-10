@@ -46,6 +46,8 @@ export class SkillFx {
     this._lastNow = null;
     this._seq = 0;
     this.trackWidth = 0;
+    this.castStartMs = {}; // 색 -> 그 색 수호자가 시전을 시작한 now(guardianCast.js). 대폭발은 다섯 색 모두.
+    this.cutin = null; // 궁극기·대폭발 컷인 { startMs, skill, color } - battleRenderer가 그리고 일시정지·결과창에서 지운다.
   }
 
   // 적마다 한 번만 만드는 렌더 상태. _drawEnemies가 위치를 매 프레임 덮어쓴다.
@@ -125,7 +127,7 @@ export class SkillFx {
       if (this._seen.has(event)) continue;
       if (event.type === 'skillCast') {
         this._seen.add(event);
-        this._startCast(bs, event, track, man, anims, now);
+        this._startCast(bs, event, track, man, anims, now, assets?.castManifest);
       } else if (event.type === 'effectImmune') {
         this._seen.add(event);
         const e = bs.enemies.find((x) => x.id === event.enemyId);
@@ -142,7 +144,16 @@ export class SkillFx {
     this._updateStatus(bs, man, now, dtMs, scale, particles);
   }
 
-  _startCast(bs, event, track, man, anims, now) {
+  // cast = 수호자 시전 manifest - 있으면 적 쪽 연출(=명중)을 timing.skillFxDelayMs 뒤로 민다(구슬이 오른 뒤 떨어짐).
+  _startCast(bs, event, track, man, anims, now, cast) {
+    for (const c of event.color ? [event.color] : COLORS) this.castStartMs[c] = now;
+    // 궁극기·대폭발: 컷인이 빠지는 순간 명중(ultimateHitDelayMs). 컷인 중 궁극기 = 새 컷인 생략, 대폭발 = 대폭발로 교체.
+    const ult = !!cast?.cutin?.skills?.includes(event.skill);
+    const at = now + ((ult ? cast.timing.ultimateHitDelayMs : cast?.timing?.skillFxDelayMs) ?? 0);
+    const cut = this.cutin;
+    if (ult && (!cut || now - cut.startMs >= cast.timing.ultimateCutinMs || (event.skill === 'color_color' && cut.skill !== 'color_color'))) {
+      this.cutin = { startMs: now, skill: event.skill, color: event.color };
+    }
     const skill = man?.skills?.[event.skill];
     const resolveAll = () => {
       for (const id of event.targets) this._resolve(bs, event, id, now);
@@ -153,7 +164,7 @@ export class SkillFx {
     }
     const color = event.color;
     const byId = (id) => bs.enemies.find((x) => x.id === id);
-    const base = { id: event.castId, event, startMs: now, resolved: false };
+    const base = { id: event.castId, event, startMs: at, resolved: false };
 
     if (event.skill === 'line' || event.skill === 'bomb') {
       const anim = anims?.get(skill.anim.replace('{color}', color));
@@ -189,12 +200,12 @@ export class SkillFx {
       });
       this._fx.push({ ...base, kind: 'box', souls, speed: skill.speedPxPerSec, curve: skill.curve });
     } else if (event.skill === 'color') {
-      this._fx.push({ id: this._seq++, kind: 'flash', color: man.tint?.ramps?.[color]?.[3] ?? BONE, startMs: now, ms: skill.flashMs });
+      this._fx.push({ id: this._seq++, kind: 'flash', color: man.tint?.ramps?.[color]?.[3] ?? BONE, startMs: at, ms: skill.flashMs });
       for (const id of event.targets) {
         const e = byId(id);
-        if (e) this._addSprite('hit', color, e, now);
+        if (e) this._addSprite('hit', color, e, now, at - now);
       }
-      resolveAll();
+      this._fx.push({ ...base, kind: 'resolve' }); // 번쩍과 같은 순간에 명중
     } else if (event.skill === 'color_color') {
       const anim = anims?.get(skill.anim);
       if (!anim) {
@@ -213,7 +224,11 @@ export class SkillFx {
   // fx 1개 진행. false = 끝(리스트에서 제거).
   _step(fx, bs, track, man, anims, now, dtMs, scale, particles, shake) {
     const age = now - fx.startMs;
+    if (age < 0) return true; // 시전 지연 중
     switch (fx.kind) {
+      case 'resolve':
+        for (const id of fx.event.targets) this._resolve(bs, fx.event, id, now);
+        return false;
       case 'sprite':
         this._follow(fx, false);
         return age < 0 || frameAt(anims?.get(fx.key) ?? { frames: 0 }, age) >= 0;
@@ -336,6 +351,7 @@ export class SkillFx {
     ctx.imageSmoothingEnabled = false;
     for (const fx of this._fx) {
       const age = now - fx.startMs;
+      if (age < 0) continue; // 시전 지연 중
       if (fx.kind === 'flash') {
         ctx.globalAlpha = 0.5 * (1 - age / fx.ms);
         ctx.fillStyle = fx.color;

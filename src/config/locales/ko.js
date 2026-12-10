@@ -363,6 +363,12 @@ export const ko = {
       incredible: 'Incredible!',
     },
   },
+  // 궁극기·대폭발 컷인(src/render/guardianCast.js). 색 이름 = 그 색 수호자.
+  skillCast: {
+    ultimate: '궁극기',
+    bigBang: '대폭발',
+    color: { red: '화염', blue: '빙결', yellow: '번개', green: '가시덩굴', purple: '저주' },
+  },
   battle: {
     floor: '{floor}층',
     immune: '면역',

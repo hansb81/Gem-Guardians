@@ -357,6 +357,12 @@ export const ja = {
       incredible: 'Incredible!',
     },
   },
+  // 必殺技・ビッグバンのカットイン(src/render/guardianCast.js)。
+  skillCast: {
+    ultimate: '必殺技',
+    bigBang: 'ビッグバン',
+    color: { red: '業火', blue: '氷結', yellow: '雷鳴', green: '茨', purple: '呪い' },
+  },
   battle: {
     floor: '{floor}階',
     immune: '免疫',
