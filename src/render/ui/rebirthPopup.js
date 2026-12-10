@@ -233,9 +233,10 @@ function drawPerks(ctx, assets, L, v) {
 
 // 정비 팝업 입구 버튼(prepPopup이 부른다). glow = 지금 환생 가능 -> 금색 버튼 + 반짝이(상점 sparkle 그림, 상점과 같은 박자).
 export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm) {
-  const meta = nine(ctx, assets, glow ? 'buttons/btn_gold.png' : 'buttons/btn_secondary.png', r, glow ? C.title : HUD_CONFIG.popup.ghost);
+  // 지금 환생 못 함 = 특성 팝업을 여는 버튼 - 꺼진 것처럼 보이지 않게 회색(secondary) 대신 primary + "환생 특성".
+  const meta = nine(ctx, assets, glow ? 'buttons/btn_gold.png' : 'buttons/btn_primary.png', r, glow ? C.title : HUD_CONFIG.popup.ghost);
   ctx.font = getFontString(17, true);
-  const text = t('rebirth.btn');
+  const text = t(glow ? 'rebirth.btn' : 'rebirth.perksTitle');
   const w = 22 + 8 + ctx.measureText(text).width;
   const left = Math.round(r.x + r.width / 2 - w / 2);
   drawStone(ctx, assets, left + 11, r.y + r.height / 2, 16);
