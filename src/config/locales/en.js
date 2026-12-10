@@ -360,6 +360,12 @@ export const en = {
       incredible: 'Incredible!',
     },
   },
+  // Ultimate / Big Bang cut-in (src/render/guardianCast.js).
+  skillCast: {
+    ultimate: 'Ultimate',
+    bigBang: 'Big Bang',
+    color: { red: 'Blaze', blue: 'Frost', yellow: 'Thunder', green: 'Thorns', purple: 'Curse' },
+  },
   battle: {
     floor: 'Floor {floor}',
     immune: 'IMMUNE',

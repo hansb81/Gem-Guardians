@@ -10,6 +10,7 @@ import { getFontString } from '../config/fonts.js';
 import { pickSummonFrame } from '../battle/summon.js';
 import { ditherPattern, drawItemIconFallback } from './itemBarRenderer.js';
 import { SkillFx } from './skillFx.js';
+import { drawCastPose, drawCastBack, drawCastFront, drawCutin } from './guardianCast.js';
 import { MonsterFx, isBigMonster } from './monsterFx.js';
 import { WinterBattle } from './winterBattle.js';
 import { createRng } from '../core/rng.js';
@@ -294,6 +295,14 @@ export class BattleRenderer {
     this._drawEdgeFog(ctx, layout.bgRect); // 몬스터·이펙트 위 - 어둠 속에서 걸어 나온다
     this._drawEventOverlays(ctx, layout, battleState, assets);
     this._drawFloorStartBanner(ctx, layout.track, now);
+    // 궁극기·대폭발 컷인 - 일시정지·결과창(부활 팝업 포함)이 뜨면 바로 지운다. 전투는 멈추지 않는다.
+    if (paused || battleState.status !== 'active') this._skillFx.cutin = null;
+    else if (this._skillFx.cutin) {
+      drawCutin(ctx, assets, rect, this._skillFx.cutin, now, (color) => {
+        const i = towers.findIndex((tw) => tw.color === color);
+        return assets?.towerAnims?.get(lookAnimKey(assets.towerAnims, 'idle', color, lookGrade(hud?.towerLevels?.[i] ?? 0, hud?.towerLookTiers)));
+      });
+    }
     ctx.restore();
   }
 
@@ -845,7 +854,11 @@ export class BattleRenderer {
         // 있을 때만 쓰고, 없으면 attack 모드에서도 idle을 그린다(네온만 맥동, 몸은 안 움직임).
         // 레벨 등급 시트(guardianFx.lookAnimKey) - 공격 중에도 같은 등급. 프레임 수·타이밍은 시트 그대로.
         const attackKey = `tower_attack_${tower.color}`;
-        const isAttackAnim = anim.mode === 'attack' && assets?.towerAnims?.has(attackKey);
+        // 특수 잼 시전 중(guardianCast.js)이면 공격 프레임 대신 idle 시트로 만든 시전 포즈 - 투사체는 그대로 나간다.
+        const castEl = now - (this._skillFx.castStartMs[tower.color] ?? -Infinity);
+        const pose = assets?.castManifest?.pose;
+        const posing = !!pose && castEl < pose.frames * pose.frameMs;
+        const isAttackAnim = !posing && anim.mode === 'attack' && assets?.towerAnims?.has(attackKey);
         const grade = lookGrade(hud?.towerLevels?.[i] ?? 0, hud?.towerLookTiers);
         const animData = assets?.towerAnims?.get(lookAnimKey(assets?.towerAnims, isAttackAnim ? 'attack' : 'idle', tower.color, grade));
 
@@ -869,31 +882,36 @@ export class BattleRenderer {
           this._drawPlinth(ctx, assets, bg, tower.color, -frameW / 2, foot.y - frameH, scale);
           ctx.restore();
           if (tier) drawGuardianFxBehind(ctx, assets, tower.color, tier, x0, foot.y, s, fxT);
+          if (s) drawCastBack(ctx, assets, tower.color, castEl, x0, foot.y, s);
           ctx.save();
           ctx.translate(x0, 0);
           ctx.scale(-1, 1);
           // 시트에 drawScale이 있으면(수호자 20x26) 그 배율로, 없으면 높이를 칸에 맞춘다. 폭은 시트 비율대로.
           const drawH = animData.drawScale ? animData.frameH * animData.drawScale : frameH;
           const drawW = animData.frameW * (drawH / animData.frameH);
-          if (tier) drawGuardianOutline(ctx, assets, animData, tier, frame, -drawW / 2, foot.y - drawH, s, fxNow, i, isAttackAnim && frame === animData.fireFrame);
-          if (flash) {
-            ctx.shadowColor = '#ffe066';
-            ctx.shadowBlur = frameW * 0.6;
+          if (!(posing && drawCastPose(ctx, assets, animData, tower.color, castEl, foot.y, tier, i, fxNow, (c, x, y, k) => this._drawGuardianHat(c, tower.color, x, y, k)))) {
+            if (tier) drawGuardianOutline(ctx, assets, animData, tier, frame, -drawW / 2, foot.y - drawH, s, fxNow, i, isAttackAnim && frame === animData.fireFrame);
+            if (flash) {
+              ctx.shadowColor = '#ffe066';
+              ctx.shadowBlur = frameW * 0.6;
+            }
+            drawImageSnapped(ctx, 
+              animData.state.img,
+              frame * animData.frameW,
+              0,
+              animData.frameW,
+              animData.frameH,
+              -drawW / 2,
+              foot.y - drawH,
+              drawW,
+              drawH
+            );
+            if (animData.drawScale) this._drawGuardianHat(ctx, tower.color, -drawW / 2, foot.y - drawH, drawW / animData.frameW);
           }
-          drawImageSnapped(ctx, 
-            animData.state.img,
-            frame * animData.frameW,
-            0,
-            animData.frameW,
-            animData.frameH,
-            -drawW / 2,
-            foot.y - drawH,
-            drawW,
-            drawH
-          );
-          if (animData.drawScale) this._drawGuardianHat(ctx, tower.color, -drawW / 2, foot.y - drawH, drawW / animData.frameW);
           ctx.restore();
           if (tier) drawGuardianFxFront(ctx, assets, tower.color, tier, x0, foot.y, s, fxT);
+          // 구슬은 포즈가 끝난 뒤에도 잠깐 오른다 - 그사이 공격 시트로 바뀌어도 머리 위치는 idle 시트 기준.
+          if (s) drawCastFront(ctx, assets, isAttackAnim ? assets.towerAnims.get(lookAnimKey(assets.towerAnims, 'idle', tower.color, grade)) : animData, tower.color, castEl, x0, foot.y);
         } else {
           ctx.save();
           if (flash) {

@@ -1,0 +1,183 @@
+{
+  "version": 2,
+  "_doc": "수호자 특수 기술 시전 연출 C안 v2 - 캐릭터 그림 추가 없음. 기존 idle 시트(등급 시트 포함) 프레임 0을 사각형 몇 개로 잘라 그리며 좌표 이동 + 스케일로 포즈를 만든다. 좌표는 모두 원본(왼쪽 보는) 시트 px, 그릴 때 drawScale 곱하고 기존처럼 좌우 반전.",
+  "tint": {
+    "maskColors": [
+      "#221c2b",
+      "#3b3347",
+      "#655a74",
+      "#e8dcc0"
+    ],
+    "_": "마스크 시트는 assetLoader.tintSheet(img, maskColors, ramps[color])로 5색 캐시",
+    "ramps": {
+      "red": [
+        "#3a0814",
+        "#741426",
+        "#b82a3c",
+        "#ec6a6a"
+      ],
+      "blue": [
+        "#0c1838",
+        "#1c3a76",
+        "#386cbc",
+        "#8cc4ee"
+      ],
+      "yellow": [
+        "#3a2808",
+        "#7a5212",
+        "#c28a20",
+        "#f2d264"
+      ],
+      "green": [
+        "#0c2814",
+        "#1c5228",
+        "#3a8a3c",
+        "#9cd872"
+      ],
+      "purple": [
+        "#220e38",
+        "#48206e",
+        "#7a3cae",
+        "#c48ce6"
+      ]
+    }
+  },
+  "pose": {
+    "srcFrame": 0,
+    "frames": 6,
+    "frameMs": 70,
+    "staffRects": [
+      [
+        0,
+        0,
+        8,
+        7
+      ],
+      [
+        0,
+        7,
+        6,
+        19
+      ]
+    ],
+    "bodyRects": [
+      [
+        8,
+        0,
+        12,
+        7
+      ],
+      [
+        6,
+        7,
+        14,
+        19
+      ]
+    ],
+    "_rects": "[x, y, w, h] 원본 20x26 프레임 안. staffRects = 지팡이+앞손(이것만 이동), bodyRects = 나머지 몸. 둘을 합치면 프레임 전체(20x26)",
+    "staffUp": [
+      1,
+      3,
+      5,
+      5,
+      4,
+      2
+    ],
+    "staffFwd": [
+      0,
+      0,
+      0,
+      1,
+      1,
+      0
+    ],
+    "_staff": "지팡이 사각형을 위로 staffUp px, 적 쪽으로 staffFwd px (원본 좌표에선 x - staffFwd, 반전 후 오른쪽)",
+    "bodyScaleX": [
+      1.06,
+      1.0,
+      0.95,
+      0.97,
+      1.0,
+      1.0
+    ],
+    "bodyScaleY": [
+      0.94,
+      1.0,
+      1.06,
+      1.04,
+      1.0,
+      1.0
+    ],
+    "_scale": "몸+지팡이 전체를 발밑 가운데(프레임 하단 중앙) 기준으로 스케일. 웅크렸다(0) 펴며(2) 시전. 지팡이 이동은 스케일 안쪽 좌표",
+    "staffHeadBase": [
+      3,
+      1
+    ],
+    "_head": "지팡이 머리(왼쪽 보는 원본 좌표, 이동 전). 현재 = [3 - staffFwd, 1 - staffUp]",
+    "flashFrames": [
+      2
+    ],
+    "flashMs": 40,
+    "glowFromMs": 70,
+    "glowToMs": 330,
+    "glowStepMs": 40,
+    "burstAtMs": 140,
+    "orbAtMs": 210
+  },
+  "sigil": {
+    "sheet": "cast_sigil_mask.png",
+    "frameW": 34,
+    "frameH": 12,
+    "frames": 6,
+    "frameMs": 60,
+    "loop": false,
+    "anchor": [
+      17,
+      6
+    ],
+    "_anchor": "수호자 발밑 가운데. 수호자보다 먼저(뒤에) 그린다"
+  },
+  "orb": {
+    "sheet": "cast_orb_mask.png",
+    "frameW": 3,
+    "frameH": 14,
+    "frames": 2,
+    "frameMs": 60,
+    "loop": true,
+    "anchor": [
+      1,
+      1
+    ],
+    "riseMs": 260,
+    "_rise": "지팡이 머리에서 위로 y = head - (0.28*t + 6*(t/100)^2) 원본 px"
+  },
+  "burst": {
+    "reuse": "assets/guardians/fx/atk_cast5_{color}.png (21x21 3f 60ms, anchor 10,10)",
+    "atMs": 140
+  },
+  "timing": {
+    "skillFxDelayMs": 260,
+    "ultimateCutinMs": 700,
+    "ultimateHitDelayMs": 700
+  },
+  "cutin": {
+    "skills": [
+      "color",
+      "color_color"
+    ],
+    "bandH": 30,
+    "slideInMs": 120,
+    "holdUntilMs": 560,
+    "slideOutMs": 120,
+    "dimAlpha": 0.6,
+    "dimFadeMs": 80,
+    "bandY": 0.35,
+    "stripeGap": 9,
+    "stripeW": 3,
+    "stripeStepMs": 20,
+    "portraitY": 6,
+    "_layout": "dimFadeMs = 끝 무렵 어둡기 절반 구간, bandY = 띠 가운데의 전투 영역 높이 비율, 줄무늬 간격·굵기(원본 px)·1px 흐르는 주기, portraitY = 2배 초상에서 띠 위쪽에 오는 원본 y",
+    "portrait": "pose 프레임 3 모양(staffUp 5, staffFwd 1, 스케일 1.0)을 2배로, 원본 y 6부터 bandH/2 높이만 보이게 clip",
+    "colors": "띠 바탕 ramp[0], 위아래 1px ramp[2], 사선 줄무늬 ramp[1], 제목 #e8dcc0, 색 이름 ramp[3]. 대폭발은 줄무늬 5색"
+  }
+}
