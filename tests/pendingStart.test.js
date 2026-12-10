@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { net } from '../src/net/api.js';
 import { platform } from '../src/platform/index.js';
 import { storage } from '../src/platform/storage.js';
-import { startPendingPurchases } from '../src/shop/iap.js';
+import { startPendingPurchases, collectGrants, recoverOnShop } from '../src/shop/iap.js';
 
 function setup(netState) {
   Object.assign(net, { enabled: false, on: false, features: {}, hello: null, playerId: null }, netState);
@@ -54,4 +54,45 @@ test('시작 지연: hello가 끝나지 않아도 복구가 바로 끝난다(0�
   await startPendingPurchases(s.env, never).recovered;
   assert.ok(Date.now() - t0 < 1000);
   assert.equal(s.grants.length, 1);
+});
+
+// 2026-12-10 원스토어 웹 검증 실패: 복구가 서버 호출인 마켓(needsServer)은 로그인 전에 부르면 서버에 못 닿고 빈 목록으로 끝났다.
+test('needsServer(원스토어 웹): 복구는 hello(ready) 뒤에 - 그 전에는 서버를 부르지 않는다', async () => {
+  const s = setup({ enabled: true, on: false });
+  let asked = 0;
+  platform.iap.needsServer = true;
+  const inner = platform.iap.recoverPending;
+  platform.iap.recoverPending = (onGrant) => (asked++, inner(onGrant));
+  let helloDone;
+  const ready = new Promise((r) => (helloDone = r));
+  const { recovered } = startPendingPurchases(s.env, ready);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(asked, 0, 'hello 전에는 안 부름');
+  helloDone();
+  await recovered;
+  assert.equal(asked, 1);
+  assert.deepEqual(s.grants, ['dia.3:GPA.1']);
+  delete platform.iap.needsServer;
+});
+
+test('collectGrants: 새로 받은 주문의 delta만 모은다(이미 받은 주문 = delta null)', async () => {
+  const c = collectGrants(async (k) => (k === 'dup' ? { delta: null } : { delta: { diamonds: 60 } }));
+  await c.onGrant('dia.0', 'A');
+  await c.onGrant('dup', 'B');
+  assert.deepEqual(c.deltas, [{ diamonds: 60 }]);
+});
+
+test('recoverOnShop: 상점 진입 복구는 shopRecover 마켓만, 60초에 한 번', async () => {
+  const s = setup({ enabled: false });
+  let asked = 0;
+  platform.iap.recoverPending = async () => (asked++, []);
+  await recoverOnShop(s.env.onGrant, 1000);
+  assert.equal(asked, 0, 'shopRecover 없는 마켓은 안 부름');
+  platform.iap.shopRecover = true;
+  await recoverOnShop(s.env.onGrant, 2000);
+  await recoverOnShop(s.env.onGrant, 30000);
+  assert.equal(asked, 1, '60초 안에는 한 번');
+  await recoverOnShop(s.env.onGrant, 63000);
+  assert.equal(asked, 2);
+  delete platform.iap.shopRecover;
 });

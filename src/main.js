@@ -8,7 +8,7 @@ import { TitleScreen } from './render/titleScreen.js';
 import { MainMenuScreen } from './render/mainMenuScreen.js';
 import { ShopScreen } from './render/shopScreen.js';
 import { MineScreen } from './render/mineScreen.js';
-import { RewardPopup, rewardFromDelta } from './render/rewardPopup.js';
+import { RewardPopup, rewardFromDelta, mergeDeltas } from './render/rewardPopup.js';
 import { loadBattleData } from './game/loadBattleData.js';
 import { loadBalanceData } from './game/loadBalanceData.js';
 import { PuzzleBattleBridge } from './game/puzzleBattleBridge.js';
@@ -32,7 +32,7 @@ import { cycleFilter, resetFilter, dragList, scrollList } from './render/ui/spir
 import { Tutorial, shouldStartTutorial, completeTutorial } from './tutorial/tutorial.js';
 import { resolveFloorSpawns } from './core/balance/floorGen.js';
 import { platform, DEV_MODE, DEV_ALLOWED, PLATFORM_ID } from './platform/index.js';
-import { restore, flushPendingPurchases, startPendingPurchases } from './shop/iap.js';
+import { restore, flushPendingPurchases, startPendingPurchases, collectGrants } from './shop/iap.js';
 import { storage } from './platform/storage.js';
 import { guardianFxSetting, lookGrade, fxTier } from './render/guardianFx.js';
 import { UpgradeSfx, BULK_STAGGER_MS } from './audio/upgradeSfx.js';
@@ -542,6 +542,7 @@ let rankingCfg = null; // config/ranking.json(compUnlocked 판정)
 let compBusy = false; // 시작 요청 중(연타 방지)
 let compLeftAsked = false;
 const refundNotes = []; // 환불 회수 안내 줄 - 메뉴가 비었을 때 확인 팝업으로(토스트는 타이틀에서 지나가거나 자동 팝업에 덮인다)
+let recoveredGrant = null; // 시작 때 미지급 결제 복구로 새로 받은 것(reward) - 같은 이유로 메뉴가 비었을 때 획득 팝업
 let compResult = null; // 메뉴로 돌아온 뒤 띄울 경쟁 결과 팝업
 // 메뉴 모드 팝업·랭킹 탭이 보는 상태: unlocked = config compUnlocked + 본편 unlockBestFloor층 도달 + 서버 랭킹 연결, open = 지금 시작 가능.
 function compStatus() {
@@ -1041,7 +1042,11 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     };
     // 미지급 주문 복구는 바로(hello 안 기다림), 서버(S2) - RevenueCat logIn, 환불 회수, pendingVerify 재확인 - 는 hello 뒤.
     // 계정 전환 전에는 같은 두 단계를 차례로 부르는 flushPendingPurchases(docs/auth.md §5-4).
-    if (platform.caps.iap) startPendingPurchases(iapEnv, serverUi.ready, { autoRestore: platform.caps.autoRestore });
+    if (platform.caps.iap) {
+      const c = collectGrants(iapEnv.onGrant); // 새로 받은 것만(이미 받은 비소모성 복원은 안내 안 함)
+      startPendingPurchases({ ...iapEnv, onGrant: c.onGrant }, serverUi.ready, { autoRestore: platform.caps.autoRestore })
+        .recovered.then(() => (recoveredGrant = rewardFromDelta(mergeDeltas(c.deltas))));
+    }
   }
 
   // 생성자가 이미 첫 _resetBattleState를 한 번 돌렸지만(그때는 onBattleStateChanged가
@@ -1959,18 +1964,6 @@ async function missionAction(action) {
     mainMenuScreen.showToast(t(key), false, true);
   }
 }
-// grant delta 여러 개 -> 하나(숫자는 더하고 정령 목록은 잇는다).
-function mergeDeltas(list) {
-  const out = {};
-  for (const d of list) {
-    for (const [k, v] of Object.entries(d ?? {})) {
-      if (typeof v === 'number') out[k] = (out[k] ?? 0) + v;
-      else if (Array.isArray(v)) out[k] = [...(out[k] ?? []), ...v];
-      else if (v && typeof v === 'object') out[k] = { ...out[k], ...v };
-    }
-  }
-  return out;
-}
 function openExitConfirm(kind) {
   mainMenuScreen.exitKind = kind;
   mainMenuScreen.popup = 'exit';
@@ -2441,6 +2434,10 @@ function loop(now) {
     // 원석: 누름 연출이 끝나면 랭킹 팝업. 새 시즌 소용돌이는 메뉴가 가려지지 않았을 때 한 번.
     const menuFree = !mainMenuScreen.popup && !ranking.isOpen && !rewardPopup.active && !prep && !fade;
     // shortcut: 안내 줄은 메모리에만 둔다 - 회수 직후 메뉴를 보기 전에 앱이 꺼지면 안내가 빠진다, 문의가 오면 save에 남긴다.
+    if (recoveredGrant && menuFree) {
+      rewardPopup.show({ ...recoveredGrant, title: t('shop.recoveredTitle') });
+      recoveredGrant = null;
+    }
     if (refundNotes.length > 0 && menuFree) {
       rewardPopup.show({ title: t('shop.reclaimedTitle'), notes: refundNotes.splice(0), gold: 0, diamonds: 0, items: {}, skills: {}, flags: [] });
     }

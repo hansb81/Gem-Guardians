@@ -2,7 +2,8 @@
 // OneStoreIap(android/app/src/onestore/). Capacitor/RevenueCat 플러그인이 없어 직접 만든 얇은 다리다.
 // 흐름: 결제 성공 -> 게임 onGrant(productKey, purchaseToken) -> 지급이 성공한 뒤에만 소모성 consume / 비소모성 acknowledge.
 // 3일 안에 consume/acknowledge를 안 하면 원스토어가 자동 환불한다 - 실패하면 구매가 스토어에 "미처리"로 남으므로
-// 시작·onResume·실패 30초 뒤에 queryPurchases로 다시 훑는다(스토어 목록이 곧 재시도 큐, txId라 이중 지급 없음).
+// 시작·onResume·상점 진입(src/shop/iap.js recoverOnShop)·실패 30초 뒤·상점 "아이템이 안 들어왔어요" 버튼에 queryPurchases로
+// 다시 훑는다(스토어 목록이 곧 재시도 큐, txId라 이중 지급 없음). 서버 확인은 로그인 전이면 지급 후 pendingVerify로 미룬다.
 // 서버 확인: 게임이 넘긴 onGrant가 iap-verify(원스토어 V7 구매 조회 + developerPayload)를 먼저 부른다(src/shop/iap.js).
 // developerPayload = `${productKey}|${서버 플레이어 id 앞 8자}`(서버 로그인 전이면 뒤 칸 빔) - 원스토어 제한 200byte.
 import { registerPlugin } from '@capacitor/core';
@@ -123,6 +124,8 @@ export default function onestoreIap({ platform, warn, plugin = OneStoreIap, conf
       }
     },
 
+    shopRecover: true, // 상점 진입 때도 훑는다
+    recoverNow: (onGrant) => iap.recoverPending(onGrant), // 상점 버튼
     // 시작 + onResume + 실패 재시도: 미처리 구매(소모성은 consume 전, 비소모성은 acknowledge 전) 전부 지급·마무리.
     async recoverPending(onGrant) {
       lastOnGrant = onGrant;

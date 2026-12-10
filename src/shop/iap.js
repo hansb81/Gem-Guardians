@@ -18,7 +18,8 @@ const RETRY = new Set(['offline', 'notFound', 'rateLimited', 'error', 'auth']);
 const retryable = (reason) => RETRY.has(reason) || /^http5/.test(reason ?? '');
 // 서버가 확정으로 거절 - iapStrict와 상관없이 지급하지 않는다. invalid는 일시 판정일 수 있어(원스토어 환경 착오 등,
 // server iap_record) pendingVerify에 남겨 다음 시작 때 다시 묻는다. owner·refunded는 다시 묻지 않는다.
-const DENY = new Set(['owner', 'refunded', 'invalid']);
+// mailed = 원스토어 웹에서 기기가 30분 넘게 안 받아 가 서버가 우편으로 보냄(우편함에서 받는다).
+const DENY = new Set(['owner', 'refunded', 'invalid', 'mailed']);
 const recheck = (reason) => retryable(reason) || reason === 'invalid';
 
 // [{ store, productKey, orderId, bundle, granted }] - granted = 이 기기에서 이미 지급함(iapStrict false). 그런 항목은 재확인 때
@@ -69,6 +70,34 @@ export function recoverPending(onGrant) {
   return platform.iap.recoverPending(withVerify(onGrant)).catch(() => []);
 }
 
+// 복구 안내용: onGrant를 감싸 이번에 새로 지급한 주문의 delta만 모은다(이미 받은 주문은 지급 함수가 delta null).
+export function collectGrants(onGrant) {
+  const deltas = [];
+  return {
+    deltas,
+    onGrant: async (productKey, orderId) => {
+      const got = await onGrant(productKey, orderId);
+      if (got?.delta) deltas.push(got.delta);
+      return got;
+    },
+  };
+}
+
+// 상점 진입 때 미지급 복구(원스토어·원스토어 웹 - 원스토어 검증 요구). 60초에 한 번.
+const SHOP_RECOVER_MS = 60 * 1000;
+let shopRecoverAt = -Infinity;
+export function recoverOnShop(onGrant, now = Date.now()) {
+  if (!platform.caps.iap || !platform.iap.shopRecover || now - shopRecoverAt < SHOP_RECOVER_MS) return Promise.resolve([]);
+  shopRecoverAt = now;
+  return recoverPending(onGrant);
+}
+
+// 상점 "아이템이 안 들어왔어요" 버튼 - 한도 없이 바로(원스토어 웹은 서버가 원스토어에 강제 조회).
+export function recoverNow(onGrant) {
+  const go = platform.iap.recoverNow ?? platform.iap.recoverPending;
+  return go(withVerify(onGrant)).catch(() => []);
+}
+
 // 구매 내역 복원(비소모성 다시 지급 + 환불 회수).
 export function restore(onGrant, onRevoke) {
   return platform.iap.restore(withVerify(onGrant), onRevoke).catch(() => []);
@@ -91,8 +120,11 @@ export async function flushPendingPurchases({ onGrant, onRevoke, onReclaim, gran
 // 시작 때: 미지급 주문 복구(기기 지급)는 hello를 기다리지 않고 바로, 서버 확인(syncServerIap)만 hello 뒤.
 // 서버가 꺼졌거나 느려도(로그인·hello는 타임아웃이 없거나 8초x2) 결제한 손님이 바로 받는다.
 // withVerify는 서버 확인을 못 하면(iapStrict false) 지급하고 pendingVerify에 남긴다 -> hello 뒤 syncServerIap가 다시 확인.
+// 단 복구 자체가 서버 호출인 마켓(원스토어 웹 needsServer)은 로그인 전에 부르면 서버에 닿지 못하고 빈 목록으로 끝난다
+// (2026-12-10 원스토어 검증 실패 원인) - 그 마켓만 hello(ready) 뒤에.
 export function startPendingPurchases(env, ready, { autoRestore = false } = {}) {
-  const recovered = (platform.caps.iap ? recoverPending(env.onGrant) : Promise.resolve([])).then((r) => {
+  const start = platform.iap.needsServer ? Promise.resolve(ready) : Promise.resolve();
+  const recovered = (platform.caps.iap ? start.then(() => recoverPending(env.onGrant)) : Promise.resolve([])).then((r) => {
     // 토스: 복원 버튼이 없고 앱을 지우면 Storage도 지워진다 - 시작할 때 완료 주문으로 비소모성을 되살린다(txId라 중복 없음).
     if (autoRestore) return restore(env.onGrant, env.onRevoke).then(() => r);
     return r;

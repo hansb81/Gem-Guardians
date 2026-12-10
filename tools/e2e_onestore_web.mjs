@@ -1,5 +1,7 @@
 // 원스토어 웹 어댑터 흐름(가짜 SDK, src/platform/onestore-web/fakeSdk.js): 로딩 진행률 -> startGame 1회 -> 전투 -> pause/resume
 // -> 뒤로가기 true(동기, 200ms 안) -> exit 때 localStorage 동기 저장 -> 마을 종료 확인 -> quit.
+// + 미지급 복구(2026-12-10 원스토어 검증): 결제 성공 직후 페이지 강제 종료(iap-verify 못 부름) -> 재실행 -> hello 뒤 iap-recover(scan)
+//   -> 지급 + 메뉴에서 획득 팝업. 서버는 가짜(page.route), 원스토어 쪽에만 있는 구매를 scan이 찾는 것처럼 답한다.
 // 사용: npm run test:onestore-web   (vite dev 서버를 onestore-web 모드로 직접 띄운다. 서버 호출은 막는다)
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -10,6 +12,91 @@ const browser = await chromium.launch();
 const fails = [];
 const check = (cond, msg) => (cond ? console.log(`  ok  ${msg}`) : (fails.push(msg), console.error(`  FAIL ${msg}`)));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- 미지급 복구 ----------
+const UID = 'abcdef01-0000-4000-8000-00000000000a';
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt = () => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: UID, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.x`;
+async function recoverFlow() {
+  const server = { onestore: [], purchases: new Map(), calls: [] }; // onestore = 원스토어 쪽 미확인 구매(토큰), purchases = 우리 DB
+  const ctx = await browser.newContext({ viewport: { width: 540, height: 960 } });
+  await ctx.addInitScript(() => {
+    // 결제 성공 = 원스토어에 구매가 생기고(테스트가 서버 쪽에 기록) 앱은 결과를 받기 전에 죽는다(새로고침).
+    window.__onestoreFakeIap = {
+      isSupported: () => true,
+      getProductDetailsAsync: async (ids) => ids.map((productId) => ({ productId, price: '₩1,100', type: 'inapp' })),
+      purchase: async (p) => {
+        await fetch('/__fake_paid', { method: 'POST', body: JSON.stringify(p) });
+        location.reload();
+        return new Promise(() => {});
+      },
+    };
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => fails.push(`recover pageerror ${e.message}`));
+  await page.route(/h5sdk\.onestore\.net/, (r) => r.abort());
+  await page.route('**/__fake_paid', (r) => {
+    const p = JSON.parse(r.request().postData());
+    server.onestore.push({ token: 'T1', productKey: p.developerPayload.split('|')[0], owner: p.developerPayload.split('|')[1] });
+    return r.fulfill({ json: {} });
+  });
+  await page.route(/supabase\.co/, (r) => {
+    const url = new URL(r.request().url());
+    const body = JSON.parse(r.request().postData() || '{}');
+    if (url.pathname.startsWith('/auth/v1/')) {
+      return r.fulfill({ json: { access_token: jwt(), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r',
+        user: { id: UID, aud: 'authenticated', role: 'authenticated', is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() } } });
+    }
+    const fn = url.pathname.split('/').at(-1);
+    server.calls.push([fn, body]);
+    if (fn === 'hello') return r.fulfill({ json: { ok: true, now: Date.now(), features: { attendance: false, mail: false, events: false, coupon: false, compRanking: false } } });
+    if (fn === 'iap-recover') {
+      // scan = 원스토어 미확인 목록에서 내 것(payload 앞 8자)을 기록
+      if (body.scan) for (const o of server.onestore) if (o.owner === UID.slice(0, 8) && !server.purchases.has(o.token)) server.purchases.set(o.token, { key: o.productKey, status: 'verified' });
+      const purchases = [...server.purchases].filter(([, p]) => p.status === 'verified').map(([orderId, p]) => ({ productKey: p.key, orderId }));
+      return r.fulfill({ json: { ok: true, purchases, scanned: body.scan ? 1 : 0 } });
+    }
+    if (fn === 'iap-verify') {
+      const p = server.purchases.get(body.orderId);
+      return r.fulfill({ json: p ? { ok: true, txId: `iap:${p.key}:${body.orderId}`, bundle: {} } : { ok: false, reason: 'invalid' } });
+    }
+    if (fn === 'iap-granted') {
+      const tok = String(body.txId).split(':').at(-1);
+      if (server.purchases.has(tok)) server.purchases.get(tok).status = 'granted';
+      return r.fulfill({ json: { ok: true } });
+    }
+    return r.fulfill({ json: { ok: false, reason: 'notImplemented' } });
+  });
+  await page.goto('http://localhost:5251/?dev=1', { timeout: 120000 });
+  await page.waitForFunction(() => window.__gg?.titleScreen.tapReady && window.__onestoreFake?.started, null, { timeout: 120000 });
+  // 서버 로그인 뒤(hello -> logIn) 다이아 60 결제 -> 결과 전에 앱이 죽는다
+  await page.waitForFunction(async () => (await import('/src/net/api.js')).net.on, null, { timeout: 30000 });
+  const before = await page.evaluate(() => window.__gg.playerState.diamonds);
+  await Promise.all([
+    page.waitForEvent('load', { timeout: 60000 }),
+    page.evaluate(async () => {
+      const { purchase } = await import('/src/shop/iap.js');
+      purchase('dia.0', () => ({ delta: null }));
+    }),
+  ]);
+  check(server.calls.filter(([f]) => f === 'iap-verify').length === 0, '결제 직후 강제 종료: iap-verify를 못 부름(재현)');
+  // 재실행
+  await page.waitForFunction(() => window.__gg?.titleScreen.tapReady, null, { timeout: 120000 });
+  await page.waitForFunction(() => window.__gg.playerState.inventory.data.grantedTx.includes('iap:dia.0:T1'), null, { timeout: 30000 }).catch(() => {});
+  const got = await page.evaluate(() => ({ tx: window.__gg.playerState.inventory.data.grantedTx.includes('iap:dia.0:T1'), dia: window.__gg.playerState.diamonds }));
+  const recover = server.calls.filter(([f]) => f === 'iap-recover');
+  const helloAt = server.calls.findIndex(([f]) => f === 'hello');
+  check(recover.length > 0 && recover[0][1].scan === true && server.calls.indexOf(recover[0]) > helloAt, `재실행: hello 뒤 iap-recover(scan) ${JSON.stringify(recover.map((c) => c[1]))}`);
+  check(got.tx && got.dia > before, `재실행: 미지급 다이아 지급(txId iap:dia.0:T1, 다이아 ${before} -> ${got.dia})`);
+  check(server.purchases.get('T1')?.status === 'granted', '서버: iap-granted로 granted');
+  // 메뉴에 들어가면 획득 팝업으로 알린다(타이틀에서 토스트는 지나간다)
+  await page.evaluate(() => (window.__gg.playerState.tutorial = { ...window.__gg.playerState.tutorial, done: true }));
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__gg.scene === 'menu' && window.__gg.rewardPopup.active, null, { timeout: 15000 }).catch(() => {});
+  const pop = await page.evaluate(() => ({ active: window.__gg.rewardPopup.active, title: window.__gg.rewardPopup._queue[0]?.title, dia: window.__gg.rewardPopup._queue[0]?.diamonds }));
+  check(pop.active && /미지급|pending/i.test(pop.title ?? '') && pop.dia > 0, `메뉴: 미지급 결제 획득 팝업 ${JSON.stringify(pop)}`);
+  await ctx.close();
+}
 
 try {
   const page = await browser.newPage({ viewport: { width: 540, height: 960 } });
@@ -110,6 +197,7 @@ try {
     return { r: platform.links.open('https://example.com/terms'), n: window.__onestoreFake.deeplinks.length };
   });
   check(deeplink.r === true && deeplink.n === 1, 'links.open -> openDeeplink 시도');
+  await recoverFlow();
 } finally {
   await browser.close();
   await server.close();

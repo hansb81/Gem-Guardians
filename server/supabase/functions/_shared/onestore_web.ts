@@ -1,12 +1,12 @@
-// 원스토어 웹 미지급 복구 공용(docs/onestore-web.md §5-1): iap-recover(기기 버튼·already_owned), onestore-pns, 크론 onestoreWeb.
+// 원스토어 웹 미지급 복구 공용(docs/onestore-web.md §5-1): iap-recover(recoverWeb), onestore-pns, 크론 onestoreWeb.
 // 원스토어 쪽 구매 한 건(미확인 목록 항목 또는 PNS 본문) -> 주인 찾기 -> iapVerify(조회·기록·consume/acknowledge).
 // 지급은 하지 않는다 - 기기가 iap-recover 목록(verified = 아직 기기 지급 전)을 받아 txId로 지급한다(중복 없음).
 // deno-lint-ignore no-explicit-any
 type Db = any;
 import { must } from "./result.ts";
-import { isNonConsumable, keyOfStoreProductId } from "./iap.ts";
+import { isNonConsumable, keyOfStoreProductId, product } from "./iap.ts";
 import { iapVerify } from "./iap_verify.ts";
-import { finishOneStoreWeb, payloadPlayer } from "./onestore.ts";
+import { finishOneStoreWeb, oneClientId, onestoreUnconfirmed, payloadPlayer } from "./onestore.ts";
 
 export type WebItem = { productId?: string; purchaseToken?: string; developerPayload?: string; _env?: string };
 
@@ -33,4 +33,52 @@ export async function settleWeb(db: Db, item: WebItem, uid?: string): Promise<st
   // (방금 처음 기록돼 iapVerify가 이미 끝냈으면 원스토어가 실패로 답한다 - 무시.)
   if (item._env) await finishOneStoreWeb(item.productId!, item.purchaseToken, isNonConsumable(key), { _env: item._env }).catch(() => false);
   return "ok";
+}
+
+const MONTH = 30 * 86400e3;
+
+// iap-recover 본문 {scan?, force?} -> { ok, purchases: [{productKey, orderId}], scanned }.
+// purchases = 이 플레이어의 웹 구매 중 기기가 아직 안 받은 것(verified) + 보유 비소모성(재설치·기기 변경 복원). 우편으로 간 것은 granted라 빠진다.
+// scan이면 먼저 원스토어 미확인 목록에서 이 플레이어 것을 확인·기록·소비한다. limited() = 분당 scan 한도를 넘었는지(force면 안 묻는다).
+export async function recoverWeb(db: Db, uid: string, body: Record<string, unknown>, limited: () => Promise<boolean>) {
+  let scanned = 0;
+  if (body.scan === true && oneClientId("web") && (body.force === true || !(await limited()))) {
+    const { items, errors } = await onestoreUnconfirmed(Date.now() - MONTH + 60e3);
+    for (const it of items) {
+      if (it.purchaseState !== 0 || payloadPlayer(it.developerPayload) !== uid.slice(0, 8)) continue;
+      scanned++;
+      const r = await settleWeb(db, it, uid);
+      if (r !== "ok") await db.from("server_log").insert({ source: "iap-recover", level: "warn", body: { uid, token: it.purchaseToken, r } });
+    }
+    if (errors.length) await db.from("server_log").insert({ source: "iap-recover", level: "error", body: { uid, errors } });
+  }
+  const rows = must(await db.from("purchases").select("product_key, order_id, status")
+    .eq("player_id", uid).eq("store", "onestore_web").in("status", ["verified", "granted"])) as
+    { product_key: string; order_id: string; status: string }[];
+  const purchases = rows.filter((p) => p.status === "verified" || isNonConsumable(p.product_key))
+    .map((p) => ({ productKey: p.product_key, orderId: p.order_id }));
+  return { ok: true, purchases, scanned };
+}
+
+// ---------- 우편 안전장치(20261212000000_onestore_web_recover.sql) ----------
+// verified인데 기기가 MAIL_AFTER 넘게 claim하지 않은 결제 -> 우편. 다이아 묶음(dia.*)만: 첫 구매 2배·패스 시작·1회 팩 기록은
+// 기기 저장에만 있어 서버가 같게 줄 수 없다 - 그 밖의 상품은 기기 복구(시작·상점 진입·버튼)에 맡긴다.
+export const MAIL_AFTER = "30 minutes";
+export const mailBundleOf = (key: string) => (key.startsWith("dia.") && !isNonConsumable(key) ? product(key)?.grant ?? null : null);
+
+export async function mailUnclaimedWeb(db: Db, nowMs = Date.now()) {
+  const rows = must(await db.from("purchases").select("id, product_key")
+    .eq("store", "onestore_web").eq("status", "verified").is("claimed_at", null).is("mailed_at", null).not("player_id", "is", null)
+    .lt("verified_at", new Date(nowMs - 30 * 60e3).toISOString()).limit(100)) as { id: number; product_key: string }[];
+  let mailed = 0;
+  let skipped = 0;
+  for (const p of rows) {
+    const bundle = mailBundleOf(p.product_key);
+    if (!bundle) {
+      skipped++;
+      continue;
+    }
+    if (must(await db.rpc("onestore_web_mail_one", { p_id: p.id, p_after: MAIL_AFTER, p_bundle: bundle })) === true) mailed++;
+  }
+  return { due: rows.length, mailed, skipped };
 }

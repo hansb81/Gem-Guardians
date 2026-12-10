@@ -9,12 +9,12 @@ import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton, textWidth }
 import { t, getLocale } from '../config/i18n.js';
 import { audio } from '../audio/AudioManager.js';
 import { RAILS, buildRail, buyProduct, grantPaidProduct, reclaimPaidProduct, revokePaidProduct, hasNewPack, refreshOffers, rolloverDay, walletOf } from '../core/shop/shop.js';
-import { purchase, restore } from '../shop/iap.js';
+import { purchase, restore, recoverOnShop, recoverNow, collectGrants } from '../shop/iap.js';
 import { platform } from '../platform/index.js';
 import { ITEM_CAP } from '../core/inventory/inventory.js';
 import { productText, gotText, fmt } from './shopText.js';
 import { formatNum } from './formatNum.js';
-import { rewardFromDelta } from './rewardPopup.js';
+import { rewardFromDelta, mergeDeltas } from './rewardPopup.js';
 import { drawImageSnapped, screen } from './screenFit.js';
 import { GAME_INFO, legalUrl } from '../config/gameInfo.js';
 import { kstDate } from '../core/kst.js';
@@ -75,6 +75,7 @@ const LIST = { x: 126, y: 104, w: 394, h: 836, padTop: 10, padBottom: 16, gap: 8
 const CARD = { x: 127, w: 392, h: 96, bannerH: 220 };
 const HDR_H = 38;
 const LEGAL_H = 44; // 맨 아래 링크 줄(그 위에 ① 작은 글씨 - 결제가 되는 마켓만)
+const RECOVER_H = 56; // 현금 탭 맨 위 "결제했는데 아이템이 안 들어왔나요? [아이템 받기]"(원스토어 검증 - 눈에 띄는 재지급)
 const NOTICE_LINE = 15;
 const NOTICE_GAP = 6;
 const NOTICE_KEYS = ['refund', 'minor', 'guest'];
@@ -103,7 +104,8 @@ function hms(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':');
 }
-
+
+
 // 원스토어 웹 결제 실패 reason(src/platform/onestore-web/iap.js) -> 토스트. 그 밖은 예전처럼 payFail.
 const PAY_REASON = { needLogin: 'shop.toast.needLogin', needUpdate: 'shop.toast.needUpdate', busy: 'shop.toast.payBusy', notReady: 'shop.toast.notReady' };
 
@@ -157,6 +159,27 @@ export class ShopScreen {
     if (a || b) this.env.save();
     this._rebuild();
     if (hdr) this._scrollToHdr(hdr);
+    // 미지급 결제 복구(원스토어·원스토어 웹, 60초에 한 번) - 새로 받은 게 있으면 토스트.
+    const c = collectGrants((key, orderId) => this.grantPaid(key, orderId));
+    recoverOnShop(c.onGrant).then(() => this._recoveredToast(c.deltas, false));
+  }
+
+  // 재지급 버튼이 있는 마켓(원스토어·원스토어 웹 어댑터의 recoverNow)
+  _hasRecover() {
+    return platform.caps.iap && !!platform.iap.recoverNow;
+  }
+
+  async _recoverNow() {
+    const c = collectGrants((key, orderId) => this.grantPaid(key, orderId));
+    await recoverNow(c.onGrant);
+    this._recoveredToast(c.deltas, true);
+  }
+
+  // deltas = 이번에 새로 받은 주문들. always = 버튼(없어도 "없어요"를 알린다).
+  _recoveredToast(deltas, always) {
+    const r = rewardFromDelta(mergeDeltas(deltas));
+    if (r) this._showToast(t('shop.toast.recovered', { n: deltas.length, what: gotText(r) }));
+    else if (always) this._showToast(t('shop.toast.recoverNone'));
   }
 
   _ctx() {
@@ -174,11 +197,12 @@ export class ShopScreen {
     if (!this.env) return;
     const ctx = this._ctx();
     const list = buildRail(ctx, this.rail);
+    if (CASH_RAILS.has(this.rail) && this._hasRecover()) list.unshift({ recover: true });
     this.newPack = this.rail === 'packs' ? list.some((e) => e.banner) : hasNewPack(ctx);
     this._nextExpiry = Infinity;
     let y = LIST.padTop;
     this.entries = list.map((e) => {
-      const h = e.hdr ? HDR_H : e.legal ? LEGAL_H : e.banner ? CARD.bannerH : CARD.h;
+      const h = e.hdr ? HDR_H : e.legal ? LEGAL_H : e.banner ? CARD.bannerH : e.recover ? RECOVER_H : CARD.h;
       const tx = e.id ? productText(e, this.env) : null;
       if (e.expiresAt) this._nextExpiry = Math.min(this._nextExpiry, e.expiresAt);
       const row = { e, y, h, tx, lines: null, linesK: 0 };
@@ -359,6 +383,7 @@ export class ShopScreen {
       if (row.e.hdr) this._drawHeader(ctx, row, y);
       else if (row.e.legal) this._drawLegal(ctx, row, y);
       else if (row.e.banner) this._drawBanner(ctx, row, y, now);
+      else if (row.e.recover) this._drawRecover(ctx, y);
       else this._drawCard(ctx, row, y);
     }
     ctx.restore();
@@ -430,6 +455,16 @@ export class ShopScreen {
     );
     const n = results.filter((r) => r.ok).length;
     this._showToast(n > 0 ? t('shop.toast.restored', { n }) : t('shop.toast.restoreNone'));
+  }
+
+  // "결제했는데 아이템이 안 들어왔나요?" + 오른쪽 [아이템 받기] - 줄 어디를 눌러도 같은 버튼.
+  _drawRecover(ctx, y) {
+    const x = CARD.x;
+    this._nine(ctx, 'upgrade/card.png', x, y, CARD.w, RECOVER_H);
+    const bw = 118;
+    const r = [x + CARD.w - bw - 8, y + 8, bw, RECOVER_H - 16];
+    this._text(ctx, t('shop.recover.title'), x + 12, y + RECOVER_H / 2, 13, C.bone);
+    this._button(ctx, 'buttons/btn_primary', r, t('shop.recover.btn'), 15, 'recover');
   }
 
   _drawLegal(ctx, row, y) {
@@ -1279,6 +1314,11 @@ export class ShopScreen {
     const ly = drag.by - LIST.y + this.scroll;
     const row = this.entries.find((r) => ly >= r.y && ly < r.y + r.h);
     if (!row || row.e.hdr) return;
+    if (row.e.recover) {
+      audio.play('ui_click');
+      this._recoverNow();
+      return;
+    }
     if (row.e.legal) {
       if (ly < row.y + row.h - LEGAL_H) return; // 위쪽 작은 글씨는 누를 데가 아니다.
       const parts = this._legalParts();

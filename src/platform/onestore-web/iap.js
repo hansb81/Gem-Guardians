@@ -1,8 +1,10 @@
 // 결제 provider: 원스토어 웹 SDK(docs/onestore-web.md §5). 기기에는 소비/복원 API가 없다 - 확인·consume/acknowledge·미지급 복구는
 // 서버(iap-verify onestore_web, iap-recover, onestore-pns, 크론)가 한다. 흐름:
 //   purchase -> sdk.iap.purchase -> onGrant(productKey, purchaseToken) -> (src/shop/iap.js withVerify) iap-verify가 확인·기록·소비
-//   -> 지급(txId iap:{key}:{token}). 결제 직후 앱이 꺼진 것 = 서버 기록(verified) 또는 원스토어 미확인 목록에 남는다:
-//   recoverPending(시작·복귀) = iap-recover 목록(DB만), restore(상점 "아이템이 안 들어왔어요"·already_owned) = 미확인 목록까지 scan.
+//   -> 지급(txId iap:{key}:{token}). 결제 직후 앱이 꺼진 것 = 서버 기록(verified) 또는 원스토어 미확인 목록에 남는다.
+//   웹 SDK에는 구매 조회 API가 없어 서버 iap-recover가 원스토어 서버 API(미확인 목록·구매 조회)로 대신 찾는다(scan):
+//   recoverPending(시작 = hello 뒤, 상점 진입) = scan(서버가 분당 1번으로 제한), restore·recoverNow(버튼) = 강제 scan,
+//   복귀 = DB 목록만(앞에서 서버에 못 닿았으면 scan). 서버 로그인 전에는 부를 수 없다(needsServer - src/shop/iap.js가 hello를 기다림).
 // developerPayload = `${productKey}|${서버 플레이어 id 앞 8자}|${intentId}` - 200byte 제한. 서버가 주인을 이 앞 8자로 찾는다.
 import products from '../../../config/products.json' with { type: 'json' };
 
@@ -25,11 +27,14 @@ export default function onestoreWebIap({ sdk, platform, call, catalog = products
   let busy = false; // 결제 창이 떠 있는 동안 복귀 훑기를 막는다
   let lastOnGrant = null; // 게임이 recoverPending으로 넘긴 onGrant - 복귀 때 다시 쓴다
 
+  let reached = false; // 서버 iap-recover에 한 번이라도 닿았는지 - 못 닿았으면(로그인 전·오프라인) 복귀 때 scan으로 다시
+
   // 서버 목록 -> 기기 지급(onGrant = withVerify로 감싼 것 - iap-verify는 이미 확인된 주문이면 원스토어를 다시 안 부른다).
-  async function recover(onGrant, scan) {
+  async function recover(onGrant, scan, force = false) {
     if (!platform.caps.iap) return [];
-    const r = await call('iap-recover', { scan });
+    const r = await call('iap-recover', { scan, force });
     if (!r?.ok) return [];
+    reached = true;
     const out = [];
     for (const { productKey, orderId } of r.purchases ?? []) {
       if (!catalog[productKey]) continue;
@@ -72,7 +77,7 @@ export default function onestoreWebIap({ sdk, platform, call, catalog = products
         const reason = e?.reason ?? 'internal_error';
         // 이미 보유 = 예전 결제가 소비 전(앱이 꺼져 서버 확인까지 못 감) -> 서버가 미확인 목록에서 찾아 마무리, 그 결과로 지급.
         if (reason === 'already_owned') {
-          const got = await recover(onGrant, true).catch(() => []);
+          const got = await recover(onGrant, true, true).catch(() => []);
           return { ok: false, productKey, reason: 'alreadyOwned', recovered: got.filter((g) => g.ok).length };
         }
         return { ok: false, productKey, reason: REASON[reason] ?? 'failed' };
@@ -85,14 +90,17 @@ export default function onestoreWebIap({ sdk, platform, call, catalog = products
       if (!orderId) {
         // 앱 응답에 토큰이 없음 - 빈 주문 번호로 지급하지 않고 서버(PNS·미확인 목록)에서 이 결제를 찾아 지급한다.
         console.warn('[onestore-web] purchase result without purchaseToken', Object.keys(res ?? {}));
-        const mine = (await recover(onGrant, true).catch(() => [])).find((g) => g.ok && g.productKey === productKey);
+        const mine = (await recover(onGrant, true, true).catch(() => [])).find((g) => g.ok && g.productKey === productKey);
         return mine ? { ok: true, productKey, orderId: mine.orderId } : { ok: false, productKey, reason: 'verifying' };
       }
       return { ok: !!(await onGrant(productKey, orderId)), productKey, orderId };
     },
 
-    recoverPending: (onGrant) => recover((lastOnGrant = onGrant), false),
-    restore: (onGrant) => recover(onGrant, true),
+    needsServer: true, // 복구가 서버 호출 - 시작 때 hello(로그인) 뒤에 부른다(src/shop/iap.js startPendingPurchases)
+    shopRecover: true, // 상점 진입 때도 복구(src/shop/iap.js recoverOnShop)
+    recoverPending: (onGrant) => recover((lastOnGrant = onGrant), true),
+    restore: (onGrant) => recover(onGrant, true, true),
+    recoverNow: (onGrant) => recover(onGrant, true, true), // 상점 "아이템이 안 들어왔어요" 버튼
     getStoreStatus: () => null,
   };
 
@@ -100,7 +108,7 @@ export default function onestoreWebIap({ sdk, platform, call, catalog = products
     iap,
     // 복귀 때도 서버 목록 한 번(결제 창 때문에 생긴 pause/resume은 건너뜀).
     onResume() {
-      if (lastOnGrant && !busy) recover(lastOnGrant, false).catch(() => {});
+      if (lastOnGrant && !busy) recover(lastOnGrant, !reached).catch(() => {});
     },
   };
 }

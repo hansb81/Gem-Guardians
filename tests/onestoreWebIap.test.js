@@ -47,7 +47,7 @@ test('결과 productId가 요청과 모양이 달라도(앱 customProdId) 토큰
 test('결과에 토큰이 없으면 빈 주문 번호로 지급하지 않고 서버 복구(scan)로 이 상품을 찾음, 없으면 verifying', async () => {
   const s = setup({ purchase: async (p) => ({ productId: p.productId, purchaseToken: '' }), recover: [{ productKey: 'dia.0', orderId: 'FROM_PNS' }] });
   assert.deepEqual(await s.iap.purchase('dia.0', s.onGrant), { ok: true, productKey: 'dia.0', orderId: 'FROM_PNS' });
-  assert.deepEqual([s.grants, s.calls], [[['dia.0', 'FROM_PNS']], [['iap-recover', { scan: true }]]]);
+  assert.deepEqual([s.grants, s.calls], [[['dia.0', 'FROM_PNS']], [['iap-recover', { scan: true, force: true }]]]);
   const t = setup({ purchase: async () => ({}), recover: [] });
   assert.deepEqual(await t.iap.purchase('dia.1', t.onGrant), { ok: false, productKey: 'dia.1', reason: 'verifying' });
   assert.deepEqual(t.grants, []);
@@ -66,21 +66,24 @@ test('already_owned -> 서버 iap-recover(scan) 목록을 지급하고 alreadyOw
   const s = setup({ purchase: err('already_owned'), recover: [{ productKey: 'pack.adfree', orderId: 'OLD' }] });
   const r = await s.iap.purchase('pack.adfree', s.onGrant);
   assert.deepEqual(r, { ok: false, productKey: 'pack.adfree', reason: 'alreadyOwned', recovered: 1 });
-  assert.deepEqual(s.calls, [['iap-recover', { scan: true }]]);
+  assert.deepEqual(s.calls, [['iap-recover', { scan: true, force: true }]]);
   assert.deepEqual(s.grants, [['pack.adfree', 'OLD']]);
 });
 
-test('recoverPending = DB 목록만(scan false), restore(아이템이 안 들어왔어요) = scan, 결제 끄면 서버 안 부름', async () => {
+test('recoverPending(시작·상점 진입) = scan, restore·recoverNow(버튼) = 강제 scan, 복귀 = DB만, 결제 끄면 서버 안 부름', async () => {
   const s = setup({ recover: [{ productKey: 'dia.0', orderId: 'A' }, { productKey: 'nope', orderId: 'B' }] });
+  assert.equal(s.iap.needsServer, true); // 시작 때 hello 뒤에 부르게(src/shop/iap.js)
   assert.equal((await s.iap.recoverPending(s.onGrant)).length, 1); // 모르는 상품은 건너뜀
   assert.equal((await s.iap.restore(s.onGrant)).length, 1);
-  assert.deepEqual(s.calls.map((c) => c[1].scan), [false, true]);
-  s.onResume(); // 복귀 = 마지막 onGrant로 scan 없이 한 번
+  assert.equal((await s.iap.recoverNow(s.onGrant)).length, 1);
+  const flags = () => s.calls.map((c) => [c[1].scan, c[1].force]);
+  assert.deepEqual(flags(), [[true, false], [true, true], [true, true]]);
+  s.onResume(); // 복귀 = 마지막 onGrant로 scan 없이 한 번(이미 서버에 닿았으니)
   await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(s.calls.map((c) => c[1].scan), [false, true, false]);
+  assert.deepEqual(flags().at(-1), [false, false]);
   s.platform.caps.iap = false;
   assert.deepEqual(await s.iap.recoverPending(s.onGrant), []);
-  assert.equal(s.calls.length, 3);
+  assert.equal(s.calls.length, 4);
 });
 
 test('서버 로그인 전(logIn 전)이면 결제를 시작하지 않고 notReady', async () => {
@@ -98,4 +101,19 @@ test('getProducts: 20개씩 조회해 키·가격 글자, 조회 미지원이면
   assert.ok(s.sdkCalls.every((ids) => ids.length <= 20));
   assert.equal(list.find((p) => p.key === 'dia.0').priceText, '₩1,100');
   assert.deepEqual(await setup({ details: false }).iap.getProducts(), []);
+});
+
+test('서버에 못 닿으면(로그인 전·오프라인) 다음 복귀 때 scan으로 다시', async () => {
+  const s = setup({ recover: [] });
+  let online = false;
+  const calls = [];
+  const p = onestoreWebIap({ sdk: {}, platform: s.platform, call: async (n, b) => (calls.push(b), online ? { ok: true, purchases: [] } : { ok: false, reason: 'offline' }) });
+  assert.deepEqual(await p.iap.recoverPending(s.onGrant), []);
+  online = true;
+  p.onResume();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls.map((b) => b.scan), [true, true], '못 닿았으니 복귀도 scan');
+  p.onResume();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls.at(-1).scan, false, '한 번 닿은 뒤 복귀는 DB만');
 });
