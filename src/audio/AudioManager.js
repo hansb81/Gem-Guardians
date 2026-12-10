@@ -376,8 +376,6 @@ export class AudioManager {
   // null을 돌려주고, 그 경우 play()는 게이트 판정만 하고 소리를 내지 않는다.
   _context() {
     if (this._ctx) return this._ctx;
-    // eslint-disable-next-line no-undef
-    if (typeof __DIAG__ !== 'undefined' && __DIAG__ && globalThis.__diagMode === 'nosound') return null; // 진단: 소리 없이(디코드 메모리 0)
     const Ctor = typeof AudioContext !== 'undefined' ? AudioContext : typeof webkitAudioContext !== 'undefined' ? webkitAudioContext : null;
     if (!Ctor) return null;
     const ctx = new Ctor(ANDROID ? { latencyHint: 'playback' } : undefined);
