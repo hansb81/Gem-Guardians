@@ -10,7 +10,7 @@ import { attBundles, claimsPending, mailList, startInfo } from "../functions/_sh
 import { KEY_INTRO, LEGACY_BUILD, minBuildFor, stripForBuild } from "../functions/_shared/app_keys.ts";
 import { ATTENDANCE_DAYS } from "../functions/_shared/attendance.ts";
 import { ITEM_IDS } from "../functions/_shared/coupon.ts";
-import { appBuildOf, updateLevel, updateOf } from "../functions/_shared/app_update.ts";
+import { appBuildOf, rebirthOffOf, updateLevel, updateOf } from "../functions/_shared/app_update.ts";
 
 const dir = new URL("../migrations/", import.meta.url);
 const cfg = new URL("../../../config/", import.meta.url);
@@ -653,6 +653,20 @@ Deno.test("updateOf: 표 값으로 판정, 모르는 플랫폼·표 읽기 실�
   assertEquals(await updateOf(db, "android", 0), none);
   const throwing = { from: () => { throw new Error("down"); } };
   assertEquals(await updateOf(throwing, "android", 0), none);
+});
+
+Deno.test("rebirthOffOf: 기본 false, SQL로 끄면 그 마켓만 true, 못 읽으면 undefined(앱은 마지막 값)", async () => {
+  const pg = await setup();
+  const db = fakeDb(pg);
+  assertEquals(await rebirthOffOf(db, "android"), false);
+  await pg.query("update public.app_versions set rebirth_off = true where platform = 'android'");
+  assertEquals(await rebirthOffOf(db, "android"), true);
+  assertEquals(await rebirthOffOf(db, "onestore"), false);
+  assertEquals(await rebirthOffOf(db, "nope"), undefined);
+  assertEquals(await rebirthOffOf(db, undefined), undefined);
+  await pg.exec("alter table public.app_versions drop column rebirth_off"); // 마이그레이션 전 = minBuild는 그대로
+  assertEquals(await rebirthOffOf(db, "android"), undefined);
+  assertEquals((await updateOf(db, "android", 0)).level, "none");
 });
 
 Deno.test("version.list·version.set: 권한, min ≤ latest, 입력 검사, 전후 server_log, 같은 requestId 한 번", async () => {

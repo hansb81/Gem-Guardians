@@ -242,11 +242,22 @@ v1.2 (2026-12-08): 시뮬 A2(3bedff7) 결과 반영 — 다시 오르는 거리 
 - 같은 AAB를 비공개 → 프로덕션으로 승격하면 출시 빌드 = 18.
 
 **출시 날 순서**
-1. `supabase db push --linked`(마이그레이션 20261211000000_rebirth.sql) - 라이브 함수는 새 열을 몰라도 그대로 동작.
-2. 함수 배포: 동작이 바뀌는 것은 save-put(검사·유지·지표), hello(지표), rank-top(rebirths), admin(관리자 화면). save.ts를 같이 묶는 다른 함수(save-get, att-*, mail-list 등)는 동작이 같아 다시 배포 안 해도 된다.
+1. `supabase db push --linked`(마이그레이션 20261211000000_rebirth.sql, 20261211010000_rebirth_off.sql) - 라이브 함수는 새 열을 몰라도 그대로 동작.
+2. 함수 배포: 동작이 바뀌는 것은 save-put(검사·유지·지표), hello(지표·flags.rebirthOff), rank-top(rebirths), admin(관리자 화면). save.ts를 같이 묶는 다른 함수(save-get, att-*, mail-list 등)는 동작이 같아 다시 배포 안 해도 된다.
 3. 앱 배포(스위치 켠 빌드 18) → 관리자 앱 버전에서 **minBuild 18**(android·onestore). 웹은 배포 = 최신이라 해당 없음, 웹 배포는 이때 config/rebirth.json enabled true로 커밋 후.
-4. 스위치 켜기: 원격 설정이 없다(환생 스위치는 앱에 든 config/rebirth.json만 본다) → 3번의 앱 버전이 곧 켜기.
+4. 스위치 켜기: 켜기는 앱에 든 config/rebirth.json뿐(서버로는 못 켠다) → 3번의 앱 버전이 곧 켜기. 서버 값(아래 "환생 끄는 법")은 끄기만.
 
 **되돌리기**
 - 스위치를 끈 빌드(또는 웹 config false)로 배포하면 환생 버튼·팝업·HUD 표시·특성 효과가 사라지고, 저장의 rebirth 블록은 그대로 남아 다시 켜면 이어진다(`tests/rebirthGame.test.js` "되돌리기"). 서버는 블록 없는 저장이 와도 서버 블록을 유지한다.
-- 원격 스위치가 없어 앱(Android)은 새 빌드 배포가 필요하다. 웹은 config만 바꿔 다시 배포.
+- 급할 때는 아래 원격 끄기(앱 배포 없이). 완전히 빼려면(특성 효과까지) 앱은 새 빌드, 웹은 config만 바꿔 다시 배포.
+
+**환생 끄는 법(원격, 앱 배포 없음)**
+- 값: `app_versions.rebirth_off`(마켓별 한 줄, minBuild와 같은 표, 기본 false). hello가 `flags.rebirthOff`로 내려준다. 관리자 페이지 토글은 없다 - Supabase SQL 편집기에서:
+  - 전부 끄기: `update public.app_versions set rebirth_off = true;`
+  - 한 마켓만: `update public.app_versions set rebirth_off = true where platform = 'android';`
+  - 다시 켜기: `update public.app_versions set rebirth_off = false;`
+- 앱: 환생이 켜지려면 `config/rebirth.json enabled === true` 그리고 `flags.rebirthOff !== true`. 서버 값으로 켤 수는 없다(꺼진 빌드는 계속 꺼짐).
+- 적용 시점: 다음 앱 시작의 hello(복귀 재확인 hello는 안 본다). 이미 켜 둔 앱은 그 실행 동안 그대로.
+- 꺼지면: 입구 버튼·확인 팝업·특성 팝업만 사라진다. 산 특성 효과, 저장 블록, HUD "환생 N"은 그대로(플레이어 손해 없음). 진행 중 연출은 끝까지.
+- 서버에 못 닿을 때(오프라인·서버 끔·스테이징)·서버가 값을 못 읽을 때: 이 기기에 마지막으로 받은 값(로컬 `rebirthOff`), 받은 적 없으면 켜짐.
+- 테스트: `tests/rebirthGame.test.js` "원격 끄기", `server/supabase/tests/admin_test.ts` "rebirthOffOf".

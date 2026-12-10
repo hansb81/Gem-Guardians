@@ -11,6 +11,7 @@ import { towerAttack } from '../src/core/economy/economy.js';
 import { BattleController } from '../src/game/battleController.js';
 import { playerState } from '../src/game/playerState.js';
 import { storage } from '../src/platform/storage.js';
+import { createRebirthUi } from '../src/game/rebirthUi.js';
 
 const CFG = join(dirname(fileURLToPath(import.meta.url)), '..', 'config');
 const load = (name) => JSON.parse(readFileSync(join(CFG, name), 'utf8'));
@@ -206,4 +207,46 @@ test('특성 효과: 공격력·성벽·정령 배율, 경쟁 판은 1', () => {
   c.startComp({ cfg: load('ranking.json').comp, seed: 1 });
   assert.deepEqual(c.mods, { atk: 1, gold: 1, wall: 1, spirit: 1 });
   assert.equal(c.battleState.towersData[0].stats.attack, towerAttack(balance, load('ranking.json').comp.towerLevel));
+});
+
+test('원격 끄기(hello.flags.rebirthOff): 끄기만, 화면만 숨김·특성 효과 유지, 못 닿으면 마지막 값', () => {
+  let c = makeController(RB);
+  playerState.bestFloor = 720;
+  playerState.rebirth.perks.atk = 3;
+  const mods = playerState.rebirthMods();
+  assert.ok(mods.atk > 1);
+  const noop = { play() {} };
+  const ui = createRebirthUi({ getController: () => c, playerState, audio: noop, haptics: { heavy() {} }, onDone() {} });
+  storage.save('rebirthOff', null);
+
+  ui.applyRemote(null); // 받은 적 없음 = 켜짐 유지
+  assert.equal(ui.visible(), true);
+
+  ui.open();
+  ui.fxStart = 1; // 진행 중 연출
+  ui.applyRemote({ rebirthOff: true }); // 빌드 켜짐 + 서버 off
+  assert.equal(ui.visible(), false);
+  assert.equal(ui.kind, null, '열린 팝업은 닫힘');
+  assert.equal(ui.fxStart, 1, '연출은 끝까지');
+  assert.equal(ui.prepView(false), null, '입구 버튼 없음');
+  ui.fxStart = null;
+  ui.open();
+  assert.equal(ui.kind, null, '버튼이 없으니 열리지도 않음');
+  assert.deepEqual(playerState.rebirthMods(), mods, '산 특성 효과 그대로');
+  assert.equal(playerState.snapshot().rebirth.perks.atk, 3, '저장 블록 그대로');
+
+  ui.applyRemote(null); // 오프라인·서버 끔 = 마지막 값(off)
+  assert.equal(ui.visible(), false);
+  ui.applyRemote({}); // 서버가 값을 못 읽음 = 마지막 값
+  assert.equal(ui.visible(), false);
+  ui.applyRemote({ rebirthOff: false });
+  assert.equal(ui.visible(), true);
+
+  playerState.rebirthConfig = null; // 싱글턴 - 꺼진 빌드는 처음부터 null
+  c = makeController(RB_OFF); // 빌드 꺼짐 + 서버 false = 계속 꺼짐(서버로 켤 수 없음)
+  assert.equal(ui.visible(), false);
+  ui.open();
+  assert.equal(ui.kind, null);
+  storage.save('rebirthOff', null);
+  playerState.rebirth = undefined;
 });

@@ -1,5 +1,5 @@
 // POST /hello {platform, appVersion, appBuild?, legacyId, tossKey?, onestorePlayerId?, push?, metrics?} -> players 생성/갱신, 서버 시각·KST 날짜, 받을 것 개수, features,
-// update(최소 버전 체크, docs/app-update.md §4-2 - 옛 앱은 모르는 칸이라 무시),
+// update(최소 버전 체크, docs/app-update.md §4-2 - 옛 앱은 모르는 칸이라 무시), flags.rebirthOff(환생 원격 끄기, docs/rebirth.md 11-3),
 // 시작 정보(docs/auth.md §1-E 1번): save 메타, att(att-status 응답), mail(mail-list 응답), claims(claims-pending 응답),
 // events(event-list 응답, docs/events.md).
 // mail은 예전엔 안 받은 우편 개수(숫자)였다 - 옛 앱은 시작 때 mail-list를 따로 불러 목록으로 덮으므로 배지만 잠깐 늦다.
@@ -8,7 +8,7 @@ import { kstDate } from "../_shared/kst.ts";
 import { startInfo } from "../_shared/start.ts";
 import { ADFREE_KEYS } from "../_shared/iap.ts";
 import { pushOf } from "../_shared/push.ts";
-import { appBuildOf, updateOf } from "../_shared/app_update.ts";
+import { appBuildOf, rebirthOffOf, updateOf } from "../_shared/app_update.ts";
 import { metricsPut } from "../_shared/metrics.ts";
 
 const PLATFORMS = ["web", "toss", "android", "onestore", "ios", "onestore-web"];
@@ -67,6 +67,7 @@ handle("hello", async ({ uid, user, body, db }) => {
   }
   const start = await startInfo(db, uid, row.app_build as number); // 이 요청의 appBuild(players.app_build는 통계용)
   const update = await updateOf(db, row.platform, row.app_build as number);
+  const flags = { rebirthOff: await rebirthOffOf(db, row.platform) }; // undefined면 JSON에서 빠짐 = 앱은 마지막 값
   let features = {};
   try {
     // 배포 없이 기능 끄기: supabase secrets set FEATURES='{"mail":false}'
@@ -96,6 +97,6 @@ handle("hello", async ({ uid, user, body, db }) => {
   const now = Date.now();
   return {
     ok: true, now, today: kstDate(now), pending: start.claims.claims.length, features: { ...FEATURES, ...features },
-    revoke: revokeOrders.length ? ["adFree"] : [], revokeOrders, refunds, restored, update, ...start,
+    revoke: revokeOrders.length ? ["adFree"] : [], revokeOrders, refunds, restored, update, flags, ...start,
   };
 });

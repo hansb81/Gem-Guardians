@@ -902,6 +902,9 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
   serverUi = { ...serverUi, ...setupServer(serverConfig, { menu: mainMenuScreen, rewardPopup, player: playerState, dev: DEV_MODE, beforeStart: accountRedirect }) };
   serverUi.started?.then(() => (titleNetReady = true));
   serverUi.ready?.then(() => appUpdate.apply(net.hello?.update ?? null)); // hello 판정(못 닿았으면 저장된 minBuild로)
+  // 환생 원격 끄기(docs/rebirth.md 11-3): 시작은 기억한 값, hello 뒤 flags.rebirthOff(못 닿으면 기억한 값 그대로).
+  rebirthUi.applyRemote(null);
+  serverUi.ready?.then(() => rebirthUi.applyRemote(net.hello?.flags));
   if (balanceData.spirits) spiritEnv = { cfg: balanceData.spirits, floorReward: () => normalFloorReward(balanceData, playerState.bestFloor) };
   controller = new BattleController({
     balance: balanceData.balance,

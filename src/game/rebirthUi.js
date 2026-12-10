@@ -4,6 +4,9 @@ import { PERK_IDS, stonesFor, startFloor, startGold, perkCost, perkEffect } from
 import { t } from '../config/i18n.js';
 import { formatNum } from '../render/formatNum.js';
 import { HOLD_MS, FX_HALF_MS, hitRebirth } from '../render/ui/rebirthPopup.js';
+import { storage } from '../platform/storage.js';
+
+const OFF_KEY = 'rebirthOff'; // 마지막으로 받은 hello.flags.rebirthOff - 이 기기에만(클라우드 세이브 X)
 
 const WARM_STEP = 10; // 시작 골드 미리 계산 - 한 번에 10층(모바일에서도 한 조각이 한 프레임 안)
 const schedule = (f) => (globalThis.requestIdleCallback ? globalThis.requestIdleCallback(f, { timeout: 200 }) : setTimeout(f, 16));
@@ -38,14 +41,25 @@ export function createRebirthUi({ getController, playerState, audio, haptics, on
     reason: null,
     fxStart: null, // 연출 시작 시각(ms) | null
     layout: null, // 그릴 때 canvasRenderer.drawRebirth가 채운다
+    remoteOff: false, // 서버 원격 끄기(applyRemote) - 화면만 숨긴다, 특성 효과·저장 블록은 playerState 그대로
+
+    // 원격 끄기(docs/rebirth.md 11-3): flags = hello 응답 flags | null(못 닿음). boolean이면 쓰고 기억, 아니면 마지막 값, 없으면 false.
+    // 끄기만 - 앱 config가 꺼져 있으면(rebirthOn false) visible()이 계속 false. 진행 중 연출(fxStart)은 끝까지 간다.
+    applyRemote(flags) {
+      const saved = storage.load(OFF_KEY) === true;
+      const off = typeof flags?.rebirthOff === 'boolean' ? flags.rebirthOff : saved;
+      if (off !== saved) storage.save(OFF_KEY, off);
+      ui.remoteOff = off;
+      if (off) ui.close();
+    },
 
     get active() {
       return ui.kind != null || ui.fxStart != null;
     },
 
-    // 입구 버튼: 스위치가 켜져 있고 계정 bestFloor >= 해금 층일 때만.
+    // 입구 버튼: 스위치가 켜져 있고(원격 끄기 아님) 계정 bestFloor >= 해금 층일 때만.
     visible() {
-      return playerState.rebirthOn && playerState.bestFloor >= playerState.rebirthConfig.unlockFloor;
+      return playerState.rebirthOn && !ui.remoteOff && playerState.bestFloor >= playerState.rebirthConfig.unlockFloor;
     },
 
     // 정비 팝업 view.rebirth - 보이면 시작 골드 미리 계산도 건다.
@@ -57,6 +71,7 @@ export function createRebirthUi({ getController, playerState, audio, haptics, on
     },
 
     open() {
+      if (!ui.visible()) return;
       const block = getController()?.rebirthBlock();
       audio.play('ui_click');
       ui.fromFloor1 = false;
