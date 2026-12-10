@@ -237,14 +237,14 @@ v1.2 (2026-12-08): 시뮬 A2(3bedff7) 결과 반영 — 다시 오르는 거리 
 - [ ] 옛 저장 불러오기: 라이브 웹에서 만든 저장(블록 없음)을 넣고 열기 → count 0, runBest = bestFloor, 진행 그대로
 
 **Play 내부 테스트 빌드**(스위치 켠 빌드를 내부 테스트 트랙에만)
-- 바꾸는 것: `src/config/gameInfo.js` build를 다음 번호로(지금 17 → 18), 그리고 빌드 명령에 `REBIRTH=1`만 붙인다: `REBIRTH=1 npm run build:android`(PowerShell은 `$env:REBIRTH='1'; npm run build:android`). 결과물 config/rebirth.json만 켜지고 레포 파일은 false 그대로.
+- 바꾸는 것: `src/config/gameInfo.js` 버전 1.0.8·build 19(PR #69 - 출시된 1.0.7은 18), 그리고 빌드 명령에 `REBIRTH=1`만 붙인다: `REBIRTH=1 npm run build:android`(PowerShell은 `$env:REBIRTH='1'; npm run build:android`). 결과물 config/rebirth.json만 켜지고 레포 파일은 false 그대로.
 - 이 빌드는 **라이브 서버**에 붙는다(테스트용 Supabase 프로젝트가 없음) → 내부 테스트 전에 아래 1·2번(마이그레이션·함수)이 먼저. 테스터 계정은 관리자에서 지표 제외.
-- 같은 AAB를 비공개 → 프로덕션으로 승격하면 출시 빌드 = 18.
+- 같은 AAB를 비공개 → 프로덕션으로 승격하면 출시 빌드 = 19(1.0.8).
 
 **출시 날 순서**
 1. `supabase db push --linked`(마이그레이션 20261211000000_rebirth.sql, 20261211010000_rebirth_off.sql) - 라이브 함수는 새 열을 몰라도 그대로 동작.
 2. 함수 배포: 동작이 바뀌는 것은 save-put(검사·유지·지표), hello(지표·flags.rebirthOff), rank-top(rebirths), admin(관리자 화면). save.ts를 같이 묶는 다른 함수(save-get, att-*, mail-list 등)는 동작이 같아 다시 배포 안 해도 된다.
-3. 앱 배포(스위치 켠 빌드 18) → 관리자 앱 버전에서 **minBuild 18**(android·onestore). 웹은 배포 = 최신이라 해당 없음, 웹 배포는 이때 config/rebirth.json enabled true로 커밋 후.
+3. 앱 배포(스위치 켠 빌드 19, 1.0.8) → 관리자 앱 버전에서 **minBuild 19**(android·onestore). 웹은 배포 = 최신이라 해당 없음, 웹 배포는 이때 config/rebirth.json enabled true로 커밋 후.
 4. 스위치 켜기: 켜기는 앱에 든 config/rebirth.json뿐(서버로는 못 켠다) → 3번의 앱 버전이 곧 켜기. 서버 값(아래 "환생 끄는 법")은 끄기만.
 
 **되돌리기**
