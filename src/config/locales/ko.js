@@ -484,6 +484,8 @@ export const ko = {
     slot4: { name: '4번째 슬롯', desc: '하단 아이템 슬롯 1칸', desc2: '영구 추가', long: '하단 슬롯 4번째 칸을 바로 연다. 20층 보스를 처음 잡아도 무료로 열린다.' },
     goldex: { small: '골드 소', mid: '골드 중', big: '골드 대', desc: '일반 층 {n}번 깬 만큼의 골드', desc2: '최고 층이 오를수록 더 많이 받아요', long: '다이아 {dia}개로 골드 {gold}을 받아요. 지금 최고 층 근처의 일반 층을 {n}번 깰 때 버는 골드와 같아요. 최고 층이 오르면 같은 다이아로 더 많이 받아요.', basis: '기준', basisVal: '최고 층 일반 층 × {n}', pct: '+{n}% 이득' },
     // 약관·환불 고지(docs/legal-src/shop-refund-notice.md ①②③ 그대로). 상점 맨 아래 작은 글씨 + 링크 줄.
+    recover: { title: '결제했는데 아이템이 안 들어왔나요?', btn: '아이템 받기' },
+    recoveredTitle: '미지급 결제 아이템',
     legal: { restore: '구매 내역 복원', recover: '아이템이 안 들어왔어요', terms: '이용약관', refund: '환불 안내' },
     notice: {
       refund: '구매 후 7일 안에 쓰지 않은 부분은 청약철회(환불)할 수 있어요. 이미 쓴 다이아·아이템과, 이미 적용되어 쓴 상품(광고 제거·4번째 슬롯)은 철회가 제한돼요. 결제·환불은 각 마켓 정책을 함께 따릅니다.',
@@ -531,7 +533,7 @@ export const ko = {
     toast: {
       poorGold: '골드가 부족해요', poorDia: '다이아가 부족해요', toGoldex: '골드 교환', toDia: '다이아 충전',
       bought: '{name} ×{n} 구매', unlocked: '{name} 배움', levelUp: '{name} Lv {lv}', maxLevel: '이미 최대 레벨이에요', already: '이미 구매했어요',
-      tomorrow: '내일 다시 받을 수 있어요', gone: '지금은 살 수 없는 상품이에요', payFail: '결제가 완료되지 않았어요', saveBlocked: '저장을 확인해야 해요. 게임을 다시 시작해 주세요', verifying: '결제 확인 중이에요. 잠시 후 다시 열어 주세요', restored: '구매 {n}건을 복원했어요', restoreNone: '복원할 구매가 없어요', needLogin: '원스토어 로그인이 필요해요', needUpdate: '원스토어 앱을 업데이트해 주세요', payBusy: '결제를 처리하는 중이에요. 잠시 후 다시 시도해 주세요', notReady: '서버 연결 중이에요. 잠시 후 다시 시도해 주세요', adMailLater: '광고 보상을 확인하는 중이에요. 잠시 후 우편함으로 지급돼요', ownedCheck: '이미 결제한 상품이에요. 잠시 후 상점 아래 ‘아이템이 안 들어왔어요’를 눌러 주세요', got: '{what} 받음', passDays: '{n}일치 받음: {what}', cap: '최대 999개까지 가질 수 있어요',
+      tomorrow: '내일 다시 받을 수 있어요', gone: '지금은 살 수 없는 상품이에요', payFail: '결제가 완료되지 않았어요', saveBlocked: '저장을 확인해야 해요. 게임을 다시 시작해 주세요', verifying: '결제 확인 중이에요. 잠시 후 다시 열어 주세요', restored: '구매 {n}건을 복원했어요', recovered: '미지급 결제 {n}건을 지급했어요: {what}', recoverNone: '미지급 결제가 없어요', restoreNone: '복원할 구매가 없어요', needLogin: '원스토어 로그인이 필요해요', needUpdate: '원스토어 앱을 업데이트해 주세요', payBusy: '결제를 처리하는 중이에요. 잠시 후 다시 시도해 주세요', notReady: '서버 연결 중이에요. 잠시 후 다시 시도해 주세요', adMailLater: '광고 보상을 확인하는 중이에요. 잠시 후 우편함으로 지급돼요', ownedCheck: '이미 결제한 상품이에요. 잠시 후 상점 아래 ‘아이템이 안 들어왔어요’를 눌러 주세요', got: '{what} 받음', passDays: '{n}일치 받음: {what}', cap: '최대 999개까지 가질 수 있어요',
       // 원스토어 빌드: 결제 전에 서비스 앱 로그인/설치가 필요할 때(platform.iap.getStoreStatus).
       store_needLogin: '원스토어 앱 로그인이 필요해요', storeBtn_needLogin: '로그인',
       store_needUpdate: '원스토어 앱 설치가 필요해요', storeBtn_needUpdate: '설치',

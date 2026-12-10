@@ -5,6 +5,8 @@
 // onestore_web = 원스토어 웹게임: 같은 V7 조회(웹 clientId) + 기록 뒤 서버가 consume/acknowledge(기기에 소비 API 없음).
 // PNS·크론·iap-recover도 이 함수로(uid = developerPayload로 찾은 주인).
 // 같은 주문을 다른 플레이어가 보내면 owner + server_log warn.
+// claim = 기기 엔드포인트(iap-verify)만: onestore_web은 ok 직전에 iap_claim - 크론이 이미 우편으로 보낸 주문이면 mailed(기기는 안 준다),
+// 아니면 claimed_at을 찍어 크론 우편(onestore_web_mail_one)이 다시 못 보내게 한다(20261212000000_onestore_web_recover.sql).
 import type { Ctx } from "./http.ts";
 import { fail, must } from "./result.ts";
 import { findRcTx, isNonConsumable, notify, notifyText, product, STORES, storeProductId } from "./iap.ts";
@@ -13,7 +15,7 @@ import { finishOneStoreWeb, onestorePayloadOk, verifyOneStore } from "./onestore
 
 const RC_API = "https://api.revenuecat.com/v1/subscribers/";
 
-export async function iapVerify({ uid, body, db }: Pick<Ctx, "uid" | "body" | "db">) {
+export async function iapVerify({ uid, body, db }: Pick<Ctx, "uid" | "body" | "db">, { claim = false } = {}) {
   const { store, productKey, orderId } = body as Record<string, string>;
   const token = typeof body.purchaseToken === "string" ? body.purchaseToken.slice(0, 2000) : null;
   const prod = typeof productKey === "string" ? product(productKey) : null;
@@ -22,12 +24,16 @@ export async function iapVerify({ uid, body, db }: Pick<Ctx, "uid" | "body" | "d
   }
   const txId = `iap:${productKey}:${orderId}`;
   const bundle = prod.grant;
+  const claimed = async () =>
+    claim && store === "onestore_web" ? must(await db.rpc("iap_claim", { p_player: uid, p_store: store, p_order_id: orderId })) as string : "ok";
 
   // 이미 확인된 내 주문(복원·미지급 복구가 매번 다시 부름) -> 마켓 다시 안 묻고 ok.
   // 기록된 상품과 요청 상품이 같아야 한다 - 싼 주문 id에 비싼 productKey를 붙여 그 bundle을 받는 것 방지.
   const had = must(await db.from("purchases").select("player_id, status, product_key").eq("store", store).eq("order_id", orderId).maybeSingle());
   if (had && had.product_key !== productKey) return fail("productMismatch");
-  if (had?.player_id === uid && (had.status === "verified" || had.status === "granted")) return { ok: true, txId, bundle };
+  if (had?.player_id === uid && (had.status === "verified" || had.status === "granted")) {
+    return await claimed() === "mailed" ? fail("mailed", { txId }) : { ok: true, txId, bundle };
+  }
   if (had?.player_id === uid && had.status === "refunded") return fail("refunded", { txId });
 
   let status = "pending";
@@ -79,5 +85,6 @@ export async function iapVerify({ uid, body, db }: Pick<Ctx, "uid" | "body" | "d
   }
   // 위 확인과 이 기록 사이에 다른 상품으로 들어온 줄(웹훅 등)이면 iap_record의 txId가 다르다.
   if (r.ok && r.txId !== txId) return fail("productMismatch");
-  return r.ok ? { ok: true, txId, bundle } : fail(r.reason ?? "error", { txId });
+  if (!r.ok) return fail(r.reason ?? "error", { txId });
+  return await claimed() === "mailed" ? fail("mailed", { txId }) : { ok: true, txId, bundle };
 }

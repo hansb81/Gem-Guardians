@@ -91,6 +91,19 @@
 - **PNS** 엔드포인트 `onestore-pns`: SHA512withRSA 서명(라이선스 키) 검증, `environment`/`marketCode` 확인, 구매 기록 저장 후 **200 응답**. 지급은 하지 않고, 아직 지급 안 된 건이면 다음 hello에서 `pendingGrants`로 내려주거나 우편함으로 보냄. (문서: PNS는 지연·유실될 수 있어 지급 근거로 쓰지 말 것 → 서버 API로 다시 확인 후 지급)
 - **크론**: `unconfirmed-purchases`를 하루 2회 조회해서, 3일 자동 취소 전에 소비/확인하고 우편함 지급.
 - 상점에 **"결제했는데 아이템이 안 들어왔어요"** 버튼: 서버에 이 playerId의 미처리 건 재확인 요청.
+- **2026-12-11 재검증 대응**(검증 12-10 "아이템 복구 기능 미구현"): 결제 완료 화면에서 앱을 강제 종료하면 기기는 `iap-verify`를 못 부른다.
+  서버는 PNS로 결제를 이미 알고 있었지만(verified), 재실행 때 기기의 복구 호출(`iap-recover`)이 **서버 로그인 전에** 나가 서버에
+  닿지 못하고 빈 목록으로 끝났다(시작 복구가 hello를 기다리지 않던 구조 - Play처럼 기기 SDK에 묻는 마켓용). 고친 것:
+  - 웹 SDK에는 `queryPurchases`가 없어 서버 API로 같은 일을 한다: `iap-recover` scan = `unconfirmed-purchases`에서 이 플레이어 것
+    (developerPayload 앞 8자)을 구매 조회로 확인 → 기록 → consume(소모성)/acknowledge(비소모성) → 미지급 목록. 기기는 txId로 지급.
+  - 복구 시점: **앱 시작(hello 뒤, scan)**, **상점 진입(60초에 한 번, scan)**, **상점 현금 탭 맨 위 "결제했는데 아이템이 안 들어왔나요? [아이템 받기]"**
+    (강제 scan, 결과 "미지급 결제 N건을 지급했어요" / "미지급 결제가 없어요"), 복귀(DB 목록, 서버에 못 닿았었으면 scan). 서버 scan은 플레이어당 분당 1번(버튼 제외).
+  - 시작 때 받은 것은 메뉴에서 획득 팝업 "미지급 결제 아이템"으로 알린다(타이틀에서 토스트는 지나간다).
+  - **우편 안전장치**: verified인데 30분 넘게 기기가 받아 가지 않은 다이아 묶음(dia.*)은 크론(10분마다, `onestoreWebMail`)이 우편으로.
+    기기 지급 직전 `iap_claim`(claimed_at)과 우편(`onestore_web_mail_one`, mailed_at)이 같은 줄을 조건부로 바꿔 한쪽만 나간다
+    (광고 보상과 같은 방식, 마이그레이션 20261212000000). 첫 구매 2배·패스·1회 팩은 기기 저장에만 있어 우편 대상이 아니다.
+  - 안드로이드 원스토어판: 이미 시작·복귀·실패 30초 뒤 `queryPurchases`(관리형 상품) → 서버 검증 → 지급 → consume/acknowledge가 있었다.
+    상점 진입 복구와 같은 버튼을 더했다.
 - 환불: 기존 원스토어 voided-purchases 크론에 웹 clientId도 포함.
 
 ### 5-2. 기존 C-fix와 공유
@@ -186,7 +199,7 @@
 - 상품 ID: `config/products.json` `ids.onestoreWeb`(서버 `_shared/products.json` 사본도). 콘솔 인앱 템플릿(2026-12-07)과 같음: 11개 등록(ID·가격이 안드로이드 원스토어와 같음), `pack_boss`·`pack_chapter`는 미등록 = null(상점에 안 보임). 콘솔에 추가하면 두 파일 다 ID를 넣는다.
 - 구매 기록: `purchases.store = 'onestore_web'`, `order_id = purchaseToken`(안드로이드 원스토어와 같게), `store_order_ref = raw.purchaseId`, 답한 환경 `raw._env`(prod|test - 구매 조회 응답엔 환경 칸이 없어 운영 → 검증 서버 순으로 묻고 답한 쪽).
 - 소비: 기기에 API가 없어 서버가 `iap-verify` 기록 뒤 consume(소모성)/acknowledge(비소모성 starter·slot4·adfree).
-- 미지급 복구: `iap-recover`(시작·복귀 = DB 목록, 상점 "아이템이 안 들어왔어요"·already_owned = 원스토어 미확인 목록까지 scan) → 기기가 txId로 지급. 우편함 대신 이 경로(PNS와 기기 지급이 겹치지 않게).
+- 미지급 복구: `iap-recover`(시작(hello 뒤)·상점 진입 = scan, 상점 버튼·already_owned = 강제 scan, 복귀 = DB 목록) → 기기가 txId로 지급. 30분 넘게 안 받아 간 다이아는 우편(§5-1 12-11 재검증 대응).
 - PNS `onestore-pns`: 서명 확인(signature 뺀 JSON 재직렬화 - 2026-12-07 Sandbox PNS 5건으로 확정, 원문 바이트 방식은 뺌) → 서버 API 재조회 → 기록·소비. 지급은 하지 않음. 항상 200.
 - 크론 `onestoreWeb` 03:17·15:17 UTC: 미확인(지난 4일) 마무리 + 웹 환불 목록. payload로 주인을 못 찾으면 소비하지 않는다(3일 뒤 자동 취소 = 환불).
 - 서버 로그인 전(payload 주인 칸이 빔)에는 결제를 시작하지 않는다 - 상점이 "서버 연결 중이에요" 안내(주인 모름 → 자동 취소 방지).

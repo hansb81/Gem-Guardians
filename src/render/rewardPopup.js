@@ -32,6 +32,19 @@ export function splitName(text, maxW, measure) {
 }
 
 // grant/buy delta -> 보여 줄 것(받은 것만: buy의 비용(음수)은 뺀다). 아무것도 없으면 null.
+// grant delta 여러 개 -> 하나(숫자는 더하고 정령 목록은 잇는다).
+export function mergeDeltas(list) {
+  const out = {};
+  for (const d of list) {
+    for (const [k, v] of Object.entries(d ?? {})) {
+      if (typeof v === 'number') out[k] = (out[k] ?? 0) + v;
+      else if (Array.isArray(v)) out[k] = [...(out[k] ?? []), ...v];
+      else if (v && typeof v === 'object') out[k] = { ...out[k], ...v };
+    }
+  }
+  return out;
+}
+
 export function rewardFromDelta(d) {
   if (!d) return null;
   const items = {};

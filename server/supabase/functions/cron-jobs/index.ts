@@ -6,11 +6,12 @@
 //   onestoreWeb : 원스토어 웹 미확인 구매(지난 4일, 3일이면 자동 취소) -> 확인·기록·consume/acknowledge(주인 = payload)
 //                 + 지난 2일 웹 환불 목록 -> refunded                                (하루 2번, 03:17·15:17 UTC)
 //   onestoreAds : 원스토어 웹 광고 보상 중 확인 2분이 지나도 기기가 안 받아 간 것 -> 우편    (5분마다)
+//   onestoreWebMail : 원스토어 웹 결제 중 verified인데 30분 넘게 기기가 안 받아 간 다이아 -> 우편 (10분마다)
 import { db } from "../_shared/auth.ts";
 import { json } from "../_shared/http.ts";
 import { verifyToss } from "../_shared/stores.ts";
 import { onestoreUnconfirmed, onestoreVoided } from "../_shared/onestore.ts";
-import { settleWeb } from "../_shared/onestore_web.ts";
+import { mailUnclaimedWeb, settleWeb } from "../_shared/onestore_web.ts";
 import { RANKING } from "../_shared/ranking.ts";
 import FLOOR_GOLD from "../_shared/floor_gold.json" with { type: "json" };
 
@@ -83,7 +84,7 @@ async function onestoreAds() {
   return { mailed: data };
 }
 
-const JOBS: Record<string, () => Promise<unknown>> = { onestore, toss, settle, onestoreWeb, onestoreAds };
+const JOBS: Record<string, () => Promise<unknown>> = { onestore, toss, settle, onestoreWeb, onestoreAds, onestoreWebMail: () => mailUnclaimedWeb(db) };
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get("CRON_SECRET");
