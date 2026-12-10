@@ -233,19 +233,21 @@ v1.2 (2026-12-08): 시뮬 A2(3bedff7) 결과 반영 — 다시 오르는 거리 
 - [ ] 환생 3회: 700/1000층에서 반복, 신기록 못 낸 판 ×0.3, 이전 기록 못 닿으면 거절 문구
 - [ ] 특성 구매: 5개 모두, 최대 레벨, 환생석 부족 문구, 공격력 배율이 탑 공격력에 바로 반영
 - [ ] 1000층 표시: HUD·결과 팝업·순위표(로컬) 4자리
-- [ ] 앱 재시작 중 환생: 환생 직후(연출 중) 새로고침 → 블록·골드·층이 한 번에 바뀐 상태로 열림(반만 바뀐 상태 없음)
-- [ ] 옛 저장 불러오기: 라이브 웹에서 만든 저장(블록 없음)을 넣고 열기 → count 0, runBest = bestFloor, 진행 그대로
+- [x] 앱 재시작 중 환생 (12-10 통과): 환생 직후(연출 중) 새로고침 → 블록·골드·층이 한 번에 바뀐 상태로 열림(반만 바뀐 상태 없음)
+- [x] 옛 저장 불러오기 (12-10 통과): 라이브 웹에서 만든 저장(블록 없음)을 넣고 열기 → count 0, runBest = bestFloor, 진행 그대로
 
 **Play 내부 테스트 빌드**(스위치 켠 빌드를 내부 테스트 트랙에만)
 - 바꾸는 것: `src/config/gameInfo.js` 버전 1.0.8·build 19(PR #69 - 출시된 1.0.7은 18), 그리고 빌드 명령에 `REBIRTH=1`만 붙인다: `REBIRTH=1 npm run build:android`(PowerShell은 `$env:REBIRTH='1'; npm run build:android`). 결과물 config/rebirth.json만 켜지고 레포 파일은 false 그대로.
 - 이 빌드는 **라이브 서버**에 붙는다(테스트용 Supabase 프로젝트가 없음) → 내부 테스트 전에 아래 1·2번(마이그레이션·함수)이 먼저. 테스터 계정은 관리자에서 지표 제외.
 - 같은 AAB를 비공개 → 프로덕션으로 승격하면 출시 빌드 = 19(1.0.8).
 
-**출시 날 순서**
-1. `supabase db push --linked`(마이그레이션 20261211000000_rebirth.sql, 20261211010000_rebirth_off.sql) - 라이브 함수는 새 열을 몰라도 그대로 동작.
-2. 함수 배포: 동작이 바뀌는 것은 save-put(검사·유지·지표), hello(지표·flags.rebirthOff), rank-top(rebirths), admin(관리자 화면). save.ts를 같이 묶는 다른 함수(save-get, att-*, mail-list 등)는 동작이 같아 다시 배포 안 해도 된다.
-3. 앱 배포(스위치 켠 빌드 19, 1.0.8) → 관리자 앱 버전에서 **minBuild 19**(android·onestore). 웹은 배포 = 최신이라 해당 없음, 웹 배포는 이때 config/rebirth.json enabled true로 커밋 후.
-4. 스위치 켜기: 켜기는 앱에 든 config/rebirth.json뿐(서버로는 못 켠다) → 3번의 앱 버전이 곧 켜기. 서버 값(아래 "환생 끄는 법")은 끄기만.
+**출시 날 순서** (12-10 결정: 1.0.8(19)에서 Play·원스토어·토스·웹·원스토어 웹을 같은 날 켠다)
+1. 서버 (사용자): `server/`에서 `npx supabase migration list --linked`로 확인 → `npx supabase db push --linked`(마이그레이션 20261211000000_rebirth.sql, 20261211010000_rebirth_off.sql) → `npx supabase functions deploy save-put hello rank-top admin`. 라이브 함수는 새 열을 몰라도 그대로 동작하니 앱보다 먼저 한다. save.ts를 같이 묶는 다른 함수(save-get, att-*, mail-list 등)는 동작이 같아 다시 배포 안 해도 된다.
+2. 스위치 PR 머지: `config/rebirth.json` enabled true(서버 사본 `_shared/rebirth.json`도 같은 값 - 서버는 enabled를 읽지 않는다). **1번 뒤에** 머지한다 - main 머지 = 웹(Cloudflare Pages) 자동 배포라 이때 웹이 켜진다.
+3. 원스토어 웹: 2번이 머지된 main으로 다시 빌드·배포.
+4. 앱 빌드: 2번 뒤의 main에서 그냥 빌드하면 켜져 있다(`REBIRTH=1` 필요 없음) - `npm run build:android`, `npm run build:onestore`, `npm run build:toss`.
+5. 앱 배포 후 관리자 앱 버전에서 **minBuild 19**(android·onestore). 토스는 앱 버전 체크가 없고(docs/app-update.md, 서버 숫자 0) 배포하면 바로 최신이라 minBuild 없음. 웹도 배포 = 최신.
+6. 켜기는 앱에 든 config/rebirth.json뿐(서버로는 못 켠다). 서버 값(아래 "환생 끄는 법")은 끄기만.
 
 **되돌리기**
 - 스위치를 끈 빌드(또는 웹 config false)로 배포하면 환생 버튼·팝업·HUD 표시·특성 효과가 사라지고, 저장의 rebirth 블록은 그대로 남아 다시 켜면 이어진다(`tests/rebirthGame.test.js` "되돌리기"). 서버는 블록 없는 저장이 와도 서버 블록을 유지한다.

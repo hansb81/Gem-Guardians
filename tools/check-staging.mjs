@@ -21,6 +21,5 @@ const server = JSON.parse(readFileSync(join(dir, 'config/server.json'), 'utf8'))
 const rebirth = JSON.parse(readFileSync(join(dir, 'config/rebirth.json'), 'utf8'));
 if (server.enabled !== false || server.url) (bad++, console.error('스테이징 server.json이 꺼져 있지 않음'));
 if (rebirth.enabled !== true) (bad++, console.error('스테이징 rebirth.json enabled가 true가 아님'));
-if (JSON.parse(readFileSync('config/rebirth.json', 'utf8')).enabled !== false) (bad++, console.error('레포 config/rebirth.json enabled가 false가 아님'));
 if (bad) process.exit(1);
 console.log(`스테이징 검사 통과: ${files}개 파일에 라이브 서버 값(${needles.length}종) 없음, 서버 꺼짐, 환생 켜짐`);

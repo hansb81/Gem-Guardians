@@ -15,7 +15,7 @@ import { createRebirthUi } from '../src/game/rebirthUi.js';
 
 const CFG = join(dirname(fileURLToPath(import.meta.url)), '..', 'config');
 const load = (name) => JSON.parse(readFileSync(join(CFG, name), 'utf8'));
-const RB_OFF = load('rebirth.json');
+const RB_OFF = { ...load('rebirth.json'), enabled: false }; // 꺼진 경우를 따로 본다(레포 스위치는 1.0.8부터 켜짐)
 const RB = { ...RB_OFF, enabled: true };
 const balance = load('balance.json');
 const enemies = load('enemies.json');
