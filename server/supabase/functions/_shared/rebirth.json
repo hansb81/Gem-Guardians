@@ -1,6 +1,6 @@
 {
-  "_doc": "환생(docs/rebirth.md v1.2 4-6장). enabled false = 기능 스위치 꺼짐(저장 블록·효과·골드 멈춤 전부 없음, 개발 패널 ?dev=1&rebirth=1로만 켬). 식은 src/core/rebirth/rebirth.js.",
-  "enabled": false,
+  "_doc": "환생(docs/rebirth.md v1.2 4-6장). enabled = 기능 스위치(1.0.8 출시 날 true로 켬. false면 저장 블록·효과·골드 멈춤 전부 없음. 원격 끄기는 app_versions.rebirth_off). 식은 src/core/rebirth/rebirth.js.",
+  "enabled": true,
   "unlockFloor": 500,
   "goldGrowthStopFloor": 700,
   "_docGoldGrowthStopFloor": "enabled일 때만 balance economy.goldGrowthStopFloor에 넣는다(applyRebirthBalance). 꺼져 있으면 balance의 null 그대로.",

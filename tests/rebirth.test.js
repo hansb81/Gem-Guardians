@@ -12,8 +12,8 @@ const load = (name) => JSON.parse(readFileSync(join(CFG, name), 'utf8'));
 const RB = load('rebirth.json');
 const data = { balance: load('balance.json'), enemies: load('enemies.json'), obstacles: load('obstacles.json'), floorsData: load('floors.json') };
 
-test('환생 기능 스위치는 꺼져 있다', () => {
-  assert.equal(RB.enabled, false);
+test('환생 기능 스위치는 켜져 있다(1.0.8 출시)', () => {
+  assert.equal(RB.enabled, true);
 });
 
 test('환생석: docs/rebirth.md 4장 표', () => {
