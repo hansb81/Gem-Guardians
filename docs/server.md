@@ -335,7 +335,7 @@ AdMob 콘솔 → 앱 → 광고 단위(보상형) → 서버 측 확인 → URL 
 
 - players 표를 공통으로 합침(§5). 닉네임 금칙어·중복 검사는 `rank/profile`.
 - 일반 모드 `rank/normal`: 서버가 이전 값보다 높을 때만 갱신 + **층 상승 속도 상한**(예: 가입 후 경과 시간 대비 최대 층) 넘으면 `hidden=true`로 숨김. → **구현(2026-11-27)**: 지난 기록(없으면 가입 시각) 이후 오른 층 > 20 + 흐른 초 ÷ 10이면 `players.rank_hidden = true` + `server_log`(source `rank-normal`, kind `floorSpeed`) warn. 기록은 올라가고 순위표에서만 빠진다(관리자 페이지에서 해제). 값 = `_shared/ranking.ts` `NORMAL_LIMIT`, SQL `rank_normal_guard`(`migrations/20261127000000_rank_speed_guard.sql`). 배포는 **db push 먼저, 그다음 `rank-normal`·`save-put` 함수**(반대면 함수가 없는 SQL을 불러 실패).
-- 토스: 토스 리더보드(보드 1개)를 그대로 쓰고, 우리 서버 랭킹에는 **토스 사용자를 넣지 않음**(v1). 토스 안에서 우리 랭킹 팝업은 "토스 랭킹 보기" 버튼만 동작.
+- 토스: ~~토스 리더보드만, 서버 랭킹에 토스 사용자 안 넣음(v1)~~ **2026-12-09 바꿈: 둘 다.** 일반 모드 탭은 서버 순위표(다른 마켓과 같은 표), 그 아래 "토스 랭킹 보기" 버튼, 토스 리더보드 제출도 그대로(일반 최고층만). 경쟁 모드 탭도 토스에서 보이고(서버 순위표), 경쟁 점수는 토스 리더보드에 올리지 않는다. 앱인토스 문서에 자체 랭킹 허용·금지 조항 없음(심사 체크리스트·서비스 오픈 정책 확인) - 게임 캔버스로 그리고 HTTPS API로 데이터만 받으므로 "외부 도메인 렌더링 금지"에 안 걸린다고 판단, 검수 피드백으로 확정.
 - 정산 cron(월 00:00 KST = 일 15:00 UTC), 보상 지급은 `claims`의 `rank:{seasonId}`로 통일.
 - 참여 보상 골드(`goldFloorMul`) = 배수 × 그 시즌 최고 판 층의 골드 기준가. 서버 표 `functions/_shared/floor_gold.json`(1~300층, 넘으면 300층 값)은 `node tools/gen_floor_gold.mjs`로 생성 — 밸런스 config를 바꾸고 다시 안 돌리면 `tests/iap.test.js`가 실패(§22 C3-5).
 

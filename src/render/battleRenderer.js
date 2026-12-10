@@ -3,7 +3,7 @@ import { TOWER_LAYOUT_CONFIG } from '../config/towerLayout.js';
 import { FRAME_NATIVE_W, snapPx, drawImageSnapped } from './screenFit.js';
 import { HUD_CONFIG } from '../config/hud.js';
 import { pickBackgroundSheetName } from '../config/backgroundSheet.js';
-import { drawNine, drawDamage, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, brightCopy } from './uiKit.js';
+import { drawNine, drawDamage, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, brightCopy, textWidth } from './uiKit.js';
 import { drawSpirit, SPIRIT_SIZE } from './spiritSprite.js';
 import { t, tOr } from '../config/i18n.js';
 import { getFontString } from '../config/fonts.js';
@@ -580,9 +580,9 @@ export class BattleRenderer {
     const maxTextWidth = rect.width - 14;
     const fontPx = Math.max(9, rect.height * 0.42 * (hud?.label ? 0.8 : 1)); // 경쟁 판 "웨이브 N"은 80%
     ctx.font = getFontString(fontPx, true);
-    const textWidth = ctx.measureText(floorText).width;
-    if (textWidth > maxTextWidth) {
-      ctx.font = getFontString(Math.max(9, (fontPx * maxTextWidth) / textWidth), true);
+    const tw = textWidth(ctx, floorText);
+    if (tw > maxTextWidth) {
+      ctx.font = getFontString(Math.max(9, (fontPx * maxTextWidth) / tw), true);
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1510,7 +1510,7 @@ export class BattleRenderer {
         drawText(ctx, name, uiCenterX, nameY);
         // 면역·약점 아이콘(보스) - 이름 오른쪽, 아이콘 18px 높이를 이름 아랫줄에 맞춘다.
         if (enemy.immune?.length || enemy.weak?.length) {
-          this._skillFx.drawBossIcons(ctx, assets, enemy, uiCenterX + ctx.measureText(name).width / 2 + 3, nameY - 18);
+          this._skillFx.drawBossIcons(ctx, assets, enemy, uiCenterX + textWidth(ctx, name) / 2 + 3, nameY - 18);
         }
         ctx.restore();
       }

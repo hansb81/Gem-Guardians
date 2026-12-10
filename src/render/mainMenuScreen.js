@@ -14,7 +14,7 @@ import { formatNum } from './formatNum.js';
 import { LayeredBg, bobAt } from './layeredBg.js';
 import { loadWinter } from './winter.js';
 import { getFontString } from '../config/fonts.js';
-import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton, drawGoogleButton } from './uiKit.js';
+import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton, drawGoogleButton, textWidth } from './uiKit.js';
 import { t, getLocale, setLocale, localized, localeName, LOCALE_IDS } from '../config/i18n.js';
 import { storage } from '../platform/storage.js';
 import { audio } from '../audio/AudioManager.js';
@@ -598,7 +598,7 @@ export class MainMenuScreen {
   _measure(ctx, text, size) {
     const { k } = this._transform;
     ctx.font = getFontString(size * k);
-    return ctx.measureText(text).width / k;
+    return textWidth(ctx, text) / k;
   }
 
   // 에셋이 아직 없을 때의 폴백 도형(로딩 중/파일 누락) - 자리와 터치 영역은 그대로 보인다.

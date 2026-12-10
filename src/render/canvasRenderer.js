@@ -11,7 +11,7 @@ import { ParticlePool } from './effects/particlePool.js';
 import { BattleRenderer } from './battleRenderer.js';
 import { haptics } from '../platform/haptics.js';
 import { audio } from '../audio/AudioManager.js';
-import { drawDamage, drawNine, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady } from './uiKit.js';
+import { drawDamage, drawNine, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, textWidth } from './uiKit.js';
 import { t } from '../config/i18n.js';
 import { getFontString } from '../config/fonts.js';
 import { boltPath, drawPixelBolt } from './effects/pixelBolt.js';
@@ -2569,7 +2569,7 @@ export class CanvasRenderer {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         drawText(ctx, text, x + 4, midY);
-        x += ctx.measureText(text).width + 8;
+        x += textWidth(ctx, text) + 8;
       }
     }
     // 재물 정령이 붙은 수호자가 처치한 순간(enemyDie 이벤트 길이) - 골드 숫자 뒤에 "+" 한 글자. 자리를 밀지 않는다.
@@ -2629,7 +2629,7 @@ export class CanvasRenderer {
     let cached = cache[iconPath];
     if (!cached || cached.value !== value) cached = cache[iconPath] = { value, text: shape === 'circle' ? formatNum(value) : fmt(value) };
     const text = cached.text;
-    const textWidth = ctx.measureText(text).width;
+    const tw = textWidth(ctx, text);
 
     // panels/panel_inset(9-slice) - 골드/다이아 숫자 칸(README). 텍스트 폭에 맞춰 크기를
     // 정하고, 안쪽에 숫자를 코드로 그린다(규칙: 숫자는 항상 코드로 그린다).
@@ -2637,7 +2637,7 @@ export class CanvasRenderer {
     const insetState = getUi(this.assets, insetPath);
     const insetMeta = getUiMeta(this.assets, insetPath);
     const padX = 6;
-    const insetW = snap(textWidth + padX * 2);
+    const insetW = snap(tw + padX * 2);
     const insetH = snap(fontSize * 1.4);
     const insetX = x + usedIconSize + 6;
     const insetY = midY - insetH / 2;
@@ -2704,7 +2704,7 @@ export class CanvasRenderer {
     const numberFont = scoreFont * 0.78;
     ctx.font = getFontString(numberFont, true);
     const scoreText = compScore != null ? compScore.toLocaleString() : `${gameState.score}`;
-    const scoreTextWidth = ctx.measureText(scoreText).width;
+    const scoreTextWidth = textWidth(ctx, scoreText);
     const insetPath = 'panels/panel_inset.png';
     const insetState = getUi(this.assets, insetPath);
     const insetMeta = getUiMeta(this.assets, insetPath);
@@ -3134,8 +3134,8 @@ export class CanvasRenderer {
       ctx.fillStyle = color;
       ctx.textAlign = 'left';
       ctx.font = getFontString(size);
-      const room = w - ctx.measureText(widest).width - 8;
-      const lw = ctx.measureText(label).width;
+      const room = w - textWidth(ctx, widest) - 8;
+      const lw = textWidth(ctx, label);
       if (lw > room) ctx.font = getFontString(Math.max(8, Math.floor((size * room) / lw))); // 금액이 길면 라벨만 줄인다
       drawText(ctx, label, x, ly);
       ctx.font = getFontString(size);
@@ -3156,7 +3156,7 @@ export class CanvasRenderer {
     const hit = age - STAMP_FALL_MS; // 0 이상 = 닿은 뒤
     ctx.save();
     ctx.font = getFontString(Math.round(size * 0.9), true);
-    const bw = ctx.measureText(text).width + 10;
+    const bw = textWidth(ctx, text) + 10;
     const bh = size * 1.5;
     ctx.translate(Math.round(cx), Math.round(cy));
     ctx.rotate(-0.14 - (1 - fall) * 0.35);

@@ -5,7 +5,7 @@
 //   layoutPrepPopup = 사각형만 계산하는 순수 함수(tests/prepPopup.test.js)
 //   drawPrepPopup   = 그리기만(보관함 본문 터치 사각형은 layout.vaultHits에 담아 둔다)
 //   hitPrepPopup    = 화면 좌표 -> { type, ... }
-import { drawNine, drawText, drawDamage, drawFixedImage, getUiMeta, getUi, getUiFont, uiReady } from '../uiKit.js';
+import { drawNine, drawText, drawDamage, drawFixedImage, getUiMeta, getUi, getUiFont, uiReady, textWidth } from '../uiKit.js';
 import { getFontString } from '../../config/fonts.js';
 import { t } from '../../config/i18n.js';
 import { HUD_CONFIG } from '../../config/hud.js';
@@ -298,7 +298,7 @@ function drawStatueTab(ctx, assets, state, tab, view) {
     ctx.fillStyle = C.sub;
     const word = t('popup.prep.attack');
     drawText(ctx, word, row.attack.x, ay);
-    let ax = row.attack.x + Math.ceil(ctx.measureText(word).width) + 8;
+    let ax = row.attack.x + Math.ceil(textWidth(ctx, word)) + 8;
     const cur = formatNum(tower.atk);
     ax += number(ctx, assets, cur, ax, ay, 'white', 'left');
     if (!info.maxed) {
@@ -315,7 +315,7 @@ function drawStatueTab(ctx, assets, state, tab, view) {
     else {
       ctx.font = getFontString(15, true);
       const costText = formatNum(info.cost);
-      const tw = numberWidth(assets, costText) ?? ctx.measureText(costText).width;
+      const tw = numberWidth(assets, costText) ?? textWidth(ctx, costText);
       const left = Math.round(up.x + up.width / 2 - (16 + 6 + tw) / 2);
       drawFixedImage(ctx, assets, 'icons/gold.png', left + 8, up.y + up.height / 2, 1); // 상단 골드와 같은 그림(16px)
       if (info.affordable) label(ctx, costText, rect(left + 22, up.y, tw, up.height), upMeta?.textColor ?? C.outline, 15, true, 'left', { outline: false });
@@ -352,7 +352,7 @@ function drawTab(ctx, assets, r, key, on) {
   const cy = r.y + r.height / 2 + 5;
   let cx = r.x + r.width / 2;
   if (locked) {
-    const w = 24 + 4 + ctx.measureText(text).width;
+    const w = 24 + 4 + textWidth(ctx, text);
     drawFixedImage(ctx, assets, 'icons/lock.png', cx - w / 2 + 12, cy, K);
     cx += 14;
   }
@@ -385,8 +385,8 @@ export function label(ctx, text, r, color, size, bold, align, opts) {
   ctx.textAlign = align;
   ctx.fillStyle = color;
   let s = text;
-  if (ctx.measureText(s).width > r.width) {
-    while (s.length > 1 && ctx.measureText(`${s}…`).width > r.width) s = s.slice(0, -1);
+  if (textWidth(ctx, s) > r.width) {
+    while (s.length > 1 && textWidth(ctx, `${s}…`) > r.width) s = s.slice(0, -1);
     s = `${s}…`;
   }
   const x = align === 'left' ? r.x : align === 'right' ? r.x + r.width : r.x + r.width / 2;
@@ -415,7 +415,7 @@ function number(ctx, assets, text, x, cy, variant, align = 'center', bg = false)
     ctx.textAlign = align;
     ctx.fillStyle = variant === 'red' ? C.red : variant === 'green' ? HUD_CONFIG.popup.upgradeColor : C.text;
     drawText(ctx, text, x, cy);
-    return ctx.measureText(text).width;
+    return textWidth(ctx, text);
   }
   const h = font.cellH * K;
   const cx = align === 'left' ? x + w / 2 : x;

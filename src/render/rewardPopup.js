@@ -1,7 +1,7 @@
 // 공통 획득 팝업(docs/inventory.md 5-2): inventory.grant()/buy() 결과(delta)를 아이콘 줄로 보여 준다.
 // 보스 첫 처치 보상, 상점 패키지·패스·무료 1개가 전부 이 팝업 하나를 쓴다. 게임·상점 어느 scene 위에서든
 // 맨 위에 그린다(main.js). 틀 = ui/menu/popup_menu(9-slice x2), 칸 = items/slot_normal x2, 배경 어둡게 = #0d0a10 체커 디더.
-import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady, snap, pressButton } from './uiKit.js';
+import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady, snap, pressButton, textWidth } from './uiKit.js';
 import { ditherPattern } from './itemBarRenderer.js';
 import { getFontString } from '../config/fonts.js';
 import { t } from '../config/i18n.js';
@@ -87,7 +87,7 @@ export class RewardPopup {
     const subH = cells.some((c) => c.sub) ? 12 : 0; // 정령 칸의 둘째 줄
     // 긴 이름(정령·아이템 공통)은 두 줄 - 옆 칸 이름과 붙지 않게 칸 폭 + 간격 안에서.
     ctx.font = getFontString(11);
-    for (const c of cells) c.lines = splitName(c.label, SLOT + 16 + GAP - 4, (s) => ctx.measureText(s).width);
+    for (const c of cells) c.lines = splitName(c.label, SLOT + 16 + GAP - 4, (s) => textWidth(ctx, s));
     const nameH = cells.some((c) => c.lines.length > 1) ? 12 : 0;
     const lines = [];
     for (const [key, lv] of Object.entries(r.skills)) lines.push(t('reward.skill', { name: t(`shop.skill.${key}.name`), lv }));

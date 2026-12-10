@@ -2,7 +2,7 @@
 // 탭이 같이 쓴다. 그리기·터치 사각형만 - 장착·예약 변경은 main.js가 playerState.inventory API로 한다.
 // 위→아래: [장착 칸] [다음 층 예약] [분류 탭 + 보유(폭에 맞는 열 수, 칸 간격 6, 넘치면 세로 스크롤)] [고정 설명 패널].
 // 구역 상자 = ui/menu/inset 9-slice x2, 칸 = slot_*(22x22) x2 = 44px, 설명 패널 큰 칸만 x3(66px). 전부 정수 배율.
-import { drawNine, drawText, getUi, getUiMeta, drawFixedImage, uiReady } from './uiKit.js';
+import { drawNine, drawText, getUi, getUiMeta, drawFixedImage, uiReady, textWidth } from './uiKit.js';
 import { getFontString } from '../config/fonts.js';
 import { wrapText } from './wrapText.js';
 import { t } from '../config/i18n.js';
@@ -334,7 +334,7 @@ export class InventoryTab {
     ctx.fillStyle = C.title;
     ctx.font = getFontString(TITLE_PX, true);
     drawText(ctx, title, x + P + 2, cy);
-    const titleW = ctx.measureText(title).width;
+    const titleW = textWidth(ctx, title);
     ctx.textAlign = 'right';
     ctx.fillStyle = infoColor;
     ctx.font = getFontString(SMALL_PX);
@@ -352,7 +352,7 @@ export class InventoryTab {
   _status(ctx, on, cx, cy) {
     const text = t(on ? 'inv.reserveOn' : 'inv.reserveOff');
     ctx.font = getFontString(SMALL_PX);
-    const tw = Math.ceil(ctx.measureText(text).width) + 12; // 칩과 같은 규격: 상자 18, 좌우 여백 6, 글자 1px 아래
+    const tw = Math.ceil(textWidth(ctx, text)) + 12; // 칩과 같은 규격: 상자 18, 좌우 여백 6, 글자 1px 아래
     const rx = Math.round(cx - tw / 2);
     ctx.strokeStyle = on ? C.on : C.chipBorder;
     ctx.lineWidth = 1;
@@ -372,7 +372,7 @@ export class InventoryTab {
   // 장착된 아이템 표: 칸 왼쪽 위 안쪽 금색 "E"(#0d0a10 1px 그림자).
   _equipTag(ctx, gx, gy) {
     ctx.font = getFontString(SMALL_PX, true);
-    const tw = Math.ceil(ctx.measureText('E').width) + 4;
+    const tw = Math.ceil(textWidth(ctx, 'E')) + 4;
     ctx.fillStyle = C.outline;
     ctx.fillRect(gx + 3, gy + 3, tw, 12);
     ctx.fillStyle = C.equipTag;
@@ -427,7 +427,7 @@ export class InventoryTab {
     let cx = x;
     for (const p of parts) {
       // 글자 11 + 외곽선 2 = 13이라 상자 14·여백 4로는 테두리에 닿는다 -> 상자 18, 좌우 여백 6, 글자 1px 아래.
-      const tw = Math.ceil(ctx.measureText(p).width) + 12;
+      const tw = Math.ceil(textWidth(ctx, p)) + 12;
       if (cx + tw > x + maxW) break;
       ctx.strokeStyle = C.chipBorder;
       ctx.strokeRect(Math.round(cx) + 0.5, Math.round(cy - 9) + 0.5, tw - 1, 18);
@@ -459,8 +459,8 @@ export class InventoryTab {
   // 폭을 넘으면 끝을 …로 자른다(한 줄 유지).
   _fit(ctx, text, x, cy, maxW) {
     let s = text;
-    if (ctx.measureText(s).width > maxW) {
-      while (s.length > 1 && ctx.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
+    if (textWidth(ctx, s) > maxW) {
+      while (s.length > 1 && textWidth(ctx, `${s}…`) > maxW) s = s.slice(0, -1);
       s = `${s}…`;
     }
     drawText(ctx, s, x, cy);
@@ -468,7 +468,7 @@ export class InventoryTab {
 
   // 줄바꿈 - 최대 lines줄, 넘치면 마지막 줄 끝 ….
   _wrap(ctx, text, x, cy, maxW, lineH, lines) {
-    const out = wrapText(text, maxW, (s) => ctx.measureText(s).width);
+    const out = wrapText(text, maxW, (s) => textWidth(ctx, s));
     if (out.length > lines) out.splice(lines - 1, out.length, out.slice(lines - 1).join(' '));
     out.forEach((line, i) => this._fit(ctx, line, x, cy + i * lineH, maxW));
   }

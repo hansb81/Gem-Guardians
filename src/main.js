@@ -18,7 +18,7 @@ import { setupDevPanel, devCheats } from './game/devPanel.js';
 import { setupSfxTestPanel } from './game/sfxTestPanel.js';
 import { audio, bgmForScene, setBgmBackgrounds } from './audio/AudioManager.js';
 import { ANIMATION_DURATIONS_MS } from './config/animation.js';
-import { computeScreenFit, FRAME_LOGICAL_W } from './render/screenFit.js';
+import { computeScreenFit, FRAME_LOGICAL_W, clearLayerCache } from './render/screenFit.js';
 import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
 import { FONT_LOAD_SPECS } from './config/fonts.js';
 import { towerAttack, normalFloorReward } from './core/economy/economy.js';
@@ -905,12 +905,12 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
   startCloudSave();
   if (balanceData.ranking) {
     // 참여 보상 골드 = 층 기준가 x 3(config/ranking.json tiers part.goldFloorMul) - 기준가는 상점과 같은 normalFloorReward.
-    // 서버 랭킹은 일반 모드만, 마켓 리더보드가 있는 빌드(토스)는 그대로 마켓 리더보드(docs/server.md §9).
+    // 서버 랭킹은 모든 마켓. 토스는 서버 순위표 + 토스 리더보드(제출·"토스 랭킹 보기" 버튼) 둘 다(2026-12-09 결정, docs/server.md §9).
     compCfg = balanceData.ranking.comp ?? null;
     rankingCfg = balanceData.ranking;
     ranking.init(balanceData.ranking, {
       floorGold: () => normalFloorReward(balanceData, playerState.bestFloor),
-      server: serverUi.enabled && !platform.caps.leaderboard,
+      server: serverUi.enabled,
       compOpen: () => compStatus().unlocked,
     });
     // 일반 모드 랭킹 = 클리어한 가장 높은 층(더 높을 때만 갱신, 도달 시각 기록).
@@ -1974,6 +1974,34 @@ canvas.getBoundingClientRect = () => frameBox;
 // 포인터 -> 렌더러가 그리는 frame 논리 좌표(360x640).
 const frameX = (e) => (e.clientX - frameBox.left) / frameBox.u;
 const frameY = (e) => (e.clientY - frameBox.top) / frameBox.u;
+// iOS WebKit 버그: 전투 중 잠깐 멈춘 뒤(그래픽 재시작) 캔버스가 화면에 1/3 크기로 표시된다. JS가 보는 크기·배율은 다 정상이라
+// 감지는 못 하고, 버퍼를 새로 만들면 돌아온다(12-09 아이폰13mini 앱인토스 진단 빌드 A 버튼으로 확인). 그때 큰 오프스크린
+// 캐시(보드 바닥 등 drawCached)도 깨지므로 같이 비운다. 프레임 멈춤·백그라운드 복귀 때 부른다(loop) - 원인(글자 그리기)은 uiKit drawText에서 고쳤고 이건 안전장치.
+let canvasRefreshes = 0;
+let canvasRefreshAtText = '-'; // 진단 표시용 마지막 시각
+function refreshCanvas() {
+  const w = canvas.width;
+  canvas.width = 0;
+  canvas.width = w;
+  clearLayerCache();
+  resize();
+  canvasRefreshes++;
+  canvasRefreshAtText = new Date().toTimeString().slice(0, 8);
+}
+const STALL_REFRESH_MS = 250; // 기기 확인: 첫 축소는 506ms 멈춤 뒤, 그다음은 그보다 짧은 멈춤 뒤에도 났다
+// 그리기(rAF) 밖의 작업으로 부른다: 기기에서 같은 코드가 버튼(클릭 작업)으로는 복구되고 루프 안에서는 안 됐다(12-09).
+// 다음 rAF가 화면에 내기 전에 다시 그리므로 깜빡이지 않는다.
+let refreshQueued = false;
+function queueCanvasRefresh() {
+  if (refreshQueued) return;
+  refreshQueued = true;
+  setTimeout(() => {
+    refreshQueued = false;
+    refreshCanvas();
+  }, 0);
+}
+let sizedAs = ''; // 마지막 resize의 "가로x세로@dpr" - 1초마다 실제와 다르면 다시 맞춘다(loop)
+let sizeCheckAt = 0;
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   const ins = platform.layout.getInsets();
@@ -1989,10 +2017,10 @@ function resize() {
     bannerSlot.style.height = `${slotH}px`;
   }
   if (bannerSlot) bannerSlot.style.display = slotH > 0 ? 'block' : 'none';
-  const cssW = window.innerWidth;
-  const cssH = window.innerHeight;
-  canvas.style.width = `${cssW}px`;
-  canvas.style.height = `${cssH}px`;
+  // 크기는 CSS(100%)가 정하고 여기선 읽기만(style.css #game-canvas). 아직 배치 전(0)이면 innerWidth.
+  const cssW = canvas.clientWidth || window.innerWidth;
+  const cssH = canvas.clientHeight || window.innerHeight;
+  sizedAs = `${cssW}x${cssH}@${dpr}`;
   const fit = computeScreenFit(Math.round(cssW * dpr), Math.round(cssH * dpr), dpr, ins, slotH > 0 ? slotH + BANNER_GAP : 0);
   const f = fit.frame.css;
   frameBox = { left: f.x, top: f.y, x: f.x, y: f.y, width: f.w, height: f.h, right: f.x + f.w, bottom: f.y + f.h, u: f.w / FRAME_LOGICAL_W };
@@ -2050,6 +2078,68 @@ function watchDevicePixelRatio() {
 }
 
 window.addEventListener('resize', resize);
+canvas.addEventListener('contextrestored', resize); // 되살린 2D 컨텍스트는 배율이 초기화돼 있다(위 1초 확인과 같은 이유)
+// 화면 크기 진단(DIAG=1 빌드만, 아이폰 1/3 축소 조사): 크기 값을 1초마다 화면 위쪽에 글자로. 릴리스 번들엔 코드째 없다.
+// eslint-disable-next-line no-undef
+if (typeof __DIAG__ !== 'undefined' && __DIAG__) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;right:0;top:40px;z-index:99999;pointer-events:none;font:12px/1.35 monospace;color:#0f0;background:rgba(0,0,0,.75);white-space:pre-wrap;padding:4px';
+  const ruler = document.createElement('div');
+  ruler.style.cssText = 'position:fixed;left:0;top:0;width:100px;height:1px;visibility:hidden';
+  document.body.append(box, ruler);
+  let resizes = 0, lost = 0, gapMax = 0, gapAt = '-', tz = false;
+  // 프레임 멈춤(축소 직전 '버벅임' 확인용): 가장 긴 rAF 간격과 그 시각.
+  let lastRaf = performance.now();
+  const gapTick = (t) => {
+    if (t - lastRaf > gapMax && !document.hidden) (gapMax = Math.round(t - lastRaf)), (gapAt = new Date().toTimeString().slice(0, 8));
+    lastRaf = t;
+    requestAnimationFrame(gapTick);
+  };
+  requestAnimationFrame(gapTick);
+  document.addEventListener('visibilitychange', () => (lastRaf = performance.now()));
+  // 축소됐을 때 눌러 볼 복구 후보 3개(어느 것이 되는지 기기에서 확인).
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;left:4px;bottom:120px;z-index:99999;display:flex;gap:6px';
+  const btn = (label, fn) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.style.cssText = 'font:14px monospace;padding:8px 10px;background:#222;color:#0f0;border:1px solid #0f0';
+    b.addEventListener('click', (e) => (e.stopPropagation(), fn(), (b.textContent = `${label} ✓`)));
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    bar.append(b);
+  };
+  btn('A width', () => {
+    const w = canvas.width;
+    canvas.width = 0;
+    canvas.width = w;
+    resize();
+  });
+  btn('B display', () => {
+    canvas.style.display = 'none';
+    requestAnimationFrame(() => requestAnimationFrame(() => (canvas.style.display = '')));
+  });
+  btn('C layer', () => (canvas.style.transform = (tz = !tz) ? 'translateZ(0)' : ''));
+  document.body.append(bar);
+  canvas.addEventListener('contextlost', () => lost++);
+  addEventListener('resize', () => resizes++);
+  const r = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
+  setInterval(() => {
+    const vv = window.visualViewport;
+    const de = document.documentElement;
+    const cr = Element.prototype.getBoundingClientRect.call(canvas); // canvas 것은 frame으로 바꿔 둠(위)
+    box.textContent = [
+      `inner ${innerWidth}x${innerHeight} outer ${outerWidth}x${outerHeight} dpr ${r(devicePixelRatio)}`,
+      `docEl ${de.clientWidth}x${de.clientHeight} body ${document.body.clientWidth}x${document.body.clientHeight}`,
+      `screen ${screen.width}x${screen.height} avail ${screen.availWidth}x${screen.availHeight}`,
+      `vv ${vv ? `${r(vv.width)}x${r(vv.height)} scale ${r(vv.scale)} off ${r(vv.offsetLeft)},${r(vv.offsetTop)}` : '-'}`,
+      `canvas css ${canvas.clientWidth}x${canvas.clientHeight} rect ${r(cr.width)}x${r(cr.height)} buf ${canvas.width}x${canvas.height}`,
+      `ruler100 ${r(ruler.getBoundingClientRect().width)} zoom ${getComputedStyle(de).zoom} resizes ${resizes} sized ${sizedAs}`,
+      `mq dpr3 ${matchMedia('(resolution: 3dppx)').matches} w375 ${matchMedia('(width: 375px)').matches} tf ${r(renderer.ctx.getTransform().a)}/${r(renderer.fit?.frame.unit)} lost ${lost}`,
+      `gapMax ${gapMax}ms at ${gapAt} tz ${tz} auto ${canvasRefreshes} @${canvasRefreshAtText}`,
+      navigator.userAgent.slice(0, 160),
+    ].join('\n');
+  }, 1000);
+}
 platform.layout.onInsetsChange(resize);
 window.addEventListener('orientationchange', resize);
 watchDevicePixelRatio();
@@ -2244,8 +2334,17 @@ function loop(now) {
     requestAnimationFrame(loop);
     return;
   }
+  // resize 이벤트를 놓쳐도(iOS WebKit) 1초 안에 캔버스 크기를 다시 맞춘다. 같으면 문자열 비교 하나.
+  if (now - sizeCheckAt > 1000) {
+    sizeCheckAt = now;
+    // 배율(transform)도 본다: iOS가 메모리 부족 때 2D 컨텍스트를 버렸다 되살리면 기본 배율로 돌아가 그림이 왼쪽 위 1/3에만 그려진다
+    // (아이폰 앱인토스·홈 화면 웹앱에서 전투 중 확인, 12-09 진단 빌드). contextrestored가 안 와도 여기서 다시 맞춘다.
+    if (`${canvas.clientWidth}x${canvas.clientHeight}@${window.devicePixelRatio || 1}` !== sizedAs ||
+      (renderer.fit && Math.abs(renderer.ctx.getTransform().a - renderer.fit.frame.unit) > 1e-3)) resize();
+  }
   syncBanner();
   syncPopupBanner();
+  if (!appHidden && now - lastTime > STALL_REFRESH_MS) queueCanvasRefresh(); // 멈춤 뒤(복귀 포함) 한 번 - iOS 10초 주기는 위 setInterval
   const rawDtMs = Math.min(64, now - lastTime);
   const dt = Math.min((now - lastTime) / 1000, MAX_DT_SEC) * timeScale;
   lastTime = now;
