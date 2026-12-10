@@ -6,7 +6,7 @@
 // 메뉴 버튼·문장은 메뉴 팩(menu/btn_missions, menu/emblem_missions - mainMenuScreen이 출석과 같은 방식으로 그린다).
 // v = src/game/missions.js view() - { online, busy, d, w, ach }.
 import { t } from '../config/i18n.js';
-import { getUi, getUiMeta, uiReady, pressButton, drawText, drawNine } from './uiKit.js';
+import { getUi, getUiMeta, uiReady, pressButton, drawText, drawNine, textWidth } from './uiKit.js';
 import { formatNum } from './formatNum.js';
 import { getFontString } from '../config/fonts.js';
 
@@ -435,7 +435,7 @@ export class MissionBand {
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.font = getFontString(14 * k);
-    const tw = ctx.measureText(this._cur.text).width;
+    const tw = textWidth(ctx, this._cur.text);
     // 좌우 여백을 정수로 잡고 폭을 거기서 구한다 - 띠 가운데가 화면 가운데와 정확히 같다(폭을 먼저 잡으면 0.5px 어긋날 수 있다).
     const margin = Math.round((rect.width - Math.min(rect.width - 16 * k, Math.max(320 * k, tw + 40 * k))) / 2);
     const w = rect.width - margin * 2;

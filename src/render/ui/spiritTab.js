@@ -11,7 +11,7 @@ import { fmt, spiritEffectText } from '../shopText.js';
 import { formatNum } from '../formatNum.js';
 import { levelUpCost, dexEntries } from '../../core/spirits/spirits.js';
 import { drawSpirit, drawSpiritPortrait, drawSpiritStone, portraitBBox, SPIRIT_GRADE_COLOR, SPIRIT_ELEMENT_COLOR, PORTRAIT_SIZE } from '../spiritSprite.js';
-import { drawFixedImage, drawNine, getUi, uiReady } from '../uiKit.js';
+import { drawFixedImage, drawNine, getUi, uiReady, textWidth } from '../uiKit.js';
 import { drawImageSnapped } from '../screenFit.js';
 import { nine, label } from './prepPopup.js';
 import { drawDexInfo } from './spiritDex.js';
@@ -185,9 +185,9 @@ export function drawSpiritTab(ctx, assets, c, view, sel, towers, drawGuardian, n
     const tw = card.width - 24;
     const resText = res ? `${t('spirit.resonance')} ×${cfg.resonanceMul}` : '';
     ctx.font = getFontString(13, true);
-    const rw = res ? Math.ceil(ctx.measureText(resText).width) + 8 : 0;
+    const rw = res ? Math.ceil(textWidth(ctx, resText)) + 8 : 0;
     ctx.font = getFontString(22, true);
-    const nw = Math.min(tw - rw, Math.ceil(ctx.measureText(tower.name).width));
+    const nw = Math.min(tw - rw, Math.ceil(textWidth(ctx, tower.name)));
     label(ctx, tower.name, rect(tx, card.y + 5, nw, 28), C.text, 22, true, 'left');
     if (sp) label(ctx, `+ ${t(`spirit.name.${id}`)}`, rect(tx + nw + 8, card.y + 5, tw - rw - nw - 8, 28), C.star, 22, true, 'left');
     if (res) label(ctx, resText, rect(tx + tw - rw, card.y + 5, rw, 28), C.star, 13, true, 'right');
@@ -240,8 +240,8 @@ function drawFilters(ctx, assets, a, sel, hits, uiScale) {
     const icon = kind === 'element' && sel.element ? 24 : 0; // 그 속성 잼(몸통 32 -> 24)
     let size = FILTER_FONT;
     ctx.font = getFontString(size, true);
-    while (size > minSize && ctx.measureText(text).width + icon + (icon ? 6 : 0) > r.width - PAD * 2) ctx.font = getFontString(--size, true);
-    const tw = Math.min(r.width - PAD * 2 - icon - (icon ? 6 : 0), ctx.measureText(text).width);
+    while (size > minSize && textWidth(ctx, text) + icon + (icon ? 6 : 0) > r.width - PAD * 2) ctx.font = getFontString(--size, true);
+    const tw = Math.min(r.width - PAD * 2 - icon - (icon ? 6 : 0), textWidth(ctx, text));
     const x0 = Math.round(r.x + (r.width - tw - icon - (icon ? 6 : 0)) / 2);
     if (icon) drawGem(ctx, assets, sel.element, x0, r.y + (r.height - icon) / 2, icon);
     const color = kind === 'grade' && sel.grade ? SPIRIT_GRADE_COLOR[sel.grade] : active ? C.text : C.sub;
@@ -315,7 +315,7 @@ function drawList(ctx, assets, a, view, sel, hits, nowMs) {
     if (slots.includes(id)) {
       const mark = t('spirit.equippedMark');
       ctx.font = getFontString(10, true);
-      const mw = Math.min(CELL_W - 12, Math.ceil(ctx.measureText(mark).width) + 8);
+      const mw = Math.min(CELL_W - 12, Math.ceil(textWidth(ctx, mark)) + 8);
       ctx.fillStyle = C.outline;
       ctx.fillRect(x + 6, y + 6, mw, 14);
       label(ctx, mark, rect(x + 10, y + 6, mw - 8, 14), C.green, 10, true, 'left');
@@ -399,7 +399,7 @@ function drawDetail(ctx, assets, a, view, sel, towers, hits, nowMs) {
     const stoneText = String(cost.stones);
     const upText = t('spirit.levelUp');
     ctx.font = getFontString(13, true);
-    const lw = Math.ceil(ctx.measureText(upText).width) + 2; // 언어마다 글자 폭이 달라 잰다("Level up")
+    const lw = Math.ceil(textWidth(ctx, upText)) + 2; // 언어마다 글자 폭이 달라 잰다("Level up")
     label(ctx, upText, rect(up.x + 10, up.y, lw, bh), col, 13, true, 'left', opts);
     // 골드 아이콘 + 값, 정령석 아이콘 + 값 - 모자란 쪽은 빨강.
     const short = (lack) => (ok ? col : lack ? HUD_CONFIG.popup.loseColor : C.sub);

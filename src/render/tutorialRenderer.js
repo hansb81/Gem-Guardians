@@ -2,7 +2,7 @@
 // 딤+스포트라이트, 강조 테두리, 칸 표시/손가락, 말풍선, 건너뛰기 버튼, 완료/스킵 팝업을 그린다.
 // 이미지는 1배 원본을 2배로(스무딩 끔). 대상 사각형은 매 프레임 CanvasRenderer.getUiRect로 다시 얻는다(반응형).
 import { loadImage } from './assetLoader.js';
-import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady, snap } from './uiKit.js';
+import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady, snap, textWidth } from './uiKit.js';
 import { getFontString } from '../config/fonts.js';
 import { HUD_CONFIG } from '../config/hud.js';
 import { t } from '../config/i18n.js';
@@ -90,7 +90,7 @@ export class TutorialRenderer {
   layoutSkip(ctx, pause) {
     if (!pause) return null;
     ctx.font = getFontString(12, true);
-    const textW = Math.ceil(ctx.measureText(t('tutorial.skip.button')).width);
+    const textW = Math.ceil(textWidth(ctx, t('tutorial.skip.button')));
     const h = snap(Math.max(14 * K, pause.height));
     const w = snap(8 + textW + 4 + 9 * K + 8);
     return { x: Math.round(pause.x + pause.width - w), y: Math.round(pause.y + pause.height / 2 - h / 2), width: w, height: h };
@@ -267,7 +267,7 @@ export class TutorialRenderer {
     const lineH = 16;
     const body = t(textKey);
     ctx.font = getFontString(bodySize);
-    const lines = wrapText(body, textW, (s) => ctx.measureText(s).width);
+    const lines = wrapText(body, textW, (s) => textWidth(ctx, s));
     const bh = Math.max(18 * K + 8, 12 + lineH + 4 + lines.length * lineH + 12); // 안쪽 여백 + 제목 + 본문 줄 수
 
     let by;
@@ -366,7 +366,7 @@ export class TutorialRenderer {
     drawText(ctx, t(`${base}.title`), cardX + cardW / 2, cardY + cardH * 0.28);
     ctx.fillStyle = HUD_CONFIG.text.dim;
     ctx.font = getFontString(Math.max(11, cardH * 0.08));
-    const lines = wrapText(t(`${base}.body`), cardW - 32, (s) => ctx.measureText(s).width);
+    const lines = wrapText(t(`${base}.body`), cardW - 32, (s) => textWidth(ctx, s));
     lines.forEach((line, i) => drawText(ctx, line, cardX + cardW / 2, cardY + cardH * 0.48 + (i - (lines.length - 1) / 2) * 15));
 
     const buttons = done

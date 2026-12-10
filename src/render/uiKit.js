@@ -90,10 +90,52 @@ export function drawText(ctx, text, x, y, { outline = true, outlineColor = 'rgba
     ctx.miterLimit = 2;
     ctx.strokeStyle = outlineColor;
     ctx.lineWidth = outlineWidth;
-    ctx.strokeText(text, px, py);
+    drawChars(ctx, text, px, py, true);
     ctx.restore();
   }
-  ctx.fillText(text, px, py);
+  drawChars(ctx, text, px, py, false);
+}
+
+// iOS 27.2.x WebKit: 처음 보는 문자열을 캔버스에 그리면(fillText·strokeText, 어느 캔버스든) 언젠가 화면 캔버스가
+// 1/배율로 표시된다. 낱글자만 넘기면 안 생긴다(12-10 아이폰 진단: notext·tchar 정상, nostroke·nofill·tscratch·cpu 축소).
+// 그래서 iOS는 글자를 한 자씩 그리고 폭도 낱글자 폭의 합으로 잰다. 글자 쌍 간격(kerning)만 빠진다.
+export const IOS_WEBKIT = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+const charWidths = new Map(); // font|글자 -> 폭
+
+function charWidth(ctx, ch) {
+  const k = ctx.font + '|' + ch;
+  let w = charWidths.get(k);
+  if (w === undefined) charWidths.set(k, (w = ctx.measureText(ch).width));
+  return w;
+}
+
+// ctx.measureText(text).width 대신 쓴다(iOS는 낱글자 폭 합 - drawText와 같은 배치).
+export function textWidth(ctx, text) {
+  if (!IOS_WEBKIT) return ctx.measureText(text).width;
+  let w = 0;
+  for (const ch of String(text)) w += charWidth(ctx, ch);
+  return w;
+}
+
+function drawChars(ctx, text, x, y, stroke) {
+  const s = String(text);
+  if (!IOS_WEBKIT || s.length < 2) {
+    if (stroke) ctx.strokeText(s, x, y);
+    else ctx.fillText(s, x, y);
+    return;
+  }
+  const align = ctx.textAlign;
+  const w = textWidth(ctx, s);
+  let cx = align === 'center' ? x - w / 2 : align === 'right' || align === 'end' ? x - w : x;
+  ctx.textAlign = 'left';
+  for (const ch of s) {
+    if (ch !== ' ') {
+      if (stroke) ctx.strokeText(ch, cx, y);
+      else ctx.fillText(ch, cx, y);
+    }
+    cx += charWidth(ctx, ch);
+  }
+  ctx.textAlign = align;
 }
 
 // cx = 가운데 x. 치명타는 호출부가 k=3을 넘겨 더 크게 그린다(README: 평소 2배, 치명타 3배).
@@ -130,7 +172,7 @@ export function drawGoogleButton(ctx, r, k, { g = null, label, down = false, fon
   ctx.fillStyle = '#1F1F1F';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, r.x + (r.width + r.height) / 2, r.y + r.height / 2);
+  drawChars(ctx, label, r.x + (r.width + r.height) / 2, r.y + r.height / 2, false);
   ctx.restore();
 }
 

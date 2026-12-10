@@ -5,7 +5,7 @@
 // 규칙/가격/저장은 src/core/shop/shop.js(buildRail/buyProduct)가 정하고, 여기서는 그리기·입력만 한다.
 // 현금 상품은 src/shop/iap.js purchase()가 성공한 뒤에만 buyProduct를 부른다.
 import { getFontString } from '../config/fonts.js';
-import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton } from './uiKit.js';
+import { drawText, drawNine, getUi, getUiMeta, uiReady, pressButton, textWidth } from './uiKit.js';
 import { t, getLocale } from '../config/i18n.js';
 import { audio } from '../audio/AudioManager.js';
 import { RAILS, buildRail, buyProduct, grantPaidProduct, reclaimPaidProduct, revokePaidProduct, hasNewPack, refreshOffers, rolloverDay, walletOf } from '../core/shop/shop.js';
@@ -244,7 +244,7 @@ export class ShopScreen {
 
   _measure(ctx, text, size, bold = false) {
     this._font(ctx, size, bold);
-    return ctx.measureText(text).width / this._transform.k;
+    return textWidth(ctx, text) / this._transform.k;
   }
 
   // y = 글자 가운데.

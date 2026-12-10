@@ -9,7 +9,7 @@
 //   season, nowMs, timerText, blinkAt, nick: { draft, statue, err, first }, tiers, floorGold,
 //   cardBelow, myMetal(iron|bronze|silver|gold), crown({ img, w, h } 메뉴 왕관 시트) }
 import { formatNum } from '../formatNum.js';
-import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady } from '../uiKit.js';
+import { drawNine, drawText, drawFixedImage, getUi, getUiMeta, uiReady, textWidth } from '../uiKit.js';
 import { getFontString } from '../../config/fonts.js';
 import { t } from '../../config/i18n.js';
 import { wrapText } from '../wrapText.js';
@@ -319,7 +319,7 @@ function drawTab(ctx, assets, r, key, on, st) {
   let cx = r.x + r.width / 2;
   const cy = r.y + r.height / 2 + 4;
   if (locked) {
-    const w = 24 + 6 + ctx.measureText(text).width;
+    const w = 24 + 6 + textWidth(ctx, text);
     drawFixedImage(ctx, assets, 'icons/lock.png', cx - w / 2 + 12, cy, K);
     cx += 15;
   }
@@ -478,7 +478,7 @@ function drawDivider(ctx, st, tierId, r) {
   const tier = st.tiers.find((x) => x.id === tierId);
   const text = `${tierLabel(tierId)} · ${rewardText(tier, st.floorGold)}`;
   ctx.font = getFontString(11);
-  const w = Math.min(r.width - 24, Math.ceil(ctx.measureText(text).width));
+  const w = Math.min(r.width - 24, Math.ceil(textWidth(ctx, text)));
   const cy = r.y + r.height / 2;
   ctx.fillStyle = C.brnM;
   const side = Math.floor((r.width - w) / 2) - 8;
@@ -510,7 +510,7 @@ function drawRow(ctx, assets, st, e, r, fixed) {
   } else {
     ctx.font = getFontString(22);
     const v = valueText(st.tab, e.value);
-    valW = Math.ceil(ctx.measureText(v).width) + 8;
+    valW = Math.ceil(textWidth(ctx, v)) + 8;
     label(ctx, v, rect(right - valW, mid - 19, valW, 22), C.goldL, 22, 'right');
     const sub = st.tab === 'comp' ? t('ranking.floor', { n: e.sub }) : dateText(e.at);
     label(ctx, sub, rect(right - 120, mid + 6, 120, 14), C.dim, 11, 'right');
@@ -643,7 +643,7 @@ function rewardText(tier, floorGold) {
 function rewardIcons(ctx, assets, tier, st, x, cy, size, align, bundle) {
   const parts = rewardParts(tier, st.floorGold, bundle);
   ctx.font = getFontString(size);
-  const widths = parts.map((p) => 32 + 4 + Math.ceil(ctx.measureText((p.kind === 'gold' ? formatNum : fmt)(p.n)).width));
+  const widths = parts.map((p) => 32 + 4 + Math.ceil(textWidth(ctx, (p.kind === 'gold' ? formatNum : fmt)(p.n))));
   const total = widths.reduce((a, b) => a + b, 0) + (parts.length - 1) * 12;
   let px = align === 'right' ? x - total : Math.round(x - total / 2);
   parts.forEach((p, i) => {
@@ -729,7 +729,7 @@ function drawStatue(ctx, assets, color, x, y) {
 function meTag(ctx, x, y) {
   ctx.font = getFontString(11);
   const text = t('ranking.me');
-  const w = Math.ceil(ctx.measureText(text).width) + 10;
+  const w = Math.ceil(textWidth(ctx, text)) + 10;
   ctx.fillStyle = C.outline;
   ctx.fillRect(x, y, w, 16);
   ctx.fillStyle = C.brnD;
@@ -773,8 +773,8 @@ function label(ctx, text, r, color, size, align, opts) {
   ctx.textAlign = align;
   ctx.fillStyle = color;
   let s = String(text);
-  if (r.width > 0 && ctx.measureText(s).width > r.width) {
-    while (s.length > 1 && ctx.measureText(`${s}…`).width > r.width) s = s.slice(0, -1);
+  if (r.width > 0 && textWidth(ctx, s) > r.width) {
+    while (s.length > 1 && textWidth(ctx, `${s}…`) > r.width) s = s.slice(0, -1);
     s = `${s}…`;
   }
   const x = align === 'left' ? r.x : align === 'right' ? r.x + r.width : r.x + r.width / 2;
@@ -784,5 +784,5 @@ function label(ctx, text, r, color, size, align, opts) {
 // 두 줄까지 줄바꿈.
 function wrapLabel(ctx, text, r, color, size) {
   ctx.font = getFontString(size);
-  wrapText(String(text), r.width, (s) => ctx.measureText(s).width).slice(0, 2).forEach((line, i) => label(ctx, line, rect(r.x, r.y + i * 18, r.width, 18), color, size, 'left'));
+  wrapText(String(text), r.width, (s) => textWidth(ctx, s)).slice(0, 2).forEach((line, i) => label(ctx, line, rect(r.x, r.y + i * 18, r.width, 18), color, size, 'left'));
 }

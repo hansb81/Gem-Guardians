@@ -2,7 +2,7 @@
 // 튜토리얼 글 상자·초상 틀·정령 초상·건너뛰기 버튼(TutorialRenderer의 그림)을 그대로 쓴다. 화자가 석상 색이면 그 석상 idle 0번 프레임.
 // 탭 = 다음(타자 중이면 문장 완성), 오른쪽 위 [건너뛰기]. 움직임 줄이기면 타자 효과 없음. 그림(image)은 못 읽으면 글만.
 import { loadImage } from './assetLoader.js';
-import { drawText, uiReady } from './uiKit.js';
+import { drawText, uiReady, textWidth } from './uiKit.js';
 import { getFontString } from '../config/fonts.js';
 import { t } from '../config/i18n.js';
 import { wrapText } from './wrapText.js';
@@ -93,7 +93,7 @@ export class StoryDialog {
     const textW = bx + bw - 8 * K - textX;
     ctx.font = getFontString(BODY);
     const lines = [];
-    for (const l of linesOf(page.text)) lines.push(...wrapText(l, textW, (s) => ctx.measureText(s).width));
+    for (const l of linesOf(page.text)) lines.push(...wrapText(l, textW, (s) => textWidth(ctx, s)));
     const bh = Math.max(18 * K + 8, 12 + LINE_H + 4 + lines.length * LINE_H + 12);
 
     let by;

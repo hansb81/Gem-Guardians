@@ -1,6 +1,6 @@
 // 하단 장착 아이템 바 + 조준 오버레이(docs/items.md 0·2장). 표시만 한다 - 사용 판정·소모는
 // src/game/itemController.js, 조준 상태(ui.aim)는 main.js가 들고 있다.
-import { drawDamage, drawNine, drawText, getUi, getUiFont, getUiMeta, snap, uiReady } from './uiKit.js';
+import { drawDamage, drawNine, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, textWidth } from './uiKit.js';
 import { getFontString } from '../config/fonts.js';
 import { t } from '../config/i18n.js';
 import { drawImageSnapped } from './screenFit.js';
@@ -240,7 +240,7 @@ export class ItemBarRenderer {
     const name = t(`item.name.${id}`);
     const desc = t(`item.desc.${id}`);
     ctx.font = getFontString(fontPx, true);
-    const textW = Math.max(ctx.measureText(name).width, ctx.measureText(desc).width);
+    const textW = Math.max(textWidth(ctx, name), textWidth(ctx, desc));
     const lineH = Math.round(fontPx * 1.3);
     const w = Math.min(snap(textW + 20), snap(rect.width - 8));
     const h = snap(lineH * 2 + 12);
