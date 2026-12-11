@@ -59,7 +59,8 @@
  *   onExit = 페이지가 곧 닫힘(원스토어 웹 exit·quit) - 동기로 끝낼 일만(keepalive 업로드). 그 뒤 onPause 콜백도 돈다. 다른 마켓은 안 옴
  *   (capacitor·toss 어댑터는 lifecycle을 통째로 바꿔 없을 수 있다 - 부르는 쪽은 onExit?.()).
  *   onBack cb가 true를 돌려주면 게임이 처리한 것(앱 종료/뒤로 안 함). exit = 앱(미니앱) 닫기 - 종료 확인 모달의 "종료".
- * @property {{ getInsets():Insets, onInsetsChange(cb:(insets:Insets) => void):void }} layout
+ * @property {{ getInsets():Insets, onInsetsChange(cb:(insets:Insets) => void):void, strip():boolean }} layout
+ *   strip = 데스크탑 스트립 모드(docs/desktop.md 4장) - 게임 화면 대신 스트립을 그리는 중이라 main.js 루프가 게임 갱신·그리기를 건너뛴다.
  * @property {{ open(url:string):boolean, openStore():void }} links   caps.externalLinks=false면 아무것도 안 하고 false. openStore = 자기 마켓 상품 페이지(지금은 Play만)
  * @property {{ check():Promise<{available:boolean}>, start(mode:'flexible'|'immediate'):Promise<boolean>, onReady(cb:() => void):void, complete():Promise<void> }} update
  *   새 버전 안내(docs/app-update.md §3). check = 스토어에서 지금 받을 수 있는지(Play: 인앱 업데이트 정보 - 단계 출시 중이면 false,
@@ -105,7 +106,7 @@ export function defaultPlatform() {
     leaderboard: { submit: resolved(false), open: resolved(undefined) },
     haptics: { impact: noop },
     lifecycle: { onPause: noop, onResume: noop, onBack: noop, onExit: noop, exit: noop },
-    layout: { getInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), onInsetsChange: noop },
+    layout: { getInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }), onInsetsChange: noop, strip: () => false },
     links: { open: () => false, openStore: noop },
     requestReview: resolved(undefined),
     loading: { progress: noop, ready: noop },

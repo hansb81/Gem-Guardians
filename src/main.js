@@ -2367,6 +2367,12 @@ let skipOdd = false;
 const noteInput = () => (lastInputAt = performance.now());
 for (const type of ['pointerdown', 'pointermove', 'wheel']) canvas.addEventListener(type, noteInput, { passive: true });
 function loop(now) {
+  // 데스크탑 스트립 모드(D1): 게임 갱신·그리기를 멈춘다(D2에서 규칙대로 돌림). 스트립 그림은 src/platform/desktop/shell.js가 30fps로.
+  if (platform.layout.strip()) {
+    lastTime = now; // 돌아왔을 때 큰 dt가 안 나게
+    setTimeout(() => requestAnimationFrame(loop), 200);
+    return;
+  }
   if (HALF_FPS_SCENES.has(scene) && !fade && now - lastInputAt > FULL_FPS_AFTER_INPUT_MS && (skipOdd = !skipOdd)) {
     requestAnimationFrame(loop);
     return;
