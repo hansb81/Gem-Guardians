@@ -3,7 +3,7 @@
 // 아래 기본 구현은 전부 안전한 no-op이다. 어댑터는 createPlatform(overrides)로 필요한 부분만 바꾼다.
 
 /**
- * @typedef {'web'|'toss'|'android'|'onestore'|'ios'|'onestore-web'} PlatformId
+ * @typedef {'web'|'toss'|'android'|'onestore'|'ios'|'onestore-web'|'desktop'} PlatformId
  * @typedef {'light'|'medium'|'heavy'|'success'|'error'} HapticKind
  * @typedef {{ top:number, right:number, bottom:number, left:number }} Insets
  * @typedef {{ key:string, priceKRW:number, storeId?:string, priceText?:string }} Product

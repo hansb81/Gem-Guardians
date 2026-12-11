@@ -22,6 +22,9 @@
     "build:ios": "vite build --mode ios && node tools/check-no-onestore-sdk.mjs dist",
     "cap:android": "vite build --mode android && cap sync android && cap open android",
     "cap:ios": "npm run build:ios && cap sync ios && cap open ios",
+    "build:desktop-web": "vite build --mode desktop && node tools/check-bundle-secrets.mjs dist-desktop && node tools/check-no-onestore-sdk.mjs dist-desktop",
+    "dev:desktop": "node desktop/scripts/dev.mjs",
+    "build:desktop": "npm run build:desktop-web && node desktop/scripts/copy-app.mjs && npm --prefix desktop run dist",
     "threads:post": "node tools/threads/post.mjs",
     "threads:auth": "node tools/threads/auth.mjs",
     "test:onestore-web": "node tools/e2e_onestore_web.mjs"

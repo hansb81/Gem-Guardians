@@ -127,7 +127,7 @@ export const ja = {
       pick: 'これで続ける', lost: '選ばなかった方の進行は消えます。',
       confirm1: '{name}の最高{n}階の進行が', confirm2: '{name}の進行に置き換わります。', confirm3: '元に戻せません。', ok: '置き換える', cancel: 'キャンセル', later: 'あとで',
       lostPaid: '選ばなかった方の購入{n}件が消えます。',
-      platform: { web: 'ウェブ', android: 'Android', onestore: 'ONE store', 'onestore-web': 'ONE store Web', ios: 'iOS', toss: 'Toss' },
+      platform: { web: 'ウェブ', android: 'Android', onestore: 'ONE store', 'onestore-web': 'ONE store Web', ios: 'iOS', toss: 'Toss', desktop: 'デスクトップ' },
       loaded: '他の端末の進行を読み込みました',
       line: 'クラウド保存 · {time}', pending: 'クラウド保存 · 保存待ち',
     },
@@ -419,7 +419,7 @@ export const ja = {
     lock: { floor: '{floor}階到達', boss: '{floor}階ボス撃破', skillLv: '{floor}階からLv {lv}' },
     lockMsg: { item: '{name}は{floor}階に到達すると開きます', boss: '{floor}階のボスを初めて倒すと習得できます', skillLv: '{name} Lv {lv}は{floor}階に到達すると開きます' },
     tag: { free: '無料', once: '1回限定', value: '価値 ×{n}', perBoss: 'ボスごと1回', h24: '24時間', until20: '20階まで', repeat: '何度でも', perChapter: '章ごと1回', one: '1回', claim: '受取', first2: '初回2倍' },
-    free: { name: '今日の無料1個', sub: '毎日0時更新', desc: '広告を見ると{item} {n}個', descAdFree: '広告削除: すぐ受取', btn: '広告で受取', btnAdFree: 'すぐ受取', btnNoAds: '無料受取', long: '1日1回、無料でアイテムを受け取れます。広告削除を購入すると広告なしで受け取れます。', adNote: '広告動画の場所 (15～30秒)' },
+    free: { name: '今日の無料1個', sub: '毎日0時更新', desc: '広告を見ると{item} {n}個', descAdFree: '広告削除: すぐ受取', btn: '広告で受取', btnAdFree: 'すぐ受取', btnNoAds: '無料受取', descNoAds: '1日1回 {item} {n}個', longNoAds: '1日1回、無料でアイテムを受け取れます。', long: '1日1回、無料でアイテムを受け取れます。広告削除を購入すると広告なしで受け取れます。', adNote: '広告動画の場所 (15～30秒)' },
     long: {
       hammer: 'ジェムかお邪魔を1個消します。岩は1ダメージ、木箱は破壊。時限爆弾のジェムに当てると解除します。',
       dye: '選んだジェム1個を好きな色に変えます。特殊ジェムは形はそのまま、色だけ変わります(スキルの色選び)。',

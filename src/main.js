@@ -1971,12 +1971,14 @@ function openExitConfirm(kind) {
 }
 platform.lifecycle.onBack(() => backHandlers.some((h) => h()));
 
+// Esc가 곧 뒤로가기인 빌드(데스크탑 caps.backButton)는 위 onBack이 처리한다 - 여기서 또 하면 상점·광산이 두 단계씩 닫힌다.
+const escHere = (e) => e.code === 'Escape' && !platform.caps.backButton;
 window.addEventListener('keydown', (e) => {
-  if (scene === 'shop' && e.code === 'Escape' && !fade) {
+  if (scene === 'shop' && escHere(e) && !fade) {
     if (!shopScreen.closeOverlay()) requestShopBack();
     return;
   }
-  if (scene === 'mine' && e.code === 'Escape' && !fade) {
+  if (scene === 'mine' && escHere(e) && !fade) {
     if (!mineScreen.closeOverlay()) requestMineBack();
     return;
   }

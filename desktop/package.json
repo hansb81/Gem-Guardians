@@ -1,0 +1,45 @@
+{
+  "name": "gem-guardians-desktop",
+  "productName": "Gem Guardians",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gem Guardians desktop (Electron) - docs/desktop.md",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.teamsdb.gemguardians.desktop",
+    "productName": "Gem Guardians",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "../public/icons/icon-512.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

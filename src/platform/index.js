@@ -21,6 +21,7 @@ function loadAdapter() {
   if (PLATFORM_ID === 'toss') return import('./toss/index.js');
   if (PLATFORM_ID === 'onestore-web') return import('./onestore-web/index.js'); // 가짜 결제·광고는 어댑터 안에서(vite dev만)
   // onestore = Android Capacitor 어댑터 그대로, 결제 provider만 원스토어(capacitor/iap/onestore.js).
+  if (PLATFORM_ID === 'desktop') return import('./desktop/index.js'); // Electron(desktop/) - docs/desktop.md
   if (PLATFORM_ID === 'android' || PLATFORM_ID === 'onestore' || PLATFORM_ID === 'ios') return import('./capacitor/index.js');
   return import('./web/index.js');
 }

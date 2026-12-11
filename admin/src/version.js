@@ -3,7 +3,7 @@
 import { call, isOwner, write } from './api.js';
 import { h, kst, num, reasonText, toast, writeButton } from './ui.js';
 
-const NAMES = { android: 'Google Play', onestore: '원스토어', web: '웹', toss: '토스', ios: 'iOS', 'onestore-web': '원스토어 웹' };
+const NAMES = { android: 'Google Play', onestore: '원스토어', web: '웹', toss: '토스', ios: 'iOS', 'onestore-web': '원스토어 웹', desktop: '데스크탑' };
 // app_build 0 = appBuild를 안 보내는 앱(1.0.5 = 빌드 16 이하) 또는 이 기능 배포 전에 마지막으로 접속
 const buildName = (b) => (b ? `빌드 ${b}` : '옛 앱(16 이하)');
 

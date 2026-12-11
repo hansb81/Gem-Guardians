@@ -21,7 +21,7 @@ export function firstBuyExtra(key: string) {
 
 const PASS_KEYS = ["pack.weekly", "pack.monthly"];
 const EVENT_ID = /^[A-Za-z0-9_-]{1,40}$/; // SQL event_create와 같은 규칙
-const EVENT_PLATFORMS = ["web", "toss", "android", "onestore", "ios", "onestore-web"]; // players.platform 값(hello PLATFORMS)
+const EVENT_PLATFORMS = ["web", "toss", "android", "onestore", "ios", "onestore-web", "desktop"]; // players.platform 값(hello PLATFORMS)
 export const BANNER_W = 236, BANNER_H = 55;
 // PNG 서명 + IHDR 너비·높이. PNG가 아니면 null.
 export function pngSize(b: Uint8Array): [number, number] | null {
