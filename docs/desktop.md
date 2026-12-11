@@ -1,12 +1,133 @@
-# 데스크탑(Windows) 판
+# 젬 가디언즈 데스크탑 버전 기획 v1 (2026-12-10)
 
-> 기획 본문(desktop-plan.md)을 이 위에 넣을 자리. 아직 받지 못해 D0 구현 메모만 있다.
+목업: `plan/desktop/mockups/` (A_strip_plus_panel_100pct.png, A_collapsed.png, B_on_taskbar_not_recommended.png, strip_zoom.png, 생성 스크립트 mock.py)
+기준 저장소: hansb81/Gem-Guardians c62a032 (main)
 
-## D0 구현 메모
+## 0. 결론
+- **가능하다.** 다만 "작업표시줄 안"이 아니라 **작업표시줄 바로 위에 딱 붙는 투명·테두리 없는·항상 위 창**으로 만든다.
+  - Windows 11은 작업표시줄 안에 다른 앱 화면을 넣는 공식 방법(예전 deskband)이 없다.
+  - 작업표시줄 위에 겹쳐 그리면(B안) Win11의 가운데 아이콘을 가리고, 작업표시줄을 누를 때마다 창 순서가 뒤집혀 깜빡인다. → 비추천.
+  - 같은 방식의 성공 사례: Steam의 **Rusty's Retirement**(화면 아래에 붙어 있는 방치형 농장, 2024). "일하면서 옆에 띄워 두는 게임" 장르가 Steam에 자리 잡았다.
+- 추천 조합: **Electron + Windows 먼저 + A안(전투 스트립 오른쪽에 퍼즐 패널, 접기/펴기) + Steam 출시**.
+
+## 1. 화면 구성 (A안, 추천)
+```
+┌ 작업 중인 창 ─────────────────────────────┐
+│                                           │ ┌ 퍼즐 패널 ─┐
+│                                           │ │ 7x7 보드    │
+└───────────────────────────────────────────┘ │ (젬 48 x1) │
+┌ 전투 스트립 740x56 ───────────────────────┐ │ 핫바 4칸    │
+│▮ 🔴🔵🟡🟢🟣  ·  👹  👹   👹  ← 몬스터    │ │            │
+└───────────────────────────────────────────┘ └────────────┘
+════════════════ 작업표시줄(48) ════════════════════════════
+```
+- 전투 스트립: 성벽(작게) + 수호자 5명 **한 줄**(지그재그 대신 가로 줄) + 몬스터 **한 레인**(레인 흔들림 0).
+- 퍼즐 패널: 스트립 오른쪽, 아래쪽을 맞춰 붙는다. 7x7, 칸 48px에 젬 48x48 원본 1배(늘리지 않음). 패널 약 352x392.
+- 접기: 패널 ▼ 버튼 / 단축키(예: Ctrl+Shift+G) / 트레이 아이콘 → 젬 아이콘 탭(56x56)만 남는다.
+- 위치 설정: 가운데(기본) / 왼쪽 / 오른쪽, 패널을 스트립 왼쪽·오른쪽 중 선택, 모니터 선택.
+- 메뉴(상점, 강화, 미션, 랭킹 등): 지금 모바일 화면을 그대로 **세로 405x720 떠 있는 창 모드**로 보여 준다(같은 창의 크기·위치만 바꿈). 새 UI를 따로 만들지 않는다.
+  - "출격" → 스트립 모드, 스트립의 마을 버튼 → 세로 창 모드.
+
+### 1-0. 스트립 배경 (2026-12-10 결정: A안 + 배경 A2 바닥 띠만)
+- 비교: mockups/bg_compare.png. A1 패널 배경 / A2 바닥 띠만(추천) / A3 배경 없음(발밑 그림자).
+- 추천 A2: 바탕화면 위에 캐릭터가 서 있는 느낌 + 바닥 띠가 '여기가 게임'이라는 경계. 밝은 창 위에서도 외곽선 #0d0a10 덕분에 잘 보임. 층 표시는 작은 어두운 판 위에.
+- 설정에 '배경: 바닥만 / 패널 / 없음' 토글로 셋 다 넣기 쉬움(그리기 분기만).
+- 배경이 없을수록 클릭 통과 영역이 넓어져 작업 방해가 적다.
+
+### 1-1. 크기·배율 (그림 규칙 지키기)
+- 스트립 높이 56 논리px(작업표시줄 48보다 약간 큼). 그림은 기기 px 정수배 `u = max(1, floor(스트립 기기px / 40))`.
+  - 100% 배율: 56px, u=1 / 125%: 70px, u=1 / 150%: 84px, u=2 / 200%: 112px, u=2.
+- 스트립 전용 배율표(u 단위, 모두 정수 - 번짐 없음):
+  | 대상 | 모바일 | 스트립 |
+  |---|---|---|
+  | 수호자 20x26 | x3 | x1 |
+  | 일반 몬스터 | 1.5 | x1 |
+  | 엘리트 | 2.25 | x2 |
+  | 보스(높이 ≤24) | 2.25 | x2 |
+  | 큰 보스 | 1.5 | x1 |
+  - 모바일 비율(일반:엘리트 = 1:1.5)과 조금 달라진다(1:2). 정수배를 지키려면 이게 가장 가깝다.
+- 스트립 위로 투명 여유 24px: 큰 보스(골렘 64px)·스킬 이펙트가 위로 삐져나와도 잘리지 않게. 여유 공간은 클릭이 뒤 창으로 통과한다.
+- 새 그림은 조금만: 스트립 바닥·벽 타일(작게), 패널 테두리 9-slice, 트레이 아이콘(16/32 ico), Steam 캡슐 이미지. 팔레트·16색·알파 0/255 규칙 그대로.
+
+## 2. 게임 규칙에서 바꿔야 할 것
+- **수호자는 자동 공격이 없다**(퍼즐에서 터질 때만 쏜다). 패널을 접은 채 전투가 돌면 무조건 진다.
+  - 추천: **패널을 접으면 전투 일시정지**, 퍼즐 입력 없이 20초가 지나면 자동 일시정지("일하는 중" 상태). 스트립엔 수호자 대기 모션 + "퍼즐을 열면 다시 시작".
+  - 추가 아이디어(나중): 접힌 동안 스트립에 수정 광산(방치) 진행을 보여 주기.
+- 경쟁 모드: 일시정지가 있으면 공정성이 깨진다 → 데스크탑에선 경쟁 모드도 일시정지 불가로 두거나, 경쟁 모드는 세로 창 모드에서만.
+
+## 3. 기술 선택: Electron (추천) vs Tauri
+| | Electron | Tauri 2 |
+|---|---|---|
+| 렌더 엔진 | Chromium 고정(안드로이드 WebView와 같은 계열 - 지금 코드 그대로) | Win: WebView2(Chromium), mac: WKWebView(사파리 계열, 차이 생김) |
+| 빈 곳 클릭 통과 | `setIgnoreMouseEvents(true, {forward:true})` - 통과시키면서 마우스 위치는 계속 받음 → 그림 위에 올 때만 클릭 받기 쉬움 | 통과는 되지만 forward가 없어 커서 위치를 따로 계속 물어봐야 함 |
+| Steam | steamworks.js(Electron용 예제·오버레이 이슈 정리 있음) | Rust 크레이트로 직접 |
+| 용량 | 설치 ~100MB | ~10MB |
+| 코딩 | JS만 | Rust 조금 필요 |
+→ 쑹이 JS로 Claude Code를 쓰고, 렌더 차이·클릭 통과가 핵심이라 **Electron**.
+
+## 4. 창 동작 상세
+- 창 하나(BrowserWindow): `frame:false, transparent:true, resizable:false, alwaysOnTop(level 'pop-up-menu'), skipTaskbar:true` + 트레이 아이콘(열기/숨기기/위치/종료). 포커스를 뺏지 않게 `showInactive()`.
+- 하나의 창·하나의 JS로 스트립 모드 ↔ 세로 창 모드를 오간다(창 두 개면 게임 상태를 IPC로 맞춰야 해서 어렵다).
+- 작업표시줄 찾기: `screen.getDisplayMatching(...)`의 `bounds`와 `workArea` 차이로 작업표시줄 위치(아래/위/왼/오)와 두께를 계산.
+  - 아래: 기본. 위: 스트립을 화면 맨 아래에 둔다(또는 작업표시줄 아래). 왼/오른쪽(세로 작업표시줄): v1은 화면 맨 아래 가운데에 둔다.
+  - 자동 숨김: workArea = bounds → 화면 바닥에서 4px 띄우고, 설정에 "위로 올리기" 값.
+  - 모니터 추가/제거/배율 변경: `display-added/removed/metrics-changed`에서 다시 배치.
+- 클릭 통과: 기본은 통과 + forward. mousemove 때 커서가 스트립·패널·보스 그림 영역(사각형 목록) 안이면 클릭 받기로 전환.
+- 전체 화면 앱(영상, 다른 게임) 위에 뜨는 문제: v1은 단축키/트레이로 숨기기. v2에서 Windows `SHQueryUserNotificationState`(전체 화면 D3D 감지)로 자동 숨김.
+- 절전: 창이 가려지거나 접히면 렌더 루프 30fps → 일시정지면 5fps. 노트북 배터리 고려.
+
+### 4-1. macOS (v2로 미룸)
+- Dock은 아래/왼/오른쪽, 자동 숨김을 많이 씀. `workArea`가 Dock·메뉴바를 빼 주므로 같은 계산으로 Dock 위에 붙일 수 있다.
+- 전체 화면 Space에서도 보이려면 `setVisibleOnAllWorkspaces(true, {visibleOnFullScreen:true})`.
+- 배포에 Apple 개발자($99/년) + Mac + 공증(notarization) 필요. → Windows 먼저.
+
+## 5. 배포처
+| | Steam (추천) | Microsoft Store | itch.io |
+|---|---|---|---|
+| 비용 | 앱당 $100 | 개인 등록 무료(2024~) | 무료 |
+| 수수료 | 30% | 게임 12% | 자유 설정 |
+| 등급 | 한국 판매 시 등급 처리 확인 필요(Steam은 IARC 미참여) | **IARC 참여 → 지금 IARC 등급 재사용 가능** | 해외 위주 |
+| 장르 궁합 | 바탕화면 방치형이 모이는 곳 | 보통 | 데모·테스트용 |
+- 추천 순서: itch.io 무료 데모(빠른 반응 확인) → Steam 정식(찜 목록 쌓기 위해 상점 페이지는 일찍) → MS Store(선택).
+- Windows 코드 서명: Steam·MS Store로만 받으면 SmartScreen 경고 걱정이 적다. itch.io 설치 파일은 경고가 뜰 수 있다(서명서 비용 별도).
+
+## 6. 새 플랫폼 `__PLATFORM__ = 'desktop'` (마켓별로 'steam' / 'msstore' 분리 가능)
+- storage: Electron의 userData 폴더 파일(동기 미러 + 비동기 저장). session: 메모리.
+- lifecycle: 창 숨김/접힘 = onPause, 보임 = onResume, 트레이 종료 = onExit. back 버튼 없음(caps.backButton=false), exit=true.
+- links: `shell.openExternal`(Steam 빌드는 Steam 상점 링크만 - storeLinks 'steam').
+- haptics/notifications: 끔. (Windows 알림은 나중에 선택.)
+- update: Steam·MS Store가 알아서 업데이트 → check는 "최신". itch는 butler.
+- **결제·광고 (결정 2026-12-10: 유료 1회 구매)**
+  - 광고: 데스크탑엔 AdMob 같은 보상형 광고가 없다 → `caps.ads=false`. 부활은 깃털/다이아만.
+  - 결제 방식 두 가지:
+    1. **유료 1회 구매(추천)**: 예 ₩6,000~9,000대. 현금 상점·광고 숨김(caps.iap=false). 다이아는 플레이로만. Rusty's Retirement 같은 장르 관례와 맞고, 개발이 가장 가볍다. 경제는 광고 보상이 빠진 만큼 보상 소폭 상향 검토.
+    2. 무료 + Steam 인앱(MicroTxn): 서버가 Steam Web API로 주문 시작/확정(지금 IAP 검증 구조에 Steam 공급자 추가). 단 결제 확인창이 Steam 오버레이로 **게임 창 안에** 뜨는데, 56px 스트립에선 못 뜬다 → 결제는 세로 창 모드에서만. 작업량 큼.
+- 로그인·클라우드 저장:
+  - Steam: Steam 인증 티켓 → 서버(새 함수)가 `ISteamUserAuth/AuthenticateUserTicket`로 확인 → 계정 연결. 별도 로그인 화면 불필요.
+  - Google 연결(모바일 세이브 가져오기): 앱 안 웹뷰 Google 로그인은 막혀 있으니 **시스템 브라우저 + 루프백(localhost) 리디렉트**로. v1은 선택 기능.
+  - 모바일과 세이브 공유를 열면 "데스크탑 유료판에서 받은 다이아"가 모바일로 넘어간다 - 문제 없게 보이지만 경쟁 모드 점수 검증은 그대로 서버가 함.
+- 랭킹·경쟁 모드: 같은 서버. 데스크탑에서 경쟁 모드는 세로 창 모드에서만, 일시정지 없음.
+- 지표: platform 값 'desktop' 추가.
+
+## 7. 작업 순서 (승인 후 Claude Code 프롬프트로)
+- D0 Electron 뼈대: `desktop/` 폴더, `npm run dev:desktop`·`build:desktop`(electron-builder), desktop 어댑터. 지금 게임을 세로 405x720 창으로 그대로 실행.
+- D1 작업표시줄 스트립 창: 위치 계산, 모니터·배율·자동 숨김, 클릭 통과, 트레이·단축키, 모드 전환.
+- D2 스트립 렌더러 + 퍼즐 패널 레이아웃: 수호자 한 줄, 단일 레인, 스트립 배율표, 접기 = 일시정지, 20초 자동 정지.
+- D3 Steam 연동: steamworks.js(업적은 기존 업적 100단계 중 일부 연결), 로그인 티켓 → 서버.
+- D4 출시 준비: itch 데모 빌드, Steam 상점 페이지·캡슐 아트, (선택) MS Store MSIX.
+
+## 8. 열린 질문
+- ~~결제 방식~~ **결정 2026-12-10: 유료 1회 구매** (광고·현금 상점 숨김, caps.iap=false, caps.ads=false).
+- 모바일 세이브 공유를 v1에 넣을지(추천: v1은 Steam 전용 세이브, v2에 연결).
+- 한국 Steam 판매 등급: 출시 전 GRAC/자체등급 경로 확인 필요(아직 조사 안 함).
+
+## 9. 구현 메모
+
+### D0
 
 목표: 지금 게임을 Electron 창(세로 405x720, 내용 크기)에서 그대로 실행. 스트립(D1·D2)·Steam(D3)은 아직.
 
-### 파일
+#### 파일
 - `vite.config.js` - PLATFORMS에 `desktop`, outDir `dist-desktop`.
 - `src/platform/desktop/index.js` - 어댑터. web 어댑터를 펼쳐 쓰고 caps(결제·광고·로그인 없음, exit=true)·auth(리다이렉트 끔)·lifecycle(+ggDesktop pause/resume, exit=quit)·links(https만 openExternal)·update(available:false)만 바꾼다. `window.ggDesktop`이 없으면(브라우저에서 --mode desktop) web 동작으로 폴백.
 - `src/platform/index.js`, `src/platform/interface.js` - 어댑터 연결, PlatformId에 `desktop`.
@@ -16,7 +137,7 @@
 - `desktop/scripts/dev.mjs` - vite dev 서버(--mode desktop) + Electron(GG_DEV_URL).
 - `desktop/scripts/copy-app.mjs` - dist-desktop/ -> desktop/app/(gitignore).
 
-### 실행
+#### 실행
 ```
 npm --prefix desktop install     # 처음 한 번(Electron 바이너리는 첫 실행 때 받음)
 npm run dev:desktop              # vite + Electron 창
@@ -25,7 +146,7 @@ npm run build:desktop            # -> desktop/dist/Gem Guardians Setup <ver>.exe
 ```
 저장 위치: `%APPDATA%\Gem Guardians`(localStorage, window.json). 설치 위치: `%LOCALAPPDATA%\Programs\gem-guardians-desktop`.
 
-### 'web' 전용 분기 점검(D0)
+#### 'web' 전용 분기 점검(D0)
 | 위치 | 내용 | desktop |
 |---|---|---|
 | src/boot.js | 서비스 워커 등록(`PLATFORM_ID === 'web'`) | 안 돎 - 그대로 |
@@ -42,16 +163,16 @@ npm run build:desktop            # -> desktop/dist/Gem Guardians Setup <ver>.exe
 | 서버 _shared/iap.ts STORES | 결제 스토어 | 해당 없음(결제 없음) |
 | 로케일 menu.saveConflict.platform.* | 저장 충돌 팝업의 기기 이름 | desktop 추가(ko·en·ja, D0 2차) |
 
-### Esc = 뒤로가기(D0 2차)
+#### Esc = 뒤로가기(D0 2차)
 - desktop 어댑터가 keydown(Escape) -> lifecycle.onBack 콜백(main.js backHandlers 그대로), caps.backButton = true.
 - 입력 칸(쿠폰·닉네임 DOM input)에 포커스가 있으면 Esc는 포커스만 뺀다(안드로이드 뒤로가기가 키보드만 닫는 것과 같게). 한 번 더 누르면 팝업 닫기.
 - main.js의 상점·광산 Esc 처리는 caps.backButton이 꺼진 빌드(web)에서만 돈다(겹치면 두 단계씩 닫힘).
 - 창 X 버튼 = 저장 후 바로 종료(확인 창 없음).
 
-### CSP(D0 2차)
+#### CSP(D0 2차)
 desktop/main.cjs의 app:// 응답 헤더: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' <config/server.json url의 origin>; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`.
 style 'unsafe-inline'은 domInput의 `<style>`(placeholder 색)·style 속성 때문. dev(vite)에는 적용 안 됨 - 개발 창의 보안 경고는 남는다.
 
-### 앱 버전·빌드 번호
+#### 앱 버전·빌드 번호
 - **게임 버전·빌드는 모든 마켓 공통**: `src/config/gameInfo.js` GAME_INFO.version·build. hello가 이 값(appVersion·appBuild)을 보내고 서버는 `app_versions`의 desktop 행 min_build·latest_build와 비교한다(관리자 > 버전). desktop 빌드 번호를 따로 두지 않는다.
 - **데스크탑 앱(설치 파일) 버전**: `desktop/package.json` version - 설치 파일 이름·`ggDesktop.version`. Steam 정식 출시 전까지 0.x(지금 0.1.0), 출시 때 1.0.0.
