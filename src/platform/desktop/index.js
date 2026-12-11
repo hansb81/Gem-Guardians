@@ -3,13 +3,14 @@
 // ggDesktop = desktop/preload.cjs가 노출. 브라우저에서 --mode desktop으로 열면 없다 - 그때는 web 동작으로 폴백.
 import { createPlatform } from '../interface.js';
 import web from '../web/index.js';
+import { isStrip, titleInset } from './shell.js';
 
 const gg = globalThis.ggDesktop ?? null;
 
 // Esc = 안드로이드 뒤로가기(게임의 backHandlers). 입력 칸(닉네임·쿠폰)에서는 입력만 끝낸다 - 안드로이드 뒤로가기가 키보드만 닫는 것과 같게.
 const backCbs = [];
 globalThis.addEventListener?.('keydown', (e) => {
-  if (e.key !== 'Escape' || e.repeat || e.isComposing) return;
+  if (e.key !== 'Escape' || e.repeat || e.isComposing || isStrip()) return; // 스트립 모드 키보드는 전역 단축키만
   const el = e.target;
   if (el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA') {
     el.blur();
@@ -39,6 +40,14 @@ export default createPlatform({
     },
     onBack: (cb) => void backCbs.push(cb),
     exit: () => gg?.quit(),
+  },
+  // 세로 모드 제목줄(28px)은 위쪽 안전영역으로 - 게임 frame이 그 아래에 놓인다. strip() = 스트립 모드(게임 루프·그리기 멈춤, D2에서 규칙대로).
+  layout: {
+    getInsets: () => {
+      const ins = web.layout.getInsets();
+      return { ...ins, top: ins.top + titleInset() };
+    },
+    strip: isStrip,
   },
   update: { check: async () => ({ available: false }) }, // Steam이 업데이트
   links: {

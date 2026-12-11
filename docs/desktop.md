@@ -176,3 +176,59 @@ style 'unsafe-inline'은 domInput의 `<style>`(placeholder 색)·style 속성 �
 #### 앱 버전·빌드 번호
 - **게임 버전·빌드는 모든 마켓 공통**: `src/config/gameInfo.js` GAME_INFO.version·build. hello가 이 값(appVersion·appBuild)을 보내고 서버는 `app_versions`의 desktop 행 min_build·latest_build와 비교한다(관리자 > 버전). desktop 빌드 번호를 따로 두지 않는다.
 - **데스크탑 앱(설치 파일) 버전**: `desktop/package.json` version - 설치 파일 이름·`ggDesktop.version`. Steam 정식 출시 전까지 0.x(지금 0.1.0), 출시 때 1.0.0.
+
+### D1 - 작업표시줄 스트립 창(창 동작만)
+
+목표: 투명 창이 작업표시줄 바로 위에 붙고, 빈 곳 클릭은 뒤 창으로 통과, 트레이·단축키로 다룬다. 스트립 안 실제 그림·퍼즐 패널·일시정지 규칙은 D2.
+
+#### 파일
+- `desktop/layout.cjs` - 배치 계산(순수 함수, `tests/desktopLayout.test.js`): 작업표시줄 방향·두께(`bounds`-`workArea`, 차이 0 = 자동 숨김), 스트립 창 사각형·창 안 사각형, 세로 창 크기 3단계, 화면 밖 판정·당기기.
+- `desktop/main.cjs` - 창 하나를 처음부터 `transparent:true, frame:false, backgroundColor:'#00000000', hasShadow:false, resizable:false`로 만들고 두 모드를 오간다. 트레이·전역 단축키·설정 파일·모니터 변경 다시 배치.
+- `desktop/preload.cjs` - ggDesktop에 setMode·onLayout·setClickThrough·getSettings·setSetting·minimize 추가.
+- `src/platform/desktop/shell.js` - 렌더러 껍데기: 세로 모드 제목줄 28px(DOM, 드래그 영역, ▼ 스트립(테스트)·크기 S/M/L·최소화·닫기), 스트립 캔버스(30fps), 클릭 통과 판정.
+- `src/render/stripDebug.js` - 스트립 자리 확인 그림(A2 바닥 띠, 패널 테두리, 젬 탭, taskbarEdge/autoHide/scaleFactor/u 글자, "마을로" 버튼).
+- `src/platform/desktop/index.js` - 제목줄 높이를 위쪽 안전영역(insets.top)으로 - 게임 frame이 그 아래. `layout.strip()`, Esc는 세로 모드에서만.
+- `src/main.js` - 루프 맨 앞: `platform.layout.strip()`이면 게임 갱신·그리기를 건너뛴다(200ms마다 확인만). `src/platform/interface.js` 기본값 `layout.strip = () => false`.
+
+#### 두 모드
+| | 세로(마을) | 스트립(전투) |
+|---|---|---|
+| 크기 | 게임 405x720 / 540x960 / 작업 영역 높이 90% 9:16 + 제목줄 28 (작업 영역보다 크면 크게, 화면 밖이면 안으로 당김) | 1100x392(스트립 740x56 + 사이 8 + 패널 352x392, 아래 맞춤, 스트립 위 여유 24). 좁으면 스트립만 줄임(최소 480) |
+| 위치 | 기억(`window.json` {x,y}), 제목줄 드래그 | 작업표시줄 아래: 창 아래 = workArea 아래. 위·왼·오른쪽·자동 숨김: 화면 아래 - 4 - 위로 올리기. 가로 가운데/왼쪽/오른쪽(가장자리 16) |
+| 속성 | 항상 위 아님, 포커스 받음, 작업표시줄에 보임, 클릭 통과 없음 | `setFocusable(false)`, `setSkipTaskbar(true)`, `setAlwaysOnTop(true,'floating')`, `setIgnoreMouseEvents(true,{forward:true})`, `showInactive()` |
+| 게임 | 그대로 | 게임 루프 멈춤, 자리 그림만 30fps |
+
+#### IPC(preload `ggDesktop` ↔ main)
+| 렌더러 → main | 내용 |
+|---|---|
+| `gg:mode` (send) | 'portrait' / 'strip' |
+| `gg:clickThrough` (send) | true = 통과. 스트립 모드에서만 적용 |
+| `gg:getSettings` (invoke) | 설정 전체 |
+| `gg:setSetting` (invoke) | (키, 값) - main이 값 검사, 틀리면 false |
+| `gg:minimize`, `gg:quit`, `gg:open`, `gg:paused` (send) | D0 그대로 + 최소화 |
+
+| main → 렌더러 | 내용 |
+|---|---|
+| `gg:layout` | 스트립: `{ mode:'strip', stripRect, panelRect, tabRect, collapsed, headroom, taskbarEdge, autoHide, scaleFactor }`(창 기준 CSS px). 세로: `{ mode:'portrait', size, titleH }`. 새로고침 뒤에도 다시 보냄 |
+| `gg:pause` / `gg:resume` | 최소화·숨김 / 복원·보임(D0 그대로) |
+
+#### 설정(`userData/desktop-settings.json`, main만 읽고 씀)
+| 키 | 값 | 기본 |
+|---|---|---|
+| `position` | center / left / right | center |
+| `panelSide` | right / left | right |
+| `displayId` | 모니터 id / null(주 모니터) - 떼어 낸 모니터면 주 모니터로 배치(값은 남겨 다시 꽂으면 돌아감) | null |
+| `raise` | 0~200 정수(트레이는 0/24/48) - 작업표시줄이 아래가 아닐 때만 적용 | 0 |
+| `panelCollapsed` | bool | false |
+| `portraitSize` | small / medium / large | small |
+
+#### 클릭 통과
+- 받을 영역 = 스트립 + (펼침: 패널 / 접힘: 젬 탭) + `shell.js extraHitRects`(D2에서 큰 보스·팝업).
+- mousemove(forward)를 프레임당 한 번 보고, 바뀔 때만 `setClickThrough`. 누르고 있는 동안은 통과로 안 바꿈(드래그 끝나면 다시 판정), 창 밖으로 나가면(mouseleave) 통과.
+- 주의: forward는 실제 마우스 입력(저수준 훅)에서만 온다 - 자동 테스트에서 `SetCursorPos`로 커서를 옮기면 mousemove가 안 온다(`mouse_event`/`SendInput`은 옴).
+
+#### 트레이·단축키
+- 트레이 아이콘 = 앱 아이콘(public/icons/icon-192.png -> desktop/app/icon.png)을 16px로 줄임. 왼쪽 클릭 = 스트립 보이기/숨기기(세로 모드면 창을 앞으로).
+- 메뉴: 스트립 모드(테스트)/마을로 · 퍼즐 패널 접기/펴기 · 스트립 숨기기/보이기 · 위치 · 퍼즐 위치 · 모니터 · 위로 올리기 · 종료.
+- 전역 단축키 Ctrl+Shift+G 패널, Ctrl+Shift+H 스트립. 등록 실패면 메뉴에 "(단축키 사용 불가)".
+- 임시 진입: 트레이 "스트립 모드(테스트)", 제목줄 ▼. 스트립의 젬 탭 클릭 = 패널 펴기, 패널 "마을로" = 세로 모드.
