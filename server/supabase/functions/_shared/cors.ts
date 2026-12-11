@@ -9,6 +9,7 @@ const ORIGINS = new Set([
   "http://127.0.0.1:8000", // serve.py
   "https://localhost", // Capacitor Android
   "capacitor://localhost", // Capacitor iOS
+  "app://gg", // 데스크탑 설치판(Electron 사용자 정의 프로토콜, docs/desktop.md)
 ]);
 const PATTERNS = [
   /^https:\/\/[a-z0-9-]+\.gem-guardians\.pages\.dev$/, // Pages PR·브랜치 미리보기

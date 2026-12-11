@@ -11,7 +11,7 @@ import { pushOf } from "../_shared/push.ts";
 import { appBuildOf, rebirthOffOf, updateOf } from "../_shared/app_update.ts";
 import { metricsPut } from "../_shared/metrics.ts";
 
-const PLATFORMS = ["web", "toss", "android", "onestore", "ios", "onestore-web"];
+const PLATFORMS = ["web", "toss", "android", "onestore", "ios", "onestore-web", "desktop"];
 // 기본 켜진 기능(배포 없이 끄기: supabase secrets set FEATURES='{"cloudSave":false}').
 const FEATURES = { cloudSave: true, events: true };
 

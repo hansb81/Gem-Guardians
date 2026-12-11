@@ -49,14 +49,16 @@ export function productText(p, env) {
   const { cfg, itemsConfig, player } = env;
   const owned = (id) => t('shop.owned', { n: player.inventory?.count(id) ?? 0 });
   switch (p.kind) {
-    case 'free':
+    case 'free': {
+      const noAds = !p.adFree && !platform.caps.rewarded; // 광고 없는 빌드(웹·데스크탑)는 광고 없이 바로 지급 - 문구에서도 광고를 뺀다
       return {
         name: t('shop.free.name'), sub: t('shop.free.sub'), tag: ['shop.tag.free', 'gold'],
-        desc: [p.adFree ? t('shop.free.descAdFree') : t('shop.free.desc', { item: itemName(p.item), n: p.count })],
-        label: t(p.adFree ? 'shop.free.btnAdFree' : platform.caps.rewarded ? 'shop.free.btn' : 'shop.free.btnNoAds'), // 광고 없는 빌드(웹 등)는 광고 없이 바로 지급. soldText: t('shop.sold.tomorrow'),
-        long: t('shop.free.long'), info: [[t('shop.info.today'), t('shop.grant.item', { name: itemName(p.item), n: p.count })]],
-        note: p.adFree ? null : [t('shop.free.adNote')],
+        desc: [p.adFree ? t('shop.free.descAdFree') : t(noAds ? 'shop.free.descNoAds' : 'shop.free.desc', { item: itemName(p.item), n: p.count })],
+        label: t(p.adFree ? 'shop.free.btnAdFree' : noAds ? 'shop.free.btnNoAds' : 'shop.free.btn'), // soldText: t('shop.sold.tomorrow'),
+        long: t(noAds ? 'shop.free.longNoAds' : 'shop.free.long'), info: [[t('shop.info.today'), t('shop.grant.item', { name: itemName(p.item), n: p.count })]],
+        note: p.adFree || noAds ? null : [t('shop.free.adNote')],
       };
+    }
     case 'item':
     case 'diaItem': {
       const it = itemsConfig.items[p.item];

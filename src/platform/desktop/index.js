@@ -6,12 +6,25 @@ import web from '../web/index.js';
 
 const gg = globalThis.ggDesktop ?? null;
 
+// Esc = 안드로이드 뒤로가기(게임의 backHandlers). 입력 칸(닉네임·쿠폰)에서는 입력만 끝낸다 - 안드로이드 뒤로가기가 키보드만 닫는 것과 같게.
+const backCbs = [];
+globalThis.addEventListener?.('keydown', (e) => {
+  if (e.key !== 'Escape' || e.repeat || e.isComposing) return;
+  const el = e.target;
+  if (el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA') {
+    el.blur();
+    return;
+  }
+  e.preventDefault();
+  backCbs.some((cb) => cb() === true);
+});
+
 export default createPlatform({
   ...web,
   id: 'desktop',
   caps: {
     iap: false, ads: false, banner: false, rewarded: false, mineAds: false, leaderboard: false, externalLinks: true, haptics: false,
-    popupBanner: false, backButton: false, exit: true, restore: false, autoRestore: false, inAppReview: false, storeLinks: null, coupon: true, login: [],
+    popupBanner: false, backButton: true, exit: true, restore: false, autoRestore: false, inAppReview: false, storeLinks: null, coupon: true, login: [],
   },
   auth: { providers: [], redirect: false }, // web의 Google 리다이렉트를 끈다(D3에서 Google·Steam)
   lifecycle: {
@@ -24,6 +37,7 @@ export default createPlatform({
       web.lifecycle.onResume(cb);
       gg?.onResume(cb);
     },
+    onBack: (cb) => void backCbs.push(cb),
     exit: () => gg?.quit(),
   },
   update: { check: async () => ({ available: false }) }, // Steam이 업데이트

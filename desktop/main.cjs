@@ -23,13 +23,30 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
 
+  // CSP: 스크립트는 자기 파일만(eval 금지), 연결은 자기 + config/server.json의 서버 주소만. 스타일 inline은 domInput의 <style>·style 속성용.
+  function serverOrigin() {
+    try {
+      const s = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'config', 'server.json'), 'utf8'));
+      return s.enabled && s.url ? new URL(s.url).origin : '';
+    } catch {
+      return '';
+    }
+  }
+  const CSP = [
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self' data:",
+    "media-src 'self' data: blob:", `connect-src 'self' ${serverOrigin()}`.trim(), "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
+  ].join('; ');
+
   // app://gg/<경로> -> desktop/app/<경로>. 폴더 밖(..)으로 나가는 요청은 거부.
-  function serveApp(req) {
+  async function serveApp(req) {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html';
     const file = path.resolve(APP_DIR, rel);
     const inside = path.relative(APP_DIR, file);
     if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) return new Response('forbidden', { status: 403 });
-    return net.fetch(pathToFileURL(file).toString());
+    const res = await net.fetch(pathToFileURL(file).toString());
+    const headers = new Headers(res.headers);
+    headers.set('Content-Security-Policy', CSP);
+    return new Response(res.body, { status: res.status, headers });
   }
 
   // 창 위치·크기 기억(userData/window.json). 저장된 창 가운데가 어느 화면에도 없으면 버리고 가운데로.

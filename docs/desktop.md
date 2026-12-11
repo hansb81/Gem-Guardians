@@ -1,6 +1,6 @@
 # 데스크탑(Windows) 판
 
-> 기획 본문은 아직 저장소에 없다(D0 작업 때 docs/desktop.md가 없었음). 아래는 D0 구현 메모만.
+> 기획 본문(desktop-plan.md)을 이 위에 넣을 자리. 아직 받지 못해 D0 구현 메모만 있다.
 
 ## D0 구현 메모
 
@@ -35,10 +35,23 @@ npm run build:desktop            # -> desktop/dist/Gem Guardians Setup <ver>.exe
 | src/main.js metrics canSend | web localhost면 안 보냄 | dev는 DEV_ALLOWED로 안 보냄 |
 | src/main.js `platform.id !== 'web'` | 백그라운드 가면 전투 일시정지 팝업 | 데스크탑은 앱처럼 최소화 때 일시정지 |
 | src/render/mainMenuScreen.js WEB_NOTE_H | 설정의 "웹 데이터" 안내 | 안 보임 |
-| src/net/api.js hello `platform: PLATFORM_ID` | 지표·players.platform | 'desktop'을 보냄(서버가 무시 - 아래) |
-| 서버 _shared/cors.ts | 허용 출처 목록 | **`app://gg` 없음 - 설치판의 서버 호출이 전부 CORS로 막힘**(오프라인처럼 동작). dev는 localhost:5173일 때만 통과 |
-| 서버 hello/index.ts PLATFORMS | 허용 platform 문자열 | **'desktop' 없음 - players.platform이 안 바뀜**, app_versions(업데이트·rebirth_off)에 desktop 줄 없음 |
+| src/net/api.js hello `platform: PLATFORM_ID` | 지표·players.platform | 'desktop'을 보냄(서버 허용 - 아래) |
+| 서버 _shared/cors.ts | 허용 출처 목록 | `app://gg` 추가(D0 2차). dev는 vite가 localhost:5173일 때만 통과 |
+| 서버 hello/index.ts PLATFORMS | 허용 platform 문자열 | `desktop` 추가(D0 2차) + app_versions 행(마이그레이션 20261213000000_desktop.sql) |
+| 서버 admin/actions.ts EVENT_PLATFORMS, admin/src coupons·events PLATFORMS, version NAMES | 관리자 마켓 목록 | `desktop` 추가(D0 2차). admin/src/metrics.js 필터는 원래 ios·onestore-web도 없어 그대로 |
 | 서버 _shared/iap.ts STORES | 결제 스토어 | 해당 없음(결제 없음) |
-| 로케일 menu.saveConflict.platform.* | 저장 충돌 팝업의 기기 이름 | desktop 키 없음(서버가 desktop을 저장하게 되면 필요) |
+| 로케일 menu.saveConflict.platform.* | 저장 충돌 팝업의 기기 이름 | desktop 추가(ko·en·ja, D0 2차) |
 
-서버 쪽은 고치지 않았다(배포 없음).
+### Esc = 뒤로가기(D0 2차)
+- desktop 어댑터가 keydown(Escape) -> lifecycle.onBack 콜백(main.js backHandlers 그대로), caps.backButton = true.
+- 입력 칸(쿠폰·닉네임 DOM input)에 포커스가 있으면 Esc는 포커스만 뺀다(안드로이드 뒤로가기가 키보드만 닫는 것과 같게). 한 번 더 누르면 팝업 닫기.
+- main.js의 상점·광산 Esc 처리는 caps.backButton이 꺼진 빌드(web)에서만 돈다(겹치면 두 단계씩 닫힘).
+- 창 X 버튼 = 저장 후 바로 종료(확인 창 없음).
+
+### CSP(D0 2차)
+desktop/main.cjs의 app:// 응답 헤더: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' <config/server.json url의 origin>; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`.
+style 'unsafe-inline'은 domInput의 `<style>`(placeholder 색)·style 속성 때문. dev(vite)에는 적용 안 됨 - 개발 창의 보안 경고는 남는다.
+
+### 앱 버전·빌드 번호
+- **게임 버전·빌드는 모든 마켓 공통**: `src/config/gameInfo.js` GAME_INFO.version·build. hello가 이 값(appVersion·appBuild)을 보내고 서버는 `app_versions`의 desktop 행 min_build·latest_build와 비교한다(관리자 > 버전). desktop 빌드 번호를 따로 두지 않는다.
+- **데스크탑 앱(설치 파일) 버전**: `desktop/package.json` version - 설치 파일 이름·`ggDesktop.version`. Steam 정식 출시 전까지 0.x(지금 0.1.0), 출시 때 1.0.0.

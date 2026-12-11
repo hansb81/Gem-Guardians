@@ -130,7 +130,7 @@ export const en = {
       pick: 'Continue', lost: 'The progress you don\'t pick will be lost.',
       confirm1: 'Progress on {name} (best {n}F)', confirm2: 'will be replaced by: {name}.', confirm3: 'This can\'t be undone.', ok: 'Replace', cancel: 'Cancel', later: 'Later',
       lostPaid: 'You will lose {n} purchase(s) on the other side.',
-      platform: { web: 'Web', android: 'Android', onestore: 'ONE store', 'onestore-web': 'ONE store Web', ios: 'iOS', toss: 'Toss' },
+      platform: { web: 'Web', android: 'Android', onestore: 'ONE store', 'onestore-web': 'ONE store Web', ios: 'iOS', toss: 'Toss', desktop: 'Desktop' },
       loaded: 'Loaded your progress from another device',
       line: 'Cloud save · {time}', pending: 'Cloud save · waiting to sync',
     },
@@ -422,7 +422,7 @@ export const en = {
     lock: { floor: 'Reach floor {floor}', boss: 'Beat F{floor} boss', skillLv: 'Lv {lv} at floor {floor}' },
     lockMsg: { item: '{name} opens at floor {floor}', boss: 'Beat the floor {floor} boss to unlock', skillLv: '{name} Lv {lv} unlocks at floor {floor}' },
     tag: { free: 'FREE', once: 'One time', value: 'Value ×{n}', perBoss: 'Once per boss', h24: '24h', until20: 'Until F20', repeat: 'Repeatable', perChapter: 'Once per chapter', one: 'Once', claim: 'Claim', first2: 'First buy ×2' },
-    free: { name: 'Daily Free Item', sub: 'Resets at midnight', desc: 'Watch an ad: {item} ×{n}', descAdFree: 'Ad-free: claim now', btn: 'Watch ad', btnAdFree: 'Claim', btnNoAds: 'Claim free', long: 'Get a free item once a day. With Remove Ads, no ad is needed.', adNote: 'Ad video placeholder (15-30s)' },
+    free: { name: 'Daily Free Item', sub: 'Resets at midnight', desc: 'Watch an ad: {item} ×{n}', descAdFree: 'Ad-free: claim now', btn: 'Watch ad', btnAdFree: 'Claim', btnNoAds: 'Claim free', descNoAds: 'Once a day: {item} ×{n}', longNoAds: 'Get a free item once a day.', long: 'Get a free item once a day. With Remove Ads, no ad is needed.', adNote: 'Ad video placeholder (15-30s)' },
     long: {
       hammer: 'Removes 1 gem or obstacle. Rocks take 1 damage, crates break. Hitting a time bomb defuses it.',
       dye: 'Recolors 1 gem. Special gems keep their shape (pick a skill color).',
