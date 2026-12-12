@@ -3,7 +3,7 @@
 // ggDesktop = desktop/preload.cjs가 노출. 브라우저에서 --mode desktop으로 열면 없다 - 그때는 web 동작으로 폴백.
 import { createPlatform } from '../interface.js';
 import web from '../web/index.js';
-import { isStrip, titleInset } from './shell.js';
+import { isStrip, titleInset, stripLayout, setStripMode, setCollapsed, setExpanded, extraHitRects } from './shell.js';
 
 const gg = globalThis.ggDesktop ?? null;
 
@@ -48,6 +48,11 @@ export default createPlatform({
       return { ...ins, top: ins.top + titleInset() };
     },
     strip: isStrip,
+    stripLayout,
+    setStrip: setStripMode,
+    setStripCollapsed: setCollapsed,
+    setStripExpanded: setExpanded,
+    stripHitRects: extraHitRects,
   },
   update: { check: async () => ({ available: false }) }, // Steam이 업데이트
   links: {
