@@ -9,6 +9,7 @@ import { computeLayout } from './layout.js';
 import { FRAME_LOGICAL_W, FRAME_LOGICAL_H, screen, snapPx, drawImageSnapped, drawCached, gemPixelScale } from './screenFit.js';
 import { ParticlePool } from './effects/particlePool.js';
 import { BattleRenderer } from './battleRenderer.js';
+import { StripBattleRenderer } from './stripBattleRenderer.js';
 import { haptics } from '../platform/haptics.js';
 import { audio } from '../audio/AudioManager.js';
 import { drawDamage, drawNine, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, textWidth } from './uiKit.js';
@@ -229,6 +230,7 @@ export class CanvasRenderer {
   // 전부 fallback 도형으로 그려진다.
   setAssets(assets) {
     this.assets = assets;
+    this._stripAssets = null; // 스트립용 사본은 renderStrip이 처음 쓸 때 다시 만든다
     const maxParticles = assets?.effectsConfig?.settings?.maxParticles ?? DEFAULT_MAX_PARTICLES;
     if (maxParticles !== this._particles.particles.length) {
       this._particles = new ParticlePool(maxParticles);
@@ -455,6 +457,183 @@ export class CanvasRenderer {
 
     // 팝업(일시정지/승리/패배/탑 강화)은 화면 흔들림 영향을 받지 않도록 shake translate 밖에서 그린다.
     this._drawPopup(width, height, battleState, paused, clearReward, prepOpen, itemUi);
+  }
+
+  // ---- 데스크탑 스트립 모드(docs/desktop.md D2) ----
+  // 한 캔버스(창 전체, 빈 곳 투명)에 두 번 그린다.
+  //  1) 전투 스트립: 논리 1px = u/3 기기 px 변환 + StripBattleRenderer(자기 파티클 풀). 스트립 위 여유 영역까지만(넘치면 잘림).
+  //  2) 퍼즐 패널: 모바일 frame(360x640) 그대로 - main.js resize가 frame을 패널 자리에 놓는다(보드가 패널 제목줄 아래).
+  //     재화 바·전투·점수 줄은 안 그리고 제목줄(층·콤보·접기·마을로) + 보드 + 작은 핫바만. 팝업은 frame 좌표 그대로.
+  // st = { layout(main이 보낸 스트립 레이아웃, CSS px), dpr, u, collapsed, expanded, deskPaused, pauseText, villageText }.
+  // 끝나면 ctx 변환을 frame으로 되돌려 둔다(main.js가 뒤이어 정비·보상 팝업 등을 frame 좌표로 그린다).
+  renderStrip(gameState, animator, battleState, playerState, paused, battleHud, clearReward, prepOpen, itemUi, st) {
+    const { ctx, canvas } = this;
+    const now = performance.now();
+    if (this._hitstopRemainingMs > 0) {
+      const elapsed = this._lastHitstopCheckMs == null ? 0 : now - this._lastHitstopCheckMs;
+      this._hitstopRemainingMs -= elapsed;
+      this._lastHitstopCheckMs = now;
+      if (this._hitstopRemainingMs > 0) return;
+    } else {
+      this._lastHitstopCheckMs = now;
+    }
+    const dtMs = this._lastFrameTime == null ? 16 : Math.min(64, now - this._lastFrameTime);
+    this._lastFrameTime = now;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const { board } = gameState;
+    const layout = computeLayout(FRAME_LOGICAL_W, FRAME_LOGICAL_H, board.rows, board.cols);
+    this.lastLayout = layout;
+
+    // 1) 전투 스트립
+    const sl = st.layout;
+    const k = st.u / 3; // 기기 px per 논리 px
+    const cssPerLogical = k / st.dpr;
+    const x0 = sl.stripRect.x;
+    const y0 = sl.stripRect.y - sl.headroom;
+    const rect = { x: 0, y: 0, width: Math.round(sl.stripRect.width / cssPerLogical), height: Math.round((sl.stripRect.height + sl.headroom) / cssPerLogical) };
+    if (!this._stripBattle) {
+      this._stripBattle = new StripBattleRenderer();
+      this._stripParticles = new ParticlePool(DEFAULT_MAX_PARTICLES);
+      this._stripBattle.particles = this._stripParticles;
+      this._stripBattle.shake = () => {}; // 스트립은 흔들지 않는다(작업 중 화면 옆이라)
+    }
+    // 적 원본 1px = 논리 3px(= u 기기 px) - 적·피격·사망 이펙트가 displayScale을 같이 쓴다.
+    this._stripAssets ??= this.assets ? { ...this.assets, enemySpriteRules: { ...this.assets.enemySpriteRules, displayScale: 3 } } : null;
+    const sb = this._stripBattle;
+    sb.cssPerLogical = cssPerLogical;
+    sb.holdNow = st.deskPaused ? (this._stripHoldNow ??= now) : (this._stripHoldNow = null);
+    const unit = screen.unit;
+    screen.unit = k;
+    ctx.setTransform(k, 0, 0, k, Math.round(x0 * st.dpr), Math.round(y0 * st.dpr));
+    if (battleState && this._stripAssets) {
+      const mainBattle = this._battleRenderer;
+      const mainParticles = this._particles;
+      this._battleRenderer = sb;
+      this._particles = this._stripParticles;
+      try {
+        this._collectNewBattleEffects(battleState, sb.getLayout(rect));
+        this._stripParticles.update(dtMs);
+        sb.draw(ctx, rect, battleState, now, this._stripAssets, battleHud, paused || st.deskPaused, this.itemAssets?.icons);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(rect.x, rect.y, rect.width, rect.height);
+        ctx.clip();
+        this._stripParticles.draw(ctx, true);
+        ctx.restore();
+        if (st.deskPaused) sb.drawPauseNote(ctx, st.pauseText);
+      } finally {
+        this._battleRenderer = mainBattle;
+        this._particles = mainParticles;
+      }
+    }
+    this.stripBossRects = sb.bossRects.map((r) => ({ x: x0 + r.x * cssPerLogical, y: y0 + r.y * cssPerLogical, width: r.width * cssPerLogical, height: r.height * cssPerLogical }));
+    screen.unit = unit;
+
+    // 2) 퍼즐 패널(frame 좌표). 접혔으면 젬 탭만.
+    const { frame } = this.fit;
+    ctx.setTransform(frame.unit, 0, 0, frame.unit, frame.x, frame.y);
+    // 퍼즐 -> 수호자 빛줄기·시한폭탄 볼트는 패널과 스트립이 떨어져 있어 안 그린다(쌓이지 않게 비움).
+    this._puzzleBeams.length = 0;
+    this._obstacleBombFlights.length = 0;
+    if (st.collapsed) {
+      this.lastLayout.stripPanel = null;
+      this._drawStripTab(st);
+      return;
+    }
+    this._collectNewEffects(gameState, animator, layout.board);
+    this._advanceShuffleAudio(gameState);
+    this._particles.update(dtMs);
+    this._updateShake(dtMs, now);
+    this._advanceComboBanners(dtMs);
+    this._advanceLandingSquashes(dtMs);
+    for (const cell of animator.getNewlySettledCells(board)) this._landingSquashes.set(`${cell.row},${cell.col}`, { elapsedMs: 0 });
+    // 패널 = frame y (보드 위 24) ~ (핫바 아래). 팝업으로 펼쳤으면 frame 위끝부터.
+    const b = layout.board;
+    const top = st.expanded ? 0 : Math.floor(b.y - 24);
+    const hotbar = { x: 0, y: b.y + b.height + 2, width: FRAME_LOGICAL_W, height: 32 };
+    const bottom = Math.ceil(hotbar.y + hotbar.height + 2);
+    ctx.fillStyle = '#16111c';
+    ctx.fillRect(0, top, FRAME_LOGICAL_W, bottom - top);
+    ctx.strokeStyle = '#3b3347';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, top + 0.5, FRAME_LOGICAL_W - 1, bottom - top - 1);
+    const title = { x: 0, y: Math.floor(b.y - 24), width: FRAME_LOGICAL_W, height: 24 };
+    this.lastLayout.stripPanel = this._drawStripTitle(title, battleHud, gameState, st);
+    this.lastLayout.scoreBar = title;
+
+    ctx.save();
+    ctx.translate(snapPx(this._shakeX), snapPx(this._shakeY));
+    this._drawBoard(
+      b,
+      animator.getDisplayList(board, gameState, this.assets?.effectsConfig),
+      animator.getObstacleDisplayList(board),
+      animator.getEffects(gameState, this.assets?.effectsConfig),
+      this._collectShockwaveSources(gameState),
+      now,
+      dtMs,
+      gameState.hintCell,
+      gameState.effects.find((e) => e.type === 'shuffle')
+    );
+    this._advanceAndDrawItemFx(b, gameState.board, dtMs);
+    if (itemUi?.items) this.itemBar.drawBoardOverlay(ctx, b, title, itemUi, itemUi.config.items, now);
+    const dyeAim = itemUi?.aim?.first && itemUi.config.items[itemUi.aim.id]?.action === 'recolor' ? itemUi.aim : null;
+    this.lastLayout.dyePalette = dyeAim
+      ? this.itemBar.drawDyePalette(ctx, this.assets, b, dyeAim.first, GEM_TYPES.length, (value, x, y, s) => this._drawGem({ value, special: null, row: -1, col: -1 }, x, y, s, now))
+      : null;
+    this.lastLayout.itemSlots = itemUi?.items ? this.itemBar.drawBar(ctx, hotbar, this.assets, this.itemAssets?.icons, itemUi, now) : null;
+    ctx.restore();
+    this.lastLayout.battle = null;
+    this._drawPopup(FRAME_LOGICAL_W, FRAME_LOGICAL_H, battleState, paused, clearReward, prepOpen, itemUi);
+  }
+
+  // 패널 제목줄 24: 층 · 콤보 · [▼ 접기] [마을로]. 버튼 사각형(frame 좌표)을 돌려준다.
+  _drawStripTitle(r, hud, gameState, st) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.fillStyle = '#221c2b';
+    ctx.fillRect(r.x, r.y, r.width, r.height);
+    ctx.font = getFontString(12, true);
+    ctx.textBaseline = 'middle';
+    const midY = r.y + r.height / 2;
+    ctx.fillStyle = HUD_CONFIG.text.primary;
+    ctx.textAlign = 'left';
+    drawText(ctx, t('battle.floor', { floor: hud?.floor ?? 1 }), r.x + 8, midY);
+    if (gameState.comboStreak > 0) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f2d264';
+      drawText(ctx, t('hud.combo', { count: gameState.comboStreak }), r.x + r.width / 2 - 20, midY);
+    }
+    const village = { x: r.x + r.width - 62, y: r.y + 3, width: 58, height: r.height - 6 };
+    const collapse = { x: village.x - 26, y: village.y, width: 22, height: village.height };
+    for (const [btn, label] of [[collapse, '▼'], [village, st.villageText]]) {
+      ctx.fillStyle = '#3b3347';
+      ctx.fillRect(btn.x, btn.y, btn.width, btn.height);
+      ctx.fillStyle = '#e8dcc0';
+      ctx.textAlign = 'center';
+      ctx.font = getFontString(11, true);
+      drawText(ctx, label, btn.x + btn.width / 2, btn.y + btn.height / 2, { outline: false });
+    }
+    ctx.restore();
+    return { collapse, village };
+  }
+
+  // 접힌 패널 = 젬 탭(CSS px 사각형 tabRect를 frame 좌표로 바꿔 그린다).
+  _drawStripTab(st) {
+    const { ctx } = this;
+    const f = this.fit.frame.css;
+    const r = st.layout.tabRect;
+    const x = r.x - f.x;
+    const y = r.y - f.y;
+    ctx.save();
+    ctx.fillStyle = '#0d0a10';
+    ctx.fillRect(x, y, r.width, r.height);
+    ctx.fillStyle = '#221c2b';
+    ctx.fillRect(x + 1, y + 1, r.width - 2, r.height - 2);
+    const size = 32;
+    this._drawGem({ value: 4, special: null, row: -1, col: -1 }, x + (r.width - size) / 2, y + (r.height - size) / 2, size, performance.now());
+    ctx.restore();
   }
 
   // 전투 영역 화면 좌표가 탑 위면 그 인덱스, 아니면 null. main.js가 pointerdown에서 보드

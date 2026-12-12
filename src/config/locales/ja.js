@@ -945,4 +945,6 @@ export const ja = {
     openSettings: '設定を開く',
     test: '通知テスト(1分後から)',
   },
+  // 데스크탑 스트립 모드(docs/desktop.md D2)
+  desktop: { paused: '一時停止 · パズルを押すと再開', village: '村へ' },
 };

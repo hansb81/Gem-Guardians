@@ -1,0 +1,8 @@
+{
+  "_doc": "데스크탑 스트립 모드(docs/desktop.md 1-1·2장, D2). scale = 원본 1px당 u(스트립 기기 px 배율, u = max(1, floor(56 x scaleFactor / 40))) - 정수만. bossSmall = 그림 높이가 config/enemies.json bossScaleIfSmall.maxFrameH 이하인 보스.",
+  "scale": { "guardian": 1, "normal": 1, "elite": 2, "bossSmall": 2, "bossBig": 1 },
+  "guardianGapU": 22,
+  "wallBarWidthU": 108,
+  "idlePauseSec": 20,
+  "pausedFps": 5
+}

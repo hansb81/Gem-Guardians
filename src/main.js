@@ -18,7 +18,9 @@ import { setupDevPanel, devCheats } from './game/devPanel.js';
 import { setupSfxTestPanel } from './game/sfxTestPanel.js';
 import { audio, bgmForScene, setBgmBackgrounds } from './audio/AudioManager.js';
 import { ANIMATION_DURATIONS_MS } from './config/animation.js';
-import { computeScreenFit, FRAME_LOGICAL_W, clearLayerCache } from './render/screenFit.js';
+import { computeScreenFit, FRAME_LOGICAL_W, FRAME_LOGICAL_H, clearLayerCache, screen as screenUnits } from './render/screenFit.js';
+import { StripPause } from './game/stripPause.js';
+import DESKTOP from '../config/desktop.json' with { type: 'json' };
 import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
 import { FONT_LOAD_SPECS } from './config/fonts.js';
 import { towerAttack, normalFloorReward } from './core/economy/economy.js';
@@ -562,7 +564,48 @@ function startNormalGame() {
   playGameBgm(1000);
   startFade(ENTER_FADE_MS, 'ui_game_enter', () => {
     scene = 'game';
+    stripWanted = true; // 데스크탑: 일반 전투는 스트립 모드로(syncStrip)
   });
+}
+
+// ---- 데스크탑 스트립 모드(docs/desktop.md 1·2장, D2) ----
+// 세로 모드 "플레이" -> 스트립 모드 전투. 전투 scene을 떠나면(마을로·상점) 세로 모드로. 경쟁 판·튜토리얼은 세로 모드 그대로.
+// 일시정지 규칙(StripPause): 패널 접기·창 숨김·입력 없이 idlePauseSec초 -> 게임 시간 멈춤, 퍼즐(보드)을 누르면 계속.
+const stripPause = new StripPause(DESKTOP.idlePauseSec);
+const inStrip = () => platform.layout.strip();
+// 게임 시간을 멈출 때: 데스크탑 일시정지, 또는 패널 "마을로" 확인 창(모바일은 층이 끝난 뒤에만 뜨는 창이라 전투 중엔 멈춰 둔다).
+const stripHold = () => inStrip() && scene === 'game' && (stripPause.paused || !!mainMenuScreen.popup);
+let stripWanted = false;
+let wasStrip = false;
+let stripDrawnAt = 0;
+// 패널을 위로 펼쳐 기존 팝업을 그대로 그릴 때(일시정지·결과·정비·보상·확인 창·스토리·튜토리얼 팝업).
+function stripPopupOpen() {
+  const bs = controller?.battleState;
+  return paused || prep != null || (bs != null && bs.status !== 'active') || rewardPopup.active || !!mainMenuScreen.popup || story.active || tutorial?.popup != null;
+}
+function syncStrip(now) {
+  if (platform.id !== 'desktop') return;
+  if (stripWanted && scene === 'game' && !fade) {
+    stripWanted = false;
+    if (controller && !controller.comp && !tutorialRunning()) {
+      platform.layout.setStrip(true);
+      stripPause.start(now);
+    }
+  }
+  const strip = inStrip();
+  if (strip && scene !== 'game' && !fade) platform.layout.setStrip(false); // 마을로·상점 등 = 세로 모드
+  // 스트립 -> 세로(트레이 "마을로"·앱이 세로로 돌아감) 중 전투면 기존 일시정지 팝업.
+  if (wasStrip && !strip && scene === 'game' && controller?.battleState.status === 'active') paused = true;
+  wasStrip = strip;
+  if (!strip || scene !== 'game') return;
+  const sl = platform.layout.stripLayout();
+  const popup = stripPopupOpen();
+  platform.layout.setStripExpanded(popup && !sl.collapsed);
+  if (sl.collapsed) stripPause.pause('collapse');
+  stripPause.tick(now, !popup && !sl.collapsed);
+  const hr = platform.layout.stripHitRects;
+  hr.length = 0;
+  if (renderer.stripBossRects) hr.push(...renderer.stripBossRects);
 }
 
 async function startCompGame() {
@@ -1258,6 +1301,7 @@ function isBoardUpdateBlocked() {
   return (
     scene !== 'game' ||
     paused ||
+    stripHold() ||
     reviewHold != null ||
     prep != null ||
     tutorial?.popup != null ||
@@ -1601,6 +1645,7 @@ function processInventoryHold(nowMs) {
 // (PointerInput)와는 별개의 영역이라 겹치지 않는다.
 canvas.addEventListener('pointerdown', (e) => {
   if (fade || compBusy || reviewLocksInput()) return; // 화면 전환 페이드·리뷰 창 대기·경쟁 판 시작 응답 대기 중에는 입력을 받지 않는다.
+  if (inStrip() && scene === 'game' && stripPointerDown(e)) return;
   if (rewardPopup.active) {
     rewardPopup.handlePointerDown(frameX(e), frameY(e));
     return;
@@ -1752,6 +1797,33 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   // 석상을 탭해도 강화 팝업은 열지 않는다 - 강화 팝업은 클리어 팝업의 "다음 층"에서만 열린다.
 });
+
+// 스트립 모드 전용 입력: 접힌 젬 탭 = 펴기, 패널 제목줄 ▼ = 접기 / 마을로 = 기존 "마을로 나갈까요?" 확인,
+// 보드 누름 = 데스크탑 일시정지 풀기 + 20초 시계(누른 입력은 그대로 보드로 간다). true = 여기서 끝냄.
+function stripPointerDown(e) {
+  const sl = platform.layout.stripLayout();
+  if (sl.collapsed) {
+    if (pointInRect(e.clientX, e.clientY, sl.tabRect)) platform.layout.setStripCollapsed(false);
+    return true;
+  }
+  const x = frameX(e);
+  const y = frameY(e);
+  const sp = renderer.lastLayout?.stripPanel;
+  if (sp && !stripPopupOpen()) {
+    if (pointInRect(x, y, sp.collapse)) {
+      audio.play('ui_click');
+      platform.layout.setStripCollapsed(true);
+      return true;
+    }
+    if (pointInRect(x, y, sp.village)) {
+      audio.play('ui_click');
+      openExitConfirm('floor');
+      return true;
+    }
+  }
+  if (pointInRect(x, y, renderer.lastLayout?.board)) stripPause.input(performance.now());
+  return false;
+}
 
 // 일시정지 팝업의 효과음/배경음 슬라이더 + 음소거 버튼. 누르는 순간 값을 반영하고
 // gem_select를 한 번 들려준다(드래그 중에는 값만 따라온다 - 매 프레임 소리를 내지 않는다).
@@ -2053,10 +2125,20 @@ function resize() {
   const cssW = canvas.clientWidth || window.innerWidth;
   const cssH = canvas.clientHeight || window.innerHeight;
   sizedAs = `${cssW}x${cssH}@${dpr}`;
-  const fit = computeScreenFit(Math.round(cssW * dpr), Math.round(cssH * dpr), dpr, ins, slotH > 0 ? slotH + BANNER_GAP : 0);
+  const sl = platform.layout.stripLayout();
+  const fit = sl ? stripFit(sl, cssW, cssH, dpr) : computeScreenFit(Math.round(cssW * dpr), Math.round(cssH * dpr), dpr, ins, slotH > 0 ? slotH + BANNER_GAP : 0);
   const f = fit.frame.css;
   frameBox = { left: f.x, top: f.y, x: f.x, y: f.y, width: f.w, height: f.h, right: f.x + f.w, bottom: f.y + f.h, u: f.w / FRAME_LOGICAL_W };
   renderer.resize(fit);
+  if (sl) Object.assign(screenUnits.full, { x: 0, y: 0, width: FRAME_LOGICAL_W, height: FRAME_LOGICAL_H }); // 팝업 어둡게 깔기는 frame(패널)만 - 바탕화면을 덮지 않게
+}
+// 스트립 모드: 캔버스 = 창 전체, frame(논리 360x640, 1 = CSS 1px)을 패널 자리에 - 패널 아래끝 = frame y sl.frameBottom.
+function stripFit(sl, cssW, cssH, dpr) {
+  const x = Math.round(sl.panelRect.x * dpr);
+  const y = Math.round((sl.panelRect.y + sl.panelRect.height - sl.frameBottom) * dpr);
+  const w = FRAME_LOGICAL_W * dpr;
+  const h = FRAME_LOGICAL_H * dpr;
+  return { dpr, frame: { x, y, w, h, scale: 2 * dpr, unit: dpr, css: { x: x / dpr, y: y / dpr, w: FRAME_LOGICAL_W, h: FRAME_LOGICAL_H } }, full: { w: Math.round(cssW * dpr), h: Math.round(cssH * dpr), css: { w: cssW, h: cssH } } };
 }
 // 배너를 보일 화면은 메인 메뉴·전투만(토스: 인트로·로딩·컷신 광고 금지 - 타이틀·로딩·문 전환·튜토리얼·상점은 숨김).
 // 페이드 중엔 그대로. 매 프레임 불러도 바뀔 때만 SDK를 부르고, 자리(배율)는 광고 제거가 바뀔 때만 다시 잡는다.
@@ -2077,7 +2159,8 @@ function syncBanner() {
 // 앱 빌드: 전투 중 백그라운드로 가면 일시정지 팝업(돌아와서 "계속"). 웹은 탭 전환이 잦아 그대로 둔다.
 if (platform.id !== 'web') {
   platform.lifecycle.onPause(() => {
-    if (scene === 'game' && !prep && !tutorialRunning() && !adBusy && controller?.battleState.status === 'active') paused = true;
+    if (inStrip()) stripPause.pause('hide'); // 스트립: 창 숨김 = 데스크탑 일시정지(팝업 없이 스트립에 안내)
+    else if (scene === 'game' && !prep && !tutorialRunning() && !adBusy && controller?.battleState.status === 'active') paused = true;
   });
 }
 
@@ -2184,6 +2267,7 @@ new PointerInput(canvas, {
   // 일시정지/전투 종료 중에는(isBlocked) 입력 자체를 받지 않는다.
   canInteract: (row, col) =>
     !isBlocked() &&
+    !(inStrip() && platform.layout.stripLayout()?.collapsed) && // 스트립에서 패널을 접었으면 보드 없음
     !aim && // 조준 중엔 스왑 입력을 막는다(보드 탭은 조준이 받는다).
     (!tutorialRunning() || tutorial.guideSwap != null) && // 튜토리얼은 레슨 스왑 단계에서만.
     gameState.board.isCellStable(row, col),
@@ -2367,12 +2451,14 @@ let skipOdd = false;
 const noteInput = () => (lastInputAt = performance.now());
 for (const type of ['pointerdown', 'pointermove', 'wheel']) canvas.addEventListener(type, noteInput, { passive: true });
 function loop(now) {
-  // 데스크탑 스트립 모드(D1): 게임 갱신·그리기를 멈춘다(D2에서 규칙대로 돌림). 스트립 그림은 src/platform/desktop/shell.js가 30fps로.
-  if (platform.layout.strip()) {
-    lastTime = now; // 돌아왔을 때 큰 dt가 안 나게
-    setTimeout(() => requestAnimationFrame(loop), 200);
+  syncStrip(now);
+  // 스트립 일시정지 중엔 pausedFps로만 그린다(게임 시간은 어차피 멈춤).
+  if (stripHold() && scene === 'game' && !fade && now - stripDrawnAt < 1000 / DESKTOP.pausedFps) {
+    lastTime = now;
+    requestAnimationFrame(loop);
     return;
   }
+  stripDrawnAt = now;
   if (HALF_FPS_SCENES.has(scene) && !fade && now - lastInputAt > FULL_FPS_AFTER_INPUT_MS && (skipOdd = !skipOdd)) {
     requestAnimationFrame(loop);
     return;
@@ -2392,7 +2478,7 @@ function loop(now) {
   const dt = Math.min((now - lastTime) / 1000, MAX_DT_SEC) * timeScale;
   lastTime = now;
   // 지표 playSec: 전투 화면 실제 초(배속 무관) - 일시정지·백그라운드·튜토리얼 다시 보기 제외, 경쟁 모드 포함.
-  if (scene === 'game' && !paused && !appHidden && controller && !controller.practice) {
+  if (scene === 'game' && !paused && !stripHold() && !appHidden && controller && !controller.practice) {
     metrics.tick(dt / timeScale);
     missions.tick(dt / timeScale); // 임무 "전투 화면에서 플레이"
     if (!controller.comp) playerState.addRunSec(dt / timeScale); // 환생 지표 playMinutes(이번 판)
@@ -2576,21 +2662,33 @@ function loop(now) {
   // 실행된다 - isBlocked() 전체로 막으면 상태가 바뀐 다음 프레임부터 전투 업데이트 자체가
   // 멈춰서 보상이 영원히 계산되지 않는다(이 상태 전환 프레임에는 팝업이 열려 있을 수 없으므로
   // prep 체크를 더해도 이 보상 계산 타이밍에는 영향이 없다).
-  if (bs && controller && !paused && prep == null) tickBossStory(bs);
+  if (bs && controller && !paused && !stripHold() && prep == null) tickBossStory(bs);
   renderer.missionBand.hold = story.active; // 보스 대사 중엔 띠 대기
-  if (!paused && reviewHold == null && prep == null && controller && !tutorial?.popup && !story.active) {
+  if (!paused && !stripHold() && reviewHold == null && prep == null && controller && !tutorial?.popup && !story.active) {
     battleBridge.update(gameState);
     // 조준 중엔 전투만 느리게(퍼즐은 정상 속도로 연쇄 마무리).
     controller.update(aim ? dt * controller.itemsConfig.targetingBattleTimeScale : dt);
     missions.watchPuzzle(gameState); // 특수 잼·조합·연쇄
     missions.watchBattle(controller.battleState); // 처치·특수 기술
   }
-  if (tutorialRunning() && !paused && prep == null && !story.active) tutorial.update(dt * 1000);
+  if (tutorialRunning() && !paused && !stripHold() && prep == null && !story.active) tutorial.update(dt * 1000);
 
   // 힌트(입력이 일정 시간 없으면 가능한 수 한 칸을 보여줌)는 이제 GameState가 직접 관리한다
   // (trySwap이 유휴 타이머를 리셋하고, update()가 idleMs를 넘기면 hintCell을 채운다) -
   // main.js는 더 이상 중복 추적하지 않고 그대로 넘겨준다(docs/plan.md §16/§19).
-  if (assetsReady) {
+  if (assetsReady && inStrip()) {
+    const sl = platform.layout.stripLayout();
+    renderer.renderStrip(gameState, animator, controller?.battleState ?? null, playerState, paused, buildBattleHud(), controller?.lastClearReward ?? null, prep != null, buildItemUi(), {
+      layout: sl,
+      dpr: window.devicePixelRatio || 1,
+      u: Math.max(1, Math.floor((56 * sl.scaleFactor) / 40)),
+      collapsed: sl.collapsed,
+      expanded: !!sl.expanded,
+      deskPaused: stripPause.paused,
+      pauseText: t('desktop.paused'),
+      villageText: t('desktop.village'),
+    });
+  } else if (assetsReady) {
     renderer.render(
       gameState,
       animator,
@@ -2603,6 +2701,8 @@ function loop(now) {
       prep != null,
       buildItemUi()
     );
+  }
+  if (assetsReady) {
     if (!paused) drawPrep(now);
     renderer.drawMenuPopup(mainMenuScreen, now); // 뒤로가기 종료 확인(열려 있을 때만) + 전투 중 한 줄 알림.
     if (tutorialRunning()) {

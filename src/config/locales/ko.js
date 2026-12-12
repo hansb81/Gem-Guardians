@@ -938,4 +938,6 @@ export const ko = {
     openSettings: '설정 열기',
     test: '알림 테스트(1분 뒤부터)',
   },
+  // 데스크탑 스트립 모드(docs/desktop.md D2)
+  desktop: { paused: '일시정지 · 퍼즐을 누르면 계속', village: '마을로' },
 };

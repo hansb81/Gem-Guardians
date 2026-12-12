@@ -951,4 +951,6 @@ export const en = {
     openSettings: 'Open settings',
     test: 'Test notifications (from 1 min)',
   },
+  // 데스크탑 스트립 모드(docs/desktop.md D2)
+  desktop: { paused: 'Paused · Tap the puzzle to continue', village: 'Village' },
 };

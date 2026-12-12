@@ -232,3 +232,40 @@ style 'unsafe-inline'은 domInput의 `<style>`(placeholder 색)·style 속성 �
 - 메뉴: 스트립 모드(테스트)/마을로 · 퍼즐 패널 접기/펴기 · 스트립 숨기기/보이기 · 위치 · 퍼즐 위치 · 모니터 · 위로 올리기 · 종료.
 - 전역 단축키 Ctrl+Shift+G 패널, Ctrl+Shift+H 스트립. 등록 실패면 메뉴에 "(단축키 사용 불가)".
 - 임시 진입: 트레이 "스트립 모드(테스트)", 제목줄 ▼. 스트립의 젬 탭 클릭 = 패널 펴기, 패널 "마을로" = 세로 모드.
+
+### D2 - 스트립 렌더러 + 퍼즐 패널 + 일시정지
+
+전투 로직·밸런스는 그대로, 그리는 방식과 데스크탑 전용 일시정지만.
+
+#### 파일
+- `src/render/stripBattleRenderer.js` - `BattleRenderer`를 물려받아 배치만 덮어씀(트랙·바닥선·수호자 한 줄·배율표·HUD·배경 A2). 투사체·명중·사망·스킬 이펙트는 같은 코드.
+  - 변환: 캔버스 "논리 1px = u/3 기기 px". 수호자 drawScale 3 = 원본 1px당 u. 적은 `enemySpriteRules.displayScale` 3인 사본 × 배율표.
+  - x: 진행도 1(성벽) = 수호자 줄 바로 앞, 0(등장) = 스트립 오른쪽 끝, 선형(걷는 시간·사거리 그대로). y: 모두 바닥선, 레인·흩기 0. 그리기 순서 = 오른쪽(뒤) 먼저.
+  - HUD: 성벽 HP 바(수호자 줄 위, 108u, 단색), 오른쪽 끝 판 "37F"(+☠/✦). 적 이름표·HP 바 숨김(보스만 HP 바). 정령·층 시작 배너·가장자리 안개·Lv 글자 숨김.
+- `src/render/battleRenderer.js` - 덮어쓸 자리 2개만 메서드로 뺌: `_sortEnemies`, `_drawEnemyLabels`(동작 같음).
+- `src/render/canvasRenderer.js` `renderStrip()` - 한 캔버스에 (1) 스트립 전투(자기 파티클 풀, 흔들림 없음, 위 여유 24까지 잘림) (2) 퍼즐 패널(모바일 frame 그대로: 제목줄·보드·핫바 32·팝업). 끝나면 ctx를 frame 변환으로 둔다(뒤이어 정비·보상 팝업이 frame 좌표로 그려짐).
+- `src/game/stripPause.js` - 일시정지 규칙(순수, `tests/stripDesktop.test.js`).
+- `config/desktop.json` - 스트립 배율표(정수), 수호자 간격 22u, 성벽 바 108u, 자동 정지 20초, 일시정지 5fps.
+- `src/main.js` - `syncStrip`(입장·퇴장·펼침·접힘·자동 정지·보스 클릭 영역), `stripFit`(frame을 패널 자리에), 게임 시간 멈춤(`stripHold`), `stripPointerDown`(탭·▼·마을로·보드 입력), `renderStrip` 분기.
+- `desktop/layout.cjs` - 패널 360x360, 펼침 614. `desktop/main.cjs` `gg:panelExpand`. `src/platform/desktop/shell.js` - D1 디버그 그림 삭제, `layout.stripLayout/setStrip/setStripCollapsed/setStripExpanded/stripHitRects`(`src/platform/interface.js` 기본값 no-op).
+- 로케일 `desktop.paused`, `desktop.village`(ko/en/ja).
+
+#### 패널 = 모바일 frame의 아래 조각
+frame(논리 360x640)을 1 = CSS 1px로 그대로 쓰고 패널 자리에 놓는다(입력 좌표·팝업 코드 그대로). 보드 위끝(frame y 278.67) - 제목줄 24 = **254 ~ 614**가 패널(360x360), 팝업이 뜨면 **0 ~ 614**로 위로 펼친다(창 아래 고정). 칸은 **42.67 CSS px**(모바일 frame의 7x7 칸, 448/540 x 360 / 7).
+
+#### 일시정지(스트립 모드만)
+| 언제 | 결과 |
+|---|---|
+| 패널 접기(▼, Ctrl+Shift+G, 트레이) | 멈춤 |
+| 펴기 | 멈춘 채 "퍼즐을 누르면 계속" - 첫 보드 누름에 재개 |
+| 보드 입력 없이 20초(팝업이 떠 있는 동안은 안 셈) | 멈춤 |
+| 창 숨김(Ctrl+Shift+H, 트레이) | 멈춤 |
+| 패널 "마을로" 확인 창이 떠 있는 동안 | 멈춤(닫으면 바로 계속) |
+| 세로 모드로(트레이) | 기존 일시정지 팝업 |
+멈춤 = 층 타이머·버프·쿨다운·퍼즐 갱신 정지, 적 걷기 프레임 고정, 수호자 대기만, 스트립 가운데 안내, 5fps. 광산은 실제 시간 그대로(원래 벽시계 기준).
+
+#### 들어가고 나오기
+- 세로 모드 "플레이" → 일반 모드 → 전투 = 스트립 모드. 경쟁 판·튜토리얼(첫 전투·다시 보기)은 세로 모드 그대로.
+- 패널 "마을로" → 기존 "전투를 끝내고 마을로 돌아갈까요?" 확인 → 마을(세로 모드). 전투 scene을 떠나면(상점 등) 세로 모드.
+- 앱을 다시 켜면 세로 모드 메뉴(main은 늘 세로로 시작).
+- D1 임시 진입(트레이 "스트립 모드(테스트)", 제목줄 ▼)은 vite dev에서만.
