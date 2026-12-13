@@ -232,7 +232,21 @@ function drawPerks(ctx, assets, L, v) {
 }
 
 // 정비 팝업 입구 버튼(prepPopup이 부른다). glow = 지금 환생 가능 -> 금색 버튼 + 반짝이(상점 sparkle 그림, 상점과 같은 박자).
-export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm) {
+export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm, locked = false, lockedMsg = null) {
+  // 해금 층 전 = 꺼진 버튼(회색 secondary, 흐린 글자). 누르면 잠깐 "N층에 오픈" 안내로 글자가 바뀐다.
+  if (locked) {
+    nine(ctx, assets, 'buttons/btn_secondary.png', r, HUD_CONFIG.popup.ghost);
+    ctx.save();
+    ctx.globalAlpha = lockedMsg ? 1 : 0.5;
+    ctx.font = getFontString(lockedMsg ? 15 : 17, true);
+    const text = lockedMsg ?? t('rebirth.btn');
+    const w = (lockedMsg ? 0 : 30) + textWidth(ctx, text);
+    const left = Math.round(r.x + r.width / 2 - w / 2);
+    if (!lockedMsg) drawStone(ctx, assets, left + 11, r.y + r.height / 2, 16);
+    label(ctx, text, rect(lockedMsg ? left : left + 30, r.y, lockedMsg ? w : w - 30, r.height), C.text, lockedMsg ? 15 : 17, true, lockedMsg ? 'center' : 'left');
+    ctx.restore();
+    return;
+  }
   // 지금 환생 못 함 = 특성 팝업을 여는 버튼 - 꺼진 것처럼 보이지 않게 회색(secondary) 대신 primary + "환생 특성".
   const meta = nine(ctx, assets, glow ? 'buttons/btn_gold.png' : 'buttons/btn_primary.png', r, glow ? C.title : HUD_CONFIG.popup.ghost);
   ctx.font = getFontString(17, true);

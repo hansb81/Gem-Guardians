@@ -752,6 +752,7 @@ export const en = {
   // Rebirth (docs/rebirth.md ch.9). Names are placeholders.
   rebirth: {
     btn: 'Rebirth',
+    lockedMsg: 'Opens at floor {n}', // 해금 층 전 입구 버튼을 눌렀을 때
     title: 'Rebirth',
     perksTitle: 'Rebirth Perks',
     get: 'Rebirth Stones',

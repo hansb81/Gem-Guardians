@@ -209,7 +209,7 @@ export function hitPrepPopup(layout, x, y) {
 }
 
 // state = openPrepState + fx[줄] = stageFxOnUpgrade 결과 + view(그릴 값):
-// view = { floor, best, gold, totalAttack, rebirth: { glow, calm } | null(입구 버튼 없음), towers: [{ color, name, level, look, fxTier(레벨 구간 이펙트 tier, 설정에서 끄면 0), atk, nextAtk, info: statueRowInfo }],
+// view = { floor, best, gold, totalAttack, rebirth: { glow, calm, locked(해금 층 전), lockedMsg(누른 뒤 안내) } | null(입구 버튼 없음), towers: [{ color, name, level, look, fxTier(레벨 구간 이펙트 tier, 설정에서 끄면 0), atk, nextAtk, info: statueRowInfo }],
 //          nowMs, drawStatue(ctx, color, cx, cy, size, grade), drawStageGuardian(ctx, color, look, x, y, now, anim),
 //          drawVault(rect) -> 터치 사각형,
 //          spirit: { cfg, owned, slots, pending, stones, gold, floorReward } (spiritTab.js, 정령 설정이 없으면 null) }
@@ -235,7 +235,7 @@ export function drawPrepPopup(ctx, assets, state, layout) {
     label(ctx, statusText, layout.status, C.sub, 13, false, 'left');
   }
   if (layout.goldChip) drawGoldChip(ctx, assets, layout.goldChip, view.gold);
-  if (layout.rebirth) drawRebirthButton(ctx, assets, layout.rebirth, view.rebirth.glow, view.nowMs, view.rebirth.calm);
+  if (layout.rebirth) drawRebirthButton(ctx, assets, layout.rebirth, view.rebirth.glow, view.nowMs, view.rebirth.calm, view.rebirth.locked, view.rebirth.lockedMsg);
 
   // 탭: 꺼진 탭 → 본문 → 켜진 탭(본문 윗변을 덮게).
   const body = layout.body;
