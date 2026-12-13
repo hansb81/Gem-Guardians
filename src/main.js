@@ -19,7 +19,7 @@ import { setupSfxTestPanel } from './game/sfxTestPanel.js';
 import { audio, bgmForScene, setBgmBackgrounds } from './audio/AudioManager.js';
 import { ANIMATION_DURATIONS_MS } from './config/animation.js';
 import { computeScreenFit, FRAME_LOGICAL_W, clearLayerCache } from './render/screenFit.js';
-import { t, tOr, setLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
+import { t, tOr, setLocale, getLocale, deviceLocale, LOCALE_IDS } from './config/i18n.js';
 import { FONT_LOAD_SPECS } from './config/fonts.js';
 import { towerAttack, normalFloorReward } from './core/economy/economy.js';
 import { applyRebirthBalance } from './core/rebirth/rebirth.js';
@@ -2274,31 +2274,51 @@ function buildItemUi() {
   return itemUi;
 }
 
+// 전투 HUD - 매 프레임 부르므로 객체 하나를 재사용하고, 배열·글자는 값이 바뀔 때만 다시 만든다(GC 줄이기).
+// 받는 쪽(battleRenderer)은 그 프레임에 값을 읽기만 한다(투사체도 쏜 순간 tier를 계산해 둔다).
+const battleHud = {};
+const hudMemo = { levels: [], atk: NaN, comp: undefined, balance: null, chapterFloor: NaN, chapter: null, wave: NaN, waveText: null, locale: null };
 function buildBattleHud() {
   if (!controller) return null;
   const { balance, battleState } = controller;
   const comp = controller.comp;
-  return {
-    floor: controller.floor,
-    // 경쟁 판: 층 배지 = "웨이브 N"(바뀔 때 배너도), 보드 위 점수 띠 = 경쟁 점수(퍼즐 점수 대신).
-    label: comp ? t('comp.waveBanner', { wave: battleState.wave }) : null,
-    compScore: comp ? comp.score.total : null,
-    chapter: comp ? t('comp.waveBanner', { wave: battleState.wave }) : tOr(`names.chapter.${Math.floor((controller.floor - 1) / 10) % controller.enemies.chapters.length}`, controller.currentFloor.chapter),
-    tag: controller.floorTag,
-    rebirths: !comp && playerState.rebirthOn ? playerState.rebirth.count : 0, // 층 배지 옆 "환생 N"
-    remainingEnemies: battleState.remainingEnemies,
-    totalEnemies: battleState.totalEnemies,
-    gold: playerState.gold,
-    // 경쟁 판은 석상 레벨 고정(comp.towerLevel) - 레벨 글자·모습·이펙트도 그 값으로(본편 레벨 아님).
-    towerLevels: comp ? comp.towerLevels : playerState.towerLevels,
-    towerCosts: comp ? null : playerState.towerLevels.map((_, i) => playerState.nextTowerLevelCost(balance, i)),
-    towerAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl) * (comp ? 1 : playerState.rebirthMods().atk)),
-    towerNextAttacks: (comp ? comp.towerLevels : playerState.towerLevels).map((lvl) => towerAttack(balance, lvl + 1) * (comp ? 1 : playerState.rebirthMods().atk)),
-    maxLevel: balance.tower.maxLevel,
-    towerFxTiers: balance.towerFxTiers ?? null, // 수호자 레벨 구간 이펙트(guardianFx.js)
-    towerLookTiers: balance.towerLookTiers ?? null, // 수호자 모습 등급 시트(guardianFx.lookGrade)
-    guardianFx: guardianFxSetting.enabled(),
-  };
+  const levels = comp ? comp.towerLevels : playerState.towerLevels;
+  const atk = comp ? 1 : playerState.rebirthMods().atk;
+  const loc = getLocale();
+  let sameLevels = hudMemo.comp === comp && hudMemo.balance === balance && hudMemo.atk === atk && hudMemo.levels.length === levels.length;
+  for (let i = 0; sameLevels && i < levels.length; i++) sameLevels = hudMemo.levels[i] === levels[i];
+  if (!sameLevels) {
+    hudMemo.levels = levels.slice();
+    Object.assign(hudMemo, { comp, balance, atk });
+    battleHud.towerCosts = comp ? null : playerState.towerLevels.map((_, i) => playerState.nextTowerLevelCost(balance, i));
+    battleHud.towerAttacks = levels.map((lvl) => towerAttack(balance, lvl) * atk);
+    battleHud.towerNextAttacks = levels.map((lvl) => towerAttack(balance, lvl + 1) * atk);
+  }
+  // 경쟁 판: 층 배지 = "웨이브 N"(바뀔 때 배너도), 보드 위 점수 띠 = 경쟁 점수(퍼즐 점수 대신).
+  if (comp && (hudMemo.wave !== battleState.wave || hudMemo.locale !== loc)) hudMemo.waveText = t('comp.waveBanner', { wave: (hudMemo.wave = battleState.wave) });
+  if (!comp && (hudMemo.chapterFloor !== controller.floor || hudMemo.locale !== loc)) {
+    hudMemo.chapterFloor = controller.floor;
+    hudMemo.chapter = tOr(`names.chapter.${Math.floor((controller.floor - 1) / 10) % controller.enemies.chapters.length}`, controller.currentFloor.chapter);
+  }
+  if (comp) hudMemo.chapterFloor = NaN; // 경쟁 판에서 나오면 장 이름을 다시 잡는다
+  else hudMemo.wave = NaN;
+  hudMemo.locale = loc;
+  battleHud.floor = controller.floor;
+  battleHud.label = comp ? hudMemo.waveText : null;
+  battleHud.compScore = comp ? comp.score.total : null;
+  battleHud.chapter = comp ? hudMemo.waveText : hudMemo.chapter;
+  battleHud.tag = controller.floorTag;
+  battleHud.rebirths = !comp && playerState.rebirthOn ? playerState.rebirth.count : 0; // 층 배지 옆 "환생 N"
+  battleHud.remainingEnemies = battleState.remainingEnemies;
+  battleHud.totalEnemies = battleState.totalEnemies;
+  battleHud.gold = playerState.gold;
+  // 경쟁 판은 석상 레벨 고정(comp.towerLevel) - 레벨 글자·모습·이펙트도 그 값으로(본편 레벨 아님).
+  battleHud.towerLevels = levels;
+  battleHud.maxLevel = balance.tower.maxLevel;
+  battleHud.towerFxTiers = balance.towerFxTiers ?? null; // 수호자 레벨 구간 이펙트(guardianFx.js)
+  battleHud.towerLookTiers = balance.towerLookTiers ?? null; // 수호자 모습 등급 시트(guardianFx.lookGrade)
+  battleHud.guardianFx = guardianFxSetting.enabled();
+  return battleHud;
 }
 
 // 강화 버튼을 꾹 누르고 있는 동안 0.3초 뒤부터 연속 강화한다(처음 150ms 간격, 점점 빨라져

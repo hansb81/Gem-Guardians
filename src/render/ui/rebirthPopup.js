@@ -142,7 +142,7 @@ function drawConfirm(ctx, assets, L, v) {
   label(ctx, t('rebirth.startGold'), rect(n.x + 16, n.y + 50, 200, 36), C.sub, 15, false, 'left');
   const gText = v.gold == null ? '…' : formatNum(v.gold);
   ctx.font = getFontString(20, true);
-  const gw = ctx.measureText(gText).width;
+  const gw = textWidth(ctx, gText);
   const gr = rect(n.x + n.width - 16 - gw, n.y + 50, gw, 36);
   label(ctx, gText, gr, v.gold == null ? C.sub : C.title, 20, true, 'right');
   if (v.gold != null) drawFixedImage(ctx, assets, 'icons/gold.png', gr.x - 20, gr.y + gr.height / 2, K);
@@ -204,7 +204,7 @@ function drawPerks(ctx, assets, L, v) {
     let x = tx;
     const part = (text, color, size, gap) => {
       ctx.font = getFontString(size, true);
-      const w = Math.min(tx + tw - x, ctx.measureText(text).width);
+      const w = Math.min(tx + tw - x, textWidth(ctx, text));
       label(ctx, text, rect(x, ey, Math.max(0, w + 1), 24), color, size, true, 'left');
       x += w + gap;
     };
@@ -221,7 +221,7 @@ function drawPerks(ctx, assets, L, v) {
     else {
       const text = String(p.cost);
       ctx.font = getFontString(18, true);
-      const w = 22 + 6 + ctx.measureText(text).width;
+      const w = 22 + 6 + textWidth(ctx, text);
       const left = Math.round(b.x + b.width / 2 - w / 2);
       ctx.globalAlpha = p.can ? 1 : 0.5;
       drawStone(ctx, assets, left + 11, b.y + b.height / 2, 16);
@@ -251,7 +251,7 @@ export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm, locked = fa
   const meta = nine(ctx, assets, glow ? 'buttons/btn_gold.png' : 'buttons/btn_primary.png', r, glow ? C.title : HUD_CONFIG.popup.ghost);
   ctx.font = getFontString(17, true);
   const text = t(glow ? 'rebirth.btn' : 'rebirth.perksTitle');
-  const w = 22 + 8 + ctx.measureText(text).width;
+  const w = 22 + 8 + textWidth(ctx, text);
   const left = Math.round(r.x + r.width / 2 - w / 2);
   drawStone(ctx, assets, left + 11, r.y + r.height / 2, 16);
   label(ctx, text, rect(left + 30, r.y, w - 30, r.height), meta?.textColor ?? (glow ? C.outline : C.text), 17, true, 'left', glow ? { outline: false } : undefined);

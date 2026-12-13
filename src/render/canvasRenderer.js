@@ -9,6 +9,7 @@ import { computeLayout } from './layout.js';
 import { FRAME_LOGICAL_W, FRAME_LOGICAL_H, screen, snapPx, drawImageSnapped, drawCached, gemPixelScale } from './screenFit.js';
 import { ParticlePool } from './effects/particlePool.js';
 import { BattleRenderer } from './battleRenderer.js';
+import { trackCtxState, resetCtxState } from './ctxState.js';
 import { haptics } from '../platform/haptics.js';
 import { audio } from '../audio/AudioManager.js';
 import { drawDamage, drawNine, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, textWidth } from './uiKit.js';
@@ -46,6 +47,17 @@ const STAMP_FALL_MS = 130; // 도장이 내려꽂히는 시간(이후 = 닿음)
 // 색마다 한 번 구운 둥근 빛(가운데 45%는 진하고 바깥으로 투명) - shadowBlur 대신 drawImage 한 번(모바일 GPU에서 blur는 매 프레임 비쌈).
 // 흰 그라디언트를 그린 뒤 source-in으로 색을 입혀, 어떤 색이든 가장자리가 검게 끼지 않는다.
 const GLOW_PX = 64;
+// 잼 그림 키("bomb_red" 애니 / "red_normal" 정지) - 잼마다 매 프레임 문자열을 만들지 않게 한 번만 만든다.
+const gemKeys = [new Map(), new Map()]; // [정지, 애니] - 종류 -> Map(색 -> 키)
+function gemKey(variant, colorId, anim) {
+  const byVariant = gemKeys[anim ? 1 : 0];
+  let byColor = byVariant.get(variant);
+  if (!byColor) byVariant.set(variant, (byColor = new Map()));
+  let key = byColor.get(colorId);
+  if (key === undefined) byColor.set(colorId, (key = anim ? `${variant}_${colorId}` : `${colorId}_${variant}`));
+  return key;
+}
+
 const glowCache = new Map();
 function glowSprite(color) {
   let c = glowCache.get(color);
@@ -97,6 +109,7 @@ export class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    trackCtxState(this.ctx); // 변환·글꼴을 JS에서 따라가 getTransform·같은 글꼴 재설정을 없앤다(ctxState.js)
     this.cssWidth = 0;
     this.cssHeight = 0;
     this.lastLayout = null;
@@ -248,6 +261,7 @@ export class CanvasRenderer {
     Object.assign(screen.full, { x: -x / unit, y: -y / unit, width: fit.full.w / unit, height: fit.full.h / unit });
     if (this.canvas.width !== fit.full.w) this.canvas.width = fit.full.w;
     if (this.canvas.height !== fit.full.h) this.canvas.height = fit.full.h;
+    resetCtxState(this.ctx); // 크기 변경·컨텍스트 복원으로 브라우저 상태가 초기화됐을 수 있다
     this.ctx.setTransform(unit, 0, 0, unit, x, y);
   }
 
@@ -569,7 +583,7 @@ export class CanvasRenderer {
       }
     };
     // 바닥 체크무늬는 정적 - 타일이 준비된 뒤에만 캐시(폴백 색은 로드되면 바뀐다).
-    if (tilesReady) drawCached(ctx, `tiles|${tileA.img.src}|${tileB.img.src}|${rows}x${cols}|${cellSize}`, rect.x, rect.y, rect.width, rect.height, paintTiles);
+    if (tilesReady) drawCached(ctx, tileA.img, rect.x, rect.y, rect.width, rect.height, paintTiles, tileB.img, rows * 1000 + cols);
     else paintTiles(ctx);
     if (tilesReady) ctx.restore();
 
@@ -1021,7 +1035,7 @@ export class CanvasRenderer {
     // Animator.getNewlySettledCells()에서 다시 유도한 현재 상태만 읽는다.
     let squashX = 1;
     let squashY = 1;
-    const squashEntry = this._landingSquashes.get(`${item.row},${item.col}`);
+    const squashEntry = this._landingSquashes.size ? this._landingSquashes.get(`${item.row},${item.col}`) : undefined; // 비었으면 키 문자열을 안 만든다
     if (squashEntry) {
       // 셔플 착지(§셔플 애니메이션)는 entry에 자기 durationMs/amount를 직접 실어 보낸다(일반
       // 낙하 착지보다 더 약하고 짧은 바운스) - 없으면 평소처럼 전역 landingSquash 설정을 쓴다.
@@ -1049,11 +1063,12 @@ export class CanvasRenderer {
     const x = snapPx(cx - sizeX / 2);
     const y = snapPx(cy - sizeY / 2);
 
-    ctx.save();
-    ctx.globalAlpha = opacity * idleAlpha;
-    // 잼 에셋은 픽셀아트(assets/gems) - 어떤 칸 크기로 그려도 뭉개지지 않도록 스무딩을
-    // 끈다(manifest.imageSmoothing, 기본 false). ctx.save()로 묶여 있어 이 _drawGem
-    // 호출이 끝나면(ctx.restore()) 자동으로 원복된다.
+    // 잼마다 save/restore를 하면 브라우저가 그리기 상태 전체를 복사한다(프레임당 45번 - GC). 여기서 바꾸는 건
+    // 투명도·스무딩 둘뿐이라 직접 되돌린다(이미지 없는 폴백 도형만 _drawGemImage에서 save/restore).
+    const prevAlpha = ctx.globalAlpha;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.globalAlpha = opacity * idleAlpha; // 예전처럼 덮어쓴다(바깥 투명도와 곱하지 않음)
+    // 잼 에셋은 픽셀아트(assets/gems) - 어떤 칸 크기로 그려도 뭉개지지 않도록 스무딩을 끈다(manifest.imageSmoothing, 기본 false).
     ctx.imageSmoothingEnabled = this.assets?.gemImageSmoothing ?? false;
 
     // 발동 대기·힌트 빛: shadowBlur(모바일에서 매 프레임 비쌈) 대신 색마다 구워 둔 둥근 빛을 잼 뒤에 깐다.
@@ -1076,7 +1091,7 @@ export class CanvasRenderer {
       ctx.imageSmoothingEnabled = true; // 빛은 부드럽게(잼 픽셀아트만 스무딩 끔)
       ctx.drawImage(glowSprite(glowColor), cx - r, cy - r, r * 2, r * 2);
       ctx.imageSmoothingEnabled = this.assets?.gemImageSmoothing ?? false;
-      ctx.globalAlpha = opacity * idleAlpha;
+      ctx.globalAlpha = opacity * idleAlpha; // 예전처럼 덮어쓴다(바깥 투명도와 곱하지 않음)
     }
 
     if (special?.kind === 'color') {
@@ -1087,7 +1102,8 @@ export class CanvasRenderer {
     } else {
       const gem = GEM_TYPES[value];
       if (!gem) {
-        ctx.restore();
+        ctx.globalAlpha = prevAlpha;
+        ctx.imageSmoothingEnabled = prevSmooth;
         return;
       }
       let variant = 'normal';
@@ -1098,7 +1114,8 @@ export class CanvasRenderer {
       this._drawGemImage(gem, variant, x, y, sizeX, sizeY, nowMs, item.row, item.col, bodyRatio);
     }
 
-    ctx.restore();
+    ctx.globalAlpha = prevAlpha;
+    ctx.imageSmoothingEnabled = prevSmooth;
   }
 
   // 잼 한 장을 그린다. variant===null이면 컬러(무지개) 잼. 특수 잼은 "기본 잼 + 오버레이"가
@@ -1109,10 +1126,7 @@ export class CanvasRenderer {
     const colorId = gem?.id ?? null;
 
     let animKey = null;
-    if (variant === 'bomb') animKey = `bomb_${colorId}`;
-    else if (variant === 'box') animKey = `box_${colorId}`;
-    else if (variant === 'line_h') animKey = `line_h_${colorId}`;
-    else if (variant === 'line_v') animKey = `line_v_${colorId}`;
+    if (variant === 'bomb' || variant === 'box' || variant === 'line_h' || variant === 'line_v') animKey = gemKey(variant, colorId, true);
     else if (variant === null) animKey = 'color';
 
     const anim = animKey ? this.assets?.gemAnims?.get(animKey) : null;
@@ -1125,13 +1139,15 @@ export class CanvasRenderer {
       return;
     }
 
-    const staticState = variant === null ? this.assets?.gemColorImage : this.assets?.gemImages?.get(`${colorId}_${variant}`);
+    const staticState = variant === null ? this.assets?.gemColorImage : this.assets?.gemImages?.get(gemKey(variant, colorId, false));
     if (staticState && staticState.loaded && !staticState.failed) {
       drawImageSnapped(ctx, staticState.img, x, y, w, h);
       return;
     }
 
+    ctx.save(); // 폴백 도형은 채우기·선 색 등을 바꾼다(드묾 - 이미지 로드 실패 때만)
     this._drawGemFallback(gem, variant, x, y, w, h, bodyRatio);
+    ctx.restore();
   }
 
   // 칸 위치 -> 고정 애니메이션 시작 오프셋(ms). Math.random 금지 - 결정적 해시만 사용.
