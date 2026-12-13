@@ -168,6 +168,29 @@ export class Animator {
     // 된 칸"을 추리기 위한 동일한 전/후 Set 비교 상태.
     this._prevFalling = new Set();
     this._scratchFalling = new Set();
+
+    // getDisplayList 결과 배열·항목·bounceOverride를 재사용한다(매 프레임 칸 수만큼 객체를 만들지 않게 - GC).
+    // 받는 쪽(CanvasRenderer)은 그 프레임에만 쓰고 보관하지 않는다 - 다음 호출에서 같은 객체가 다시 채워진다.
+    this._dl = [];
+    this._dlPool = [];
+    this._dlUsed = 0;
+    this._bounce = new Set();
+  }
+
+  // 풀에서 항목 하나 - 필드를 전부 다시 쓴다(지난 프레임 값이 남지 않게).
+  _dlItem(row, col, value, special, opacity, scale, attachment, armed, cause, progress) {
+    const it = (this._dlPool[this._dlUsed++] ??= {});
+    it.row = row;
+    it.col = col;
+    it.value = value;
+    it.special = special;
+    it.opacity = opacity;
+    it.scale = scale;
+    it.attachment = attachment;
+    it.armed = armed;
+    it.cause = cause;
+    it.progress = progress;
+    return it;
   }
 
   // 퍼즐 보드(board) 자체가 새로 만들어졌을 때(층 전환) 호출한다 - "지난 프레임" 기억을
@@ -198,8 +221,11 @@ export class Animator {
       return this._getShuffleDisplayList(shuffleFx, rows, cols, effectsConfig);
     }
 
-    const list = [];
-    const bounceOverride = new Set();
+    const list = this._dl;
+    list.length = 0;
+    this._dlUsed = 0;
+    const bounceOverride = this._bounce;
+    bounceOverride.clear();
 
     if (gameState) {
       for (const effect of gameState.effects) {
@@ -208,14 +234,7 @@ export class Animator {
           const scale = bounceScale(t);
           const i = effect.position.row * cols + effect.position.col;
           bounceOverride.add(i);
-          list.push({
-            row: effect.position.row,
-            col: effect.position.col,
-            value: effect.color,
-            special: { kind: effect.kind, direction: effect.direction },
-            opacity: 1,
-            scale,
-          });
+          list.push(this._dlItem(effect.position.row, effect.position.col, effect.color, { kind: effect.kind, direction: effect.direction }, 1, scale));
         }
       }
     }
@@ -229,15 +248,7 @@ export class Animator {
         if (cs === null) {
           const value = grid[i];
           if (value === EMPTY || value === OBSTACLE) continue; // occupant 방해요소 - 잼이 없다.
-          list.push({
-            row: r,
-            col: c,
-            value,
-            special: specials[i],
-            opacity: 1,
-            scale: 1,
-            attachment: hasAttachments ? attachments[i] : null,
-          });
+          list.push(this._dlItem(r, c, value, specials[i], 1, 1, hasAttachments ? attachments[i] : null));
           continue;
         }
         // occupant가 떨어지는 중(falls:true)이면 grid에 OBSTACLE 값이 그대로 실려 있다 -
@@ -248,18 +259,7 @@ export class Animator {
         if (cs.phase === 'armed') {
           // 발동 대기 중 - 보드 값은 아직 지워지지 않았으므로 그대로 그리되, 남은 시간
           // 비율(progress)을 실어서 CanvasRenderer._drawGem이 커짐/떨림/글로우를 입히게 한다.
-          list.push({
-            row: r,
-            col: c,
-            value: cs.value,
-            special: cs.special,
-            opacity: 1,
-            scale: 1,
-            armed: true,
-            cause: cs.cause,
-            progress: t,
-            attachment: hasAttachments ? attachments[i] : null,
-          });
+          list.push(this._dlItem(r, c, cs.value, cs.special, 1, 1, hasAttachments ? attachments[i] : null, true, cs.cause, t));
         } else if (cs.phase === 'clearing') {
           // 더 이상 줄어들며 사라지는 잼을 그리지 않는다 - CanvasRenderer가 이 칸에
           // pop_{색} 스프라이트(assets/effects)를 재생한다(그 스프라이트가 잼 그림을
@@ -279,17 +279,17 @@ export class Animator {
           const endCol = goingOut ? cs.fromCol : c;
           const row = startRow + (endRow - startRow) * ease;
           const col = startCol + (endCol - startCol) * ease;
-          list.push({ row, col, value: cs.value, special: cs.special, opacity: 1, scale: 1, attachment: hasAttachments ? attachments[i] : null });
+          list.push(this._dlItem(row, col, cs.value, cs.special, 1, 1, hasAttachments ? attachments[i] : null));
         } else if (isDropState(cs)) {
           // 중력 낙하·리필 - 아래 잼부터 하나씩 위에서 떨어진다(dropTiming).
           const row = dropRow(dropTiming(cellStates, rows, cols, r, c, _dropScratch), cs.elapsedMs, r);
-          list.push({ row, col: c, value: cs.value, special: cs.special, opacity: 1, scale: 1, attachment: hasAttachments ? attachments[i] : null });
+          list.push(this._dlItem(row, c, cs.value, cs.special, 1, 1, hasAttachments ? attachments[i] : null));
         } else if (cs.phase === 'falling') {
           // 유효 스왑 재배치 - fromRow/fromCol에서 지금 칸(r,c)까지 위치만 보간하면 된다.
           const ease = easeOutQuad(t);
           const row = cs.fromRow + (r - cs.fromRow) * ease;
           const col = cs.fromCol + (c - cs.fromCol) * ease;
-          list.push({ row, col, value: cs.value, special: cs.special, opacity: 1, scale: 1, attachment: hasAttachments ? attachments[i] : null });
+          list.push(this._dlItem(row, col, cs.value, cs.special, 1, 1, hasAttachments ? attachments[i] : null));
         }
       }
     }
