@@ -598,7 +598,7 @@
    "role": "swarm",
    "anim": {
     "pack": "other",
-    "walk": "Fairy_Idle + Walk_{i}",
+    "walk": "Fairy_Idle_Walk_{i}",
     "idle": null,
     "frames": [
      1,
@@ -725,7 +725,7 @@
    "role": "caster",
    "anim": {
     "pack": "other",
-    "walk": "HighElf_M_Idle + Walk_{i}",
+    "walk": "HighElf_M_Idle_Walk_{i}",
     "idle": null,
     "frames": [
      1,
@@ -867,7 +867,7 @@
    "role": "caster",
    "anim": {
     "pack": "other",
-    "walk": "Wizard_Idle + Walk_{i}",
+    "walk": "Wizard_Idle_Walk_{i}",
     "idle": null,
     "frames": [
      1,
@@ -882,7 +882,7 @@
    "role": "grunt",
    "anim": {
     "pack": "other",
-    "walk": "NormalCleric_Idle + Walk_{i}",
+    "walk": "NormalCleric_Idle_Walk_{i}",
     "idle": null,
     "frames": [
      1,
@@ -921,7 +921,7 @@
    "role": "brute",
    "anim": {
     "pack": "other",
-    "walk": "FatCleric_Idle + Walk_{i}",
+    "walk": "FatCleric_Idle_Walk_{i}",
     "idle": null,
     "frames": [
      1,
@@ -936,7 +936,7 @@
    "role": "caster",
    "anim": {
     "pack": "other",
-    "walk": "TallCleric_Idle + Walk_{i}",
+    "walk": "TallCleric_Idle_Walk_{i}",
     "idle": null,
     "frames": [
      1,
