@@ -1409,7 +1409,7 @@ function handlePrepPointerDown(x, y) {
   switch (hit.type) {
     case 'rebirth':
       upgradeHold = null;
-      rebirthUi.open();
+      rebirthUi.open(performance.now());
       return;
     case 'close':
       audio.play('ui_cancel');
@@ -2349,7 +2349,7 @@ function drawPrep(now) {
   const inv = playerState.inventory;
   // 정령 탭: 층 중에 바꾼 장착(pendingSpirits)이 있으면 그쪽을 보여 준다(하단 아이템 장착 칸과 같은 규칙).
   v.spirit = spiritEnv && { cfg: spiritEnv.cfg, owned: inv.data.perm.spirits, slots: inv.pendingSpirits() ?? inv.spiritSlots(), pending: inv.inFloor, stones: inv.spiritStones, gold: playerState.gold, floorReward: spiritEnv.floorReward() };
-  v.rebirth = rebirthUi.prepView(!!renderer.assets?.effectsConfig?.settings?.reduceMotion);
+  v.rebirth = rebirthUi.prepView(!!renderer.assets?.effectsConfig?.settings?.reduceMotion, performance.now());
   rebirthUi.tick(now);
   renderer.drawPrepPopup(prep, buildItemUi());
   if (rebirthUi.active) renderer.drawRebirth(rebirthUi, now);

@@ -739,6 +739,7 @@ export const ko = {
   // 환생(docs/rebirth.md 9장, src/render/ui/rebirthPopup.js). 이름은 임시(10장).
   rebirth: {
     btn: '환생',
+    lockedMsg: '{n}층에 오픈됩니다', // 해금 층 전 입구 버튼을 눌렀을 때
     title: '환생',
     perksTitle: '환생 특성',
     get: '받을 환생석',
