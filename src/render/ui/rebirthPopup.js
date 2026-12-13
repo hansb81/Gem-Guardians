@@ -2,7 +2,7 @@
 // 틀·제목 색·글꼴은 정비 팝업과 같고(menu/popup_menu, HUD_CONFIG.text.title), 줄은 임무 팝업 A안처럼 큰 카드(upgrade/card).
 // 좌표는 540 폭 basis. layoutRebirth = 사각형만(순수, tests/rebirthUi.test.js), drawRebirth = 그리기, hitRebirth = 화면 좌표 -> 판정.
 // 그림이 아직 없는 것(환생석·특성 아이콘·빛 조각)은 코드로 그린 임시 모양 - 그림이 오면 rebirth/<이름>.png를 먼저 쓴다.
-import { drawFixedImage, getUi, uiReady } from '../uiKit.js';
+import { drawFixedImage, getUi, textWidth, uiReady } from '../uiKit.js';
 import { getFontString } from '../../config/fonts.js';
 import { t } from '../../config/i18n.js';
 import { HUD_CONFIG } from '../../config/hud.js';
@@ -142,7 +142,7 @@ function drawConfirm(ctx, assets, L, v) {
   label(ctx, t('rebirth.startGold'), rect(n.x + 16, n.y + 50, 200, 36), C.sub, 15, false, 'left');
   const gText = v.gold == null ? '…' : formatNum(v.gold);
   ctx.font = getFontString(20, true);
-  const gw = ctx.measureText(gText).width;
+  const gw = textWidth(ctx, gText);
   const gr = rect(n.x + n.width - 16 - gw, n.y + 50, gw, 36);
   label(ctx, gText, gr, v.gold == null ? C.sub : C.title, 20, true, 'right');
   if (v.gold != null) drawFixedImage(ctx, assets, 'icons/gold.png', gr.x - 20, gr.y + gr.height / 2, K);
@@ -204,7 +204,7 @@ function drawPerks(ctx, assets, L, v) {
     let x = tx;
     const part = (text, color, size, gap) => {
       ctx.font = getFontString(size, true);
-      const w = Math.min(tx + tw - x, ctx.measureText(text).width);
+      const w = Math.min(tx + tw - x, textWidth(ctx, text));
       label(ctx, text, rect(x, ey, Math.max(0, w + 1), 24), color, size, true, 'left');
       x += w + gap;
     };
@@ -221,7 +221,7 @@ function drawPerks(ctx, assets, L, v) {
     else {
       const text = String(p.cost);
       ctx.font = getFontString(18, true);
-      const w = 22 + 6 + ctx.measureText(text).width;
+      const w = 22 + 6 + textWidth(ctx, text);
       const left = Math.round(b.x + b.width / 2 - w / 2);
       ctx.globalAlpha = p.can ? 1 : 0.5;
       drawStone(ctx, assets, left + 11, b.y + b.height / 2, 16);
@@ -237,7 +237,7 @@ export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm) {
   const meta = nine(ctx, assets, glow ? 'buttons/btn_gold.png' : 'buttons/btn_primary.png', r, glow ? C.title : HUD_CONFIG.popup.ghost);
   ctx.font = getFontString(17, true);
   const text = t(glow ? 'rebirth.btn' : 'rebirth.perksTitle');
-  const w = 22 + 8 + ctx.measureText(text).width;
+  const w = 22 + 8 + textWidth(ctx, text);
   const left = Math.round(r.x + r.width / 2 - w / 2);
   drawStone(ctx, assets, left + 11, r.y + r.height / 2, 16);
   label(ctx, text, rect(left + 30, r.y, w - 30, r.height), meta?.textColor ?? (glow ? C.outline : C.text), 17, true, 'left', glow ? { outline: false } : undefined);

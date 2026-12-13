@@ -575,7 +575,7 @@ export class BattleRenderer {
     ctx.save();
     let px = Math.max(8, rect.height * 0.3);
     ctx.font = getFontString(px, true);
-    const w = ctx.measureText(word).width;
+    const w = textWidth(ctx, word);
     if (w > rect.width) ctx.font = getFontString((px = Math.max(7, (px * rect.width) / w)), true);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1427,6 +1427,7 @@ export class BattleRenderer {
     order.sort(byFootY);
 
     this._atkFx.drawResidues(ctx, assets, now); // 바닥 잔상 - 몬스터 뒤, 바닥 위
+    this._monsterFx.tickWarm(assets); // 미리 만들기 한 단계
     this._monsterFx.drawDying(ctx, assets, now); // 죽어 가는 몸은 살아 있는 몬스터 뒤에
 
     for (const entry of order) {
@@ -1482,6 +1483,7 @@ export class BattleRenderer {
         const flip = facing === 'right'; // 원본이 오른쪽을 보면 왼쪽으로 걷는 적은 반전해야 함.
         // 겨울 눈가루 = 몸+눈가루를 구운 그림으로 바꿔 그린다(번쩍임·사망 디졸브도 같은 그림이라 같이 움직인다).
         const bodyImg = winterKind === 'dust' ? this._winter.dusted(frame.img) : frame.img;
+        this._monsterFx.warm(bodyImg, flip); // 번쩍·사망 그림을 첫 피격 전에 미리(monsterFx.tickWarm)
         // 성벽에 닿는 지점은 화면상 왼쪽(걸어오는 방향의 앞쪽) - 원본 이미지 좌우 폭이 아니라
         // 실제로 그려지는(투명 아닌) 앞쪽 가장자리가 벽면에 닿도록 중심을 뒤로 밀어준다.
         const frontTrim = (flip ? frame.rightTrim : frame.leftTrim) ?? 0;
