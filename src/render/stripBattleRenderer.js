@@ -19,6 +19,7 @@ const BAND = { fill: '#3b3347', top: '#655a74', line: '#0d0a10', dotGapCss: 14 }
 const WALL = { w: 8, h: 30, fill: '#4a4058', brick: '#2a2333', edge: '#0d0a10' }; // 원본 px
 const GUARDIAN_W = 20; // 수호자 원본 폭
 const GUARDIAN_H = 26;
+const GLOW_MS = 160;
 const PLATE = { fill: '#221c2b', edge: '#0d0a10', text: '#e8dcc0' };
 
 // 스트립 배율표(원본 1px당 u) - 보스는 그림 높이로 작은 보스/큰 보스를 나눈다(config/enemies.json bossScaleIfSmall.maxFrameH).
@@ -61,9 +62,9 @@ export class StripBattleRenderer extends BattleRenderer {
     // 성벽 HP 바: 수호자 줄 위(머리 위 3u), 폭 wallBarWidthU.
     const barH = 3 * U;
     const wallBar = { x: firstFoot - (GUARDIAN_W * U) / 2, y: ground - GUARDIAN_H * U - 3 * U - barH, width: DESKTOP.wallBarWidthU * U, height: barH };
-    // 층 판: 스트립 오른쪽 끝 위쪽.
+    // 층 판: 스트립 오른쪽 끝 위쪽("37F☠ · 12"까지 들어가는 폭).
     const fontPx = Math.round(11 * L);
-    const floorLabel = { x: rect.x + rect.width - Math.round(64 * L) - 2 * U, y: stripTop + 2 * U, width: Math.round(64 * L), height: fontPx + 4 * U };
+    const floorLabel = { x: rect.x + rect.width - Math.round(84 * L) - 2 * U, y: stripTop + 2 * U, width: Math.round(84 * L), height: fontPx + 4 * U };
     const bgRect = { x: rect.x, y: stripTop, width: rect.width, height: rect.y + rect.height - stripTop };
     this._strip = { ground, band, wall, rect, stripTop, fontPx, L };
     return { floorLabel, rebirthTag: null, wallBar, towerArea, track, content: bgRect, bgRect };
@@ -102,13 +103,27 @@ export class StripBattleRenderer extends BattleRenderer {
     return false;
   }
   _drawRebirthTag() {}
+  _drawCutin() {} // 궁극기 컷인은 패널에(canvasRenderer.renderStrip)
+
+  // 데미지 숫자: 글꼴 1px = u 기기 px(논리 U). 모바일 배율 3(치명타)만 2배. 위치·떠오르는 거리는 그대로.
+  _drawFloatingNumber(ctx, x, y, text, t, color, assets, variant = 'white', scale = 2) {
+    super._drawFloatingNumber(ctx, x, y, text, t, color, assets, variant, scale >= 3 ? 2 * U : U);
+  }
+
+  // 퍼즐에서 그 색 잼이 터짐 = 그 수호자가 짧게 번쩍(탭 레벨업 번쩍임 재사용). 빛줄기 대신.
+  glowTower(towerId, now) {
+    let fx = this._towerTapFx.get(towerId);
+    if (!fx) this._towerTapFx.set(towerId, (fx = {}));
+    fx.flashUntilMs = Math.max(fx.flashUntilMs ?? 0, now + GLOW_MS);
+  }
   _drawSpirits() {} // 스트립에선 정령을 안 그린다(자리 없음 - docs/desktop.md 9장 D2 질문)
   _drawTowerLevelLabel() {}
 
-  // "37F" - 작은 어두운 판.
+  // "37F · 5"(남은 적 = 아직 안 나온 적 포함) - 작은 어두운 판. 기호뿐이라 번역 없음.
   _drawFloorLabel(ctx, rect, hud) {
     const tag = hud?.tag;
-    const text = `${hud?.floor ?? 1}F${tag === 'boss' ? '☠' : tag === 'elite' ? '✦' : ''}`;
+    const left = hud?.remainingEnemies;
+    const text = `${hud?.floor ?? 1}F${tag === 'boss' ? '☠' : tag === 'elite' ? '✦' : ''}${left != null ? ` · ${left}` : ''}`;
     ctx.save();
     ctx.fillStyle = PLATE.edge;
     ctx.fillRect(rect.x - U, rect.y - U, rect.width + 2 * U, rect.height + 2 * U);

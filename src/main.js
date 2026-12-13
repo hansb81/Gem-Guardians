@@ -1204,6 +1204,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
         playGameBgm(1000); // 실제 진입(플레이 버튼)과 같은 경로.
         scene = 'game';
       },
+      startNormalGame, // 메뉴 플레이 버튼과 같은 경로(데스크탑 = 스트립 모드)
       openPrep: (context, tab) => {
         openPrep(context);
         if (tab) prep.tab = tab;

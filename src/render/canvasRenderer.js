@@ -9,7 +9,7 @@ import { computeLayout } from './layout.js';
 import { FRAME_LOGICAL_W, FRAME_LOGICAL_H, screen, snapPx, drawImageSnapped, drawCached, gemPixelScale } from './screenFit.js';
 import { ParticlePool } from './effects/particlePool.js';
 import { BattleRenderer } from './battleRenderer.js';
-import { StripBattleRenderer } from './stripBattleRenderer.js';
+import { StripBattleRenderer, U as STRIP_U } from './stripBattleRenderer.js';
 import { haptics } from '../platform/haptics.js';
 import { audio } from '../audio/AudioManager.js';
 import { drawDamage, drawNine, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, textWidth } from './uiKit.js';
@@ -504,6 +504,13 @@ export class CanvasRenderer {
     const sb = this._stripBattle;
     sb.cssPerLogical = cssPerLogical;
     sb.holdNow = st.deskPaused ? (this._stripHoldNow ??= now) : (this._stripHoldNow = null);
+    // 퍼즐 -> 수호자 빛줄기 대신 그 색 수호자 번쩍임. 시한폭탄 -> 성벽 볼트는 생략(패널과 스트립이 떨어져 있음).
+    for (const beam of this._puzzleBeams) {
+      const tw = battleState?.towers?.find((t2) => t2.color === beam.color);
+      if (tw) sb.glowTower(tw.id, now);
+    }
+    this._puzzleBeams.length = 0;
+    this._obstacleBombFlights.length = 0;
     const unit = screen.unit;
     screen.unit = k;
     ctx.setTransform(k, 0, 0, k, Math.round(x0 * st.dpr), Math.round(y0 * st.dpr));
@@ -520,7 +527,7 @@ export class CanvasRenderer {
         ctx.beginPath();
         ctx.rect(rect.x, rect.y, rect.width, rect.height);
         ctx.clip();
-        this._stripParticles.draw(ctx, true);
+        this._stripParticles.draw(ctx, true, STRIP_U);
         ctx.restore();
         if (st.deskPaused) sb.drawPauseNote(ctx, st.pauseText);
       } finally {
@@ -534,9 +541,6 @@ export class CanvasRenderer {
     // 2) 퍼즐 패널(frame 좌표). 접혔으면 젬 탭만.
     const { frame } = this.fit;
     ctx.setTransform(frame.unit, 0, 0, frame.unit, frame.x, frame.y);
-    // 퍼즐 -> 수호자 빛줄기·시한폭탄 볼트는 패널과 스트립이 떨어져 있어 안 그린다(쌓이지 않게 비움).
-    this._puzzleBeams.length = 0;
-    this._obstacleBombFlights.length = 0;
     if (st.collapsed) {
       this.lastLayout.stripPanel = null;
       this._drawStripTab(st);
@@ -585,6 +589,13 @@ export class CanvasRenderer {
     this.lastLayout.itemSlots = itemUi?.items ? this.itemBar.drawBar(ctx, hotbar, this.assets, this.itemAssets?.icons, itemUi, now) : null;
     ctx.restore();
     this.lastLayout.battle = null;
+    if (battleState) {
+      // 궁극기 컷인 = 패널 안(스트립 렌더러가 상태만 들고 있다). 모바일처럼 일시정지·결과창이면 지운다(sb.draw가 처리).
+      const panel = { x: 0, y: top, width: FRAME_LOGICAL_W, height: bottom - top };
+      if (sb._skillFx.cutin) BattleRenderer.prototype._drawCutin.call(sb, ctx, this._stripAssets, panel, now, battleState.towers || [], battleHud);
+      // 임무 완료 띠 = 패널 제목줄 바로 아래. 띠 크기는 폭 540 기준(k = 1, 9-slice 정수 배율)이라 가운데 맞춘 540 폭 사각형을 넘긴다.
+      this.missionBand.draw(ctx, { x: (FRAME_LOGICAL_W - 540) / 2, y: title.y + title.height + 8, width: 540, height: 0 }, now, this.missionBand.hold, this.assets);
+    }
     this._drawPopup(FRAME_LOGICAL_W, FRAME_LOGICAL_H, battleState, paused, clearReward, prepOpen, itemUi);
   }
 

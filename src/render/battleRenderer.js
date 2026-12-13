@@ -299,13 +299,16 @@ export class BattleRenderer {
     this._drawFloorStartBanner(ctx, layout.track, now);
     // 궁극기·대폭발 컷인 - 일시정지·결과창(부활 팝업 포함)이 뜨면 바로 지운다. 전투는 멈추지 않는다.
     if (paused || battleState.status !== 'active') this._skillFx.cutin = null;
-    else if (this._skillFx.cutin) {
-      drawCutin(ctx, assets, rect, this._skillFx.cutin, now, (color) => {
-        const i = towers.findIndex((tw) => tw.color === color);
-        return assets?.towerAnims?.get(lookAnimKey(assets.towerAnims, 'idle', color, lookGrade(hud?.towerLevels?.[i] ?? 0, hud?.towerLookTiers)));
-      });
-    }
+    else if (this._skillFx.cutin) this._drawCutin(ctx, assets, rect, now, towers, hud);
     ctx.restore();
+  }
+
+  // 스트립은 덮어써서 여기선 안 그리고 패널에 그린다(canvasRenderer.renderStrip).
+  _drawCutin(ctx, assets, rect, now, towers, hud) {
+    drawCutin(ctx, assets, rect, this._skillFx.cutin, now, (color) => {
+      const i = towers.findIndex((tw) => tw.color === color);
+      return assets?.towerAnims?.get(lookAnimKey(assets.towerAnims, 'idle', color, lookGrade(hud?.towerLevels?.[i] ?? 0, hud?.towerLookTiers)));
+    });
   }
 
   // 전투 영역 오른쪽 끝 어둠 띠(EDGE_FOG_*). 바깥쪽일수록 촘촘하다.
