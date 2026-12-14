@@ -1233,7 +1233,14 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
           playerState.guide = { seen: [], pending: [] };
           playerState.save();
         },
-        run: (id) => scene === 'menu' && !fade && startGuide(id),
+        // 마을 = 미뤄 둔 가이드처럼 마을 파트(villageFrom)부터, 전투 = 열린 정비 팝업 위에서 처음부터(growth·comp·rebirth 선택지).
+        run: (id) => {
+          if (fade || guide) return;
+          if (scene === 'menu') startGuide(id, guideCfg?.guides[id]?.villageFrom ?? null);
+          else if (scene === 'game' && prep) startGuide(id);
+        },
+        // 서버 없이 경쟁 열림으로(__gg.compOpen과 같음) - 라이브에 기록을 남기지 않고 경쟁 안내 확인.
+        compOpen: () => (devCompOpen = !devCompOpen),
       },
       cloud: serverUi.enabled
         ? {
