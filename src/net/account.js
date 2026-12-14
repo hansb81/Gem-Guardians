@@ -145,6 +145,12 @@ export function createAccount() {
         return fail('error');
       }
       if (error.code !== 'identity_already_exists') return fail('error');
+      // 이미 "이 계정"에 연결됨(기기 사본만 게스트로 남은 경우) - 서버 사본으로 맞추면 끝.
+      await d.refreshUser();
+      if (api.state().kind === 'linked') {
+        await d.sayHello();
+        return { ok: true, kind: 'linked' };
+      }
 
       // 충돌 경로(§5-1 5번): A 세션 복사 -> ticket -> B로 로그인.
       const a = await currentTokens();
