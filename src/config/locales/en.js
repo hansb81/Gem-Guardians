@@ -702,6 +702,20 @@ export const en = {
       ['The black shard does not fall. The curse is reshaping the floors.', 'Seer, how deep can you hold?'],
     ],
   },
+  // Guides (docs/guide.md ch.2, config/guide.json textKey). Bubble title + body.
+  guide: {
+    menuTour: {
+      welcome: { title: 'Seal Spirit', body: "This is the guardians' village. Let me show you the important spots." },
+      currency: { title: 'Currency', body: 'Gold upgrades guardians. Diamonds are spent in the shop.' },
+      daily: { title: 'Daily Rewards', body: 'Attendance, events, mail and missions live here. A red dot means a reward is waiting!' },
+      settings: { title: 'Settings & Shop', body: 'Settings has sound, language, account and Help. Items and packs are in the shop.' },
+      altar: { title: 'Guardian Altar', body: 'The Guardian Altar: level up guardians and equip spirits here.' },
+      chest: { title: 'Vault', body: 'The Vault: check your items and equip them to battle slots.' },
+      ranking: { title: 'Ranking', body: 'Rankings: see who has gone the deepest.' },
+      play: { title: "Let's Go!", body: 'Ready? Tap Play to start your first battle.' },
+      normal: { title: 'Normal Mode', body: 'Start with Normal mode. Competitive mode opens at floor 20.' },
+    },
+  },
   tutorial: {
     speaker: 'Seal Spirit',
     greet: { title: 'Seal Spirit', body: "Seer, you're awake. Defend the wall with the gem guardians." },

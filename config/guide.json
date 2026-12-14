@@ -1,0 +1,21 @@
+{
+  "_doc": "가이드(docs/guide.md). 스텝 type: info = 아무 곳 탭으로 다음, tap = 구멍 안 탭만 원래 화면으로 넘기고 event가 오면 다음, wait = 그리지 않고 event를 기다림, choice = 말풍선 아래 버튼 2개(choices[0] = 다음, [1] = 나중에). target = 화면의 getGuideRect 이름(배열이면 한 구멍으로 감쌈), textKey = locales guide.<textKey>.title/.body. 이벤트 이름: modePopupOpen, gameStart, menuArrived(자리만). 시간 단위 ms.",
+  "version": 1,
+  "typeMsPerChar": 30,
+  "inputDelayMs": 400,
+  "guides": {
+    "menuTour": {
+      "steps": [
+        { "id": "welcome", "type": "info", "target": null, "textKey": "menuTour.welcome" },
+        { "id": "currency", "type": "info", "target": "currencyBar", "arrow": true, "textKey": "menuTour.currency" },
+        { "id": "daily", "type": "info", "target": "leftColumn", "textKey": "menuTour.daily" },
+        { "id": "settings", "type": "info", "target": "rightColumn", "textKey": "menuTour.settings" },
+        { "id": "altar", "type": "info", "target": "altar", "textKey": "menuTour.altar" },
+        { "id": "chest", "type": "info", "target": "chest", "textKey": "menuTour.chest" },
+        { "id": "ranking", "type": "info", "target": "crystal", "textKey": "menuTour.ranking" },
+        { "id": "play", "type": "tap", "target": "playButton", "hand": true, "event": "modePopupOpen", "textKey": "menuTour.play" },
+        { "id": "normal", "type": "tap", "target": "modeNormal", "hand": true, "event": "gameStart", "textKey": "menuTour.normal" }
+      ]
+    }
+  }
+}

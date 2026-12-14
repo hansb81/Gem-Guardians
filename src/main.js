@@ -31,6 +31,7 @@ import { stageAttackMs } from './render/ui/stageGuardian.js';
 import { cycleFilter, resetFilter, dragList, scrollList } from './render/ui/spiritTab.js';
 import { Tutorial, shouldStartTutorial, completeTutorial } from './tutorial/tutorial.js';
 import { Guide } from './tutorial/guide.js';
+import { menuTourDue } from './game/guideTriggers.js';
 import { resolveFloorSpawns } from './core/balance/floorGen.js';
 import { platform, DEV_MODE, DEV_ALLOWED, PLATFORM_ID } from './platform/index.js';
 import { restore, flushPendingPurchases, startPendingPurchases, collectGrants } from './shop/iap.js';
@@ -2566,8 +2567,11 @@ function loop(now) {
     // 하루 첫 메뉴 진입: 출석 팝업 자동 1회(저장 충돌·연결 권유가 먼저, 그게 닫힌 뒤에). 그다음 차례 = 새 이벤트 상세 자동 1회(docs/events.md).
     else if (!cloudConflict && !prep && !fade && !ranking.isOpen && !rewardPopup.active && !guide) {
       const done = !!playerState.tutorial?.done;
+      // 가이드(docs/guide.md 1-4)가 먼저 - 저장 충돌·연결 권유(위)·강제 업데이트(팝업) 다음. 제단·상자·원석 누름 연출 중엔 시작 안 함.
+      const busy = !!mainMenuScreen.popup || mainMenuScreen.chestOpenAt != null || mainMenuScreen.crystalTapAt != null || mainMenuScreen.altarTapAt != null;
+      if (guideCfg && menuTourDue(playerState, scene, busy)) startGuide('menuTour');
       // 알림 탭 이동이 먼저(튜토리얼 끝난 뒤 메뉴에서), 그다음 알림 안내·재확인, 그다음 출석·이벤트 자동 팝업.
-      if (done && !mainMenuScreen.popup && notify.route) routeFromNotification(notify.takeRoute());
+      else if (done && !mainMenuScreen.popup && notify.route) routeFromNotification(notify.takeRoute());
       else if (!mainMenuScreen.popup) {
         const push = notify.nextPopup({ tutorialDone: done, attClaimed: !!serverUi.att?.status?.claimedToday });
         if (push) mainMenuScreen.openPushPopup(push);

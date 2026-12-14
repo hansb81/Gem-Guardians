@@ -697,6 +697,20 @@ export const ja = {
       ['黒い欠片は倒れません。呪いが階を作り直しています。', '預言者よ、どこまで深く耐えられますか？'],
     ],
   },
+  // TODO(ja): 가이드 문구 번역 - 지금은 en 복사(일본어 숨김 중, docs/guide.md).
+  guide: {
+    menuTour: {
+      welcome: { title: 'Seal Spirit', body: "This is the guardians' village. Let me show you the important spots." },
+      currency: { title: 'Currency', body: 'Gold upgrades guardians. Diamonds are spent in the shop.' },
+      daily: { title: 'Daily Rewards', body: 'Attendance, events, mail and missions live here. A red dot means a reward is waiting!' },
+      settings: { title: 'Settings & Shop', body: 'Settings has sound, language, account and Help. Items and packs are in the shop.' },
+      altar: { title: 'Guardian Altar', body: 'The Guardian Altar: level up guardians and equip spirits here.' },
+      chest: { title: 'Vault', body: 'The Vault: check your items and equip them to battle slots.' },
+      ranking: { title: 'Ranking', body: 'Rankings: see who has gone the deepest.' },
+      play: { title: "Let's Go!", body: 'Ready? Tap Play to start your first battle.' },
+      normal: { title: 'Normal Mode', body: 'Start with Normal mode. Competitive mode opens at floor 20.' },
+    },
+  },
   tutorial: {
     speaker: '封印の精霊',
     greet: { title: '封印の精霊', body: '預言者よ、目覚めたのですね。ジェムの守護者と共に城壁を守ってください。' },
