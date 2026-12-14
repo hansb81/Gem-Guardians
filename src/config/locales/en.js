@@ -15,7 +15,7 @@ export const en = {
     play: 'Play',
     inventory: 'Vault',
     prep: 'Altar',
-    ranking: 'Ranking',
+    ranking: 'Ranking', rankingAppOnly: 'Rankings are available in the app and web versions',
     icon: { attendance: 'Attend', event: 'Event', mail: 'Mail', settings: 'Settings', shop: 'Shop', mine: 'Mine', missions: 'Missions' },
     mode: { title: 'Select Mode', normal: 'Normal Mode', competitive: 'Competitive Mode', locked: 'Unlocks at F20' },
     settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language', rate: 'Rate the game', notify: 'Notifications', groupGame: 'Game', groupInfo: 'Info', webDataNote: 'Clearing browser data will erase your progress', itchDataNote: 'Progress may be lost if you clear browser data\nor play in Safari (iPhone/iPad).' },
@@ -134,7 +134,7 @@ export const en = {
       loaded: 'Loaded your progress from another device',
       line: 'Cloud save · {time}', pending: 'Cloud save · waiting to sync',
     },
-    attendance: { title: 'Daily Attendance' },
+    attendance: { title: 'Daily Attendance', body: 'Available when connected to the server.' },
     event: { title: 'Events & Notices', notice: 'Notice', body: 'New events are coming soon', ad: 'Ad', hint: 'Tap a banner for details' },
     eventDetail: {
       title: 'Events & Notices', reward: 'Rewards', period: 'Period  {range} (KST)', once: 'One claim per account',
@@ -144,7 +144,7 @@ export const en = {
         platform: 'This event is not available on this store', banned: 'This account cannot claim rewards', error: 'Please try again later',
       },
     },
-    mail: { title: 'Mailbox' },
+    mail: { title: 'Mailbox', body: 'Available when connected to the server.' },
     story: { title: 'Story', replay: 'Replay story', opening: 'Opening', ending: 'Ending', floor: 'F{floor} · {name}' },
     help: {
       title: "Help",

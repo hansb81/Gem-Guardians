@@ -1,10 +1,15 @@
 // itch 빌드 스모크(docs/itch.md §4): dist-itch(127.0.0.1:8781)를 다른 origin(localhost:8782)의 450x800 iframe에 띄운다
 // (tools/itch-iframe-test.html). 타이틀 -> 메뉴 -> 1층 -> 몇 초 전투 -> 새로고침 후 세이브 유지, 콘솔 에러 0,
 // supabase 요청 0, packs/*.bin만 받고 assets/ 개별 요청 0, 저장 키는 전부 gg. 접두어. 첫 화면까지 받은 바이트를 출력.
+// + 서버 없는 빌드 메뉴: 웹 빌드(임시 폴더에 vite build, 127.0.0.1:8783, supabase는 막음)와 화면을 비교해
+//   itch엔 출석·이벤트·우편 아이콘과 경쟁 모드 줄이 없고 임무가 맨 위 칸으로 올라왔는지, 웹엔 그대로인지 본다.
 // 사용: npm run build:itch && node tools/e2e_itch.mjs   (--serve = 서버만 띄우고 대기, 손으로 볼 때)
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { execSync } from 'node:child_process';
 import { chromium } from 'playwright';
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.woff2': 'font/woff2', '.txt': 'text/plain' };
@@ -22,6 +27,48 @@ const URL_ = 'http://localhost:8782/';
 if (process.argv.includes('--serve')) {
   console.log(`열기: ${URL_}`);
   await new Promise(() => {});
+}
+
+// 새 기기로 열어 타이틀 -> 메뉴(가이드 건너뛰기) 화면, 플레이 -> 모드 팝업 화면(PNG). supabase는 막는다(웹 빌드 = 오프라인).
+async function menuShots(browser, src) {
+  const ctx = await browser.newContext({ viewport: { width: 490, height: 840 } });
+  await ctx.route(/supabase\.co/, (r) => r.abort());
+  const page = await ctx.newPage();
+  await page.goto(`${URL_}?src=${encodeURIComponent(src)}`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2000);
+  const canvas = page.frameLocator('#game').locator('canvas');
+  const tap = async (x, y, ms) => { await canvas.click({ position: { x, y } }); await page.waitForTimeout(ms); };
+  await tap(225, 400, 4000);
+  await tap(393, 42, 2000);
+  const menu = await page.screenshot();
+  await tap(225, 660, 1500);
+  const mode = await page.screenshot();
+  await ctx.close();
+  return { menu, mode };
+}
+
+// 두 PNG의 basis(540x960) 사각형끼리 평균 픽셀 차이(0~255) - 브라우저 canvas로 디코드(의존성 없음).
+async function diffRegion(browser, a, b, ra, rb) {
+  const page = await browser.newPage();
+  const toPage = ([x, y, w, h]) => [20 + x * 450 / 540, 20 + y * 800 / 960, w * 450 / 540, h * 800 / 960]; // iframe 위치 20,20
+  const v = await page.evaluate(async ({ a, b, ra, rb }) => {
+    const pixels = async (b64, [x, y, w, h]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = new OffscreenCanvas(Math.round(w), Math.round(h));
+      const g = c.getContext('2d');
+      g.drawImage(img, x, y, w, h, 0, 0, c.width, c.height);
+      return g.getImageData(0, 0, c.width, c.height).data;
+    };
+    const p = await pixels(a, ra);
+    const q = await pixels(b, rb);
+    let sum = 0;
+    for (let i = 0; i < p.length; i++) if (i % 4 !== 3) sum += Math.abs(p[i] - q[i]);
+    return sum / (p.length * 0.75);
+  }, { a: a.toString('base64'), b: b.toString('base64'), ra: toPage(ra), rb: toPage(rb) });
+  await page.close();
+  return v;
 }
 
 const fails = [];
@@ -89,6 +136,34 @@ try {
   check(raw.length === 0, `assets/·config/ 개별 요청 0 (${raw.slice(0, 3).join(' ')})`);
   const other = reqs.filter((u) => u.startsWith('http://127.0.0.1:8781/') && !/\/(packs\/|_app\/|index\.html$|$)/.test(u));
   check(other.length === 0, `게임 origin 요청은 index·_app·packs만 (${other.slice(0, 3).join(' ')})`);
+
+  // ---- 서버 없는 빌드 메뉴(itch) vs 웹 빌드 ----
+  const webDir = mkdtempSync(join(tmpdir(), 'gg-web-'));
+  let web = null;
+  try {
+    execSync(`npx vite build --outDir "${webDir}" --emptyOutDir`, { stdio: 'ignore' });
+    web = await serve(webDir, 8783);
+    const itchShots = await menuShots(browser, 'http://127.0.0.1:8781/index.html');
+    const webShots = await menuShots(browser, 'http://127.0.0.1:8783/index.html');
+    // basis 540x960 -> iframe 450x800(0.8333배) + 페이지 안 iframe 위치. 칸 = mainMenuScreen DEFAULT_LAYOUT 왼쪽 열.
+    const slot = (y) => [20, y, 48, 48];
+    const SLOTS = { att: slot(28), event: slot(92), mail: slot(156), missions: slot(220) };
+    const COMP = [70 + 40, (960 - 330) / 2 + 182, 320, 68]; // 웹 모드 팝업 카드(400x330 가운데) 안 경쟁 줄
+    const d = (a, b, ra, rb = ra) => diffRegion(browser, a, b, ra, rb);
+    check(await d(itchShots.menu, webShots.menu, SLOTS.missions, SLOTS.att) > 25, 'itch: 출석 칸에 임무(웹 출석 아이콘과 다름)');
+    check(await d(itchShots.menu, webShots.menu, SLOTS.att, SLOTS.missions) < 12, 'itch: 맨 위 칸 = 웹의 임무 아이콘');
+    for (const k of ['event', 'mail', 'missions']) check(await d(itchShots.menu, webShots.menu, SLOTS[k]) > 25, `itch: ${k} 칸 비어 있음(웹엔 아이콘)`);
+    writeFileSync('dist-itch-mode.png', itchShots.mode);
+    writeFileSync('dist-itch-mode-web.png', webShots.mode);
+    // 경쟁 줄(100)만큼 카드가 낮아져 가운데 정렬로 일반 모드 줄이 50 내려온다 - 그 자리에서 웹의 일반 모드 줄과 같아야 한다.
+    const NORMAL = [70 + 40, (960 - 330) / 2 + 82, 320, 68];
+    const same = await d(itchShots.mode, webShots.mode, [NORMAL[0], NORMAL[1] + 50, 320, 68], NORMAL);
+    const compDiff = await d(itchShots.mode, webShots.mode, COMP);
+    check(same < 12 && compDiff > 10, `itch: 모드 팝업에 경쟁 줄 없음(카드가 한 줄 낮음 ${same.toFixed(1)}, 경쟁 자리 차이 ${compDiff.toFixed(1)})`);
+  } finally {
+    web?.close();
+    rmSync(webDir, { recursive: true, force: true });
+  }
 } finally {
   await browser.close();
   game.close();

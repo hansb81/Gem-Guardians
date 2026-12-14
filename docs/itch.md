@@ -85,10 +85,18 @@
 - 큰 팩: sfx.mp3 626KB, backgrounds 573KB, sfx.ogg 426KB, config 200KB, ui 159KB. BGM 곡당 ogg 0.6~1.2MB
 - 첫 화면(타이틀)까지 받은 양 약 1.4MB(팩 24개 - 게임이 시작할 때 이미지를 전부 읽어서 원래도 같은 양). 먼저 받기·뒤에 받기 분리는 필요 없음
 
-### 확인한 것 · 남은 것
-- 서버 끔 상태의 메뉴: 출석·이벤트·우편 아이콘과 랭킹·경쟁 모드는 **숨겨지지 않는다**(지금 서버 끔 동작 그대로 - 팝업이 열리고 랭킹은 "곧 열림", 경쟁은 잠김). 출석·우편 팝업 본문은 `menu.attendance.body`·`menu.mail.body` 키가 로케일에 없어 키 이름이 그대로 보인다(서버 끔일 때만, 기존 버그). itch에서 아이콘을 숨길지 결정 필요
+### 서버 없는 빌드에서 서버 기능 숨기기 (2026-12-14 결정)
+- 기준: `serverAvailableInBuild(config)`(src/game/serverUi.js) = server.json `enabled:false` **이고** url 비어 있음일 때만 false → itch·스테이징. 서버가 있는 빌드의 일시 오프라인·서버 오류는 지금 동작 그대로. setupServer가 `menu.serverInBuild`로 넘긴다.
+- false면: 메인 메뉴 왼쪽 열 출석·이벤트·우편 아이콘 없음(임무가 맨 위 칸으로), 모드 팝업 경쟁 줄 없음(카드가 한 줄 낮음), 랭킹 원석은 장식 그대로 + 누르면 토스트 `menu.rankingAppOnly`("랭킹은 앱·웹 버전에서 열려요").
+- 쿠폰 버튼: 원래 `server.coupon`이 있을 때만 그림 → 서버 없으면 이미 안 보임.
+- 임무: 임무 하나하나의 골드는 기기에서 받음(동작함). **일일·주간 상자와 업적은 서버 `mission-claim`이 필요해 itch에서는 못 받는다**(오프라인 응답). 결정 필요.
+- 첫 방문 마을 가이드 문구(menuTour.daily·ranking·normal)는 출석·이벤트·우편, 랭킹, "경쟁 모드는 20층" 이야기를 그대로 한다. 서버 없는 빌드용 문구·건너뛰기 결정 필요.
+- 로케일 버그(모든 빌드): 서버 꺼짐일 때 출석·우편 팝업 본문 `menu.attendance.body`·`menu.mail.body`가 2026-11-26(d0fa38b)에 자리표시 문구("콘텐츠 자리")를 지우면서 같이 빠졌다 - 조합 키(`` t(`menu.${popup}.body`) ``)라 검사에 안 걸렸다. "서버에 연결되면 확인할 수 있어요"로 채움. tests/locales.test.js에 "코드에서 부르는 t() 키가 ko·en에 있다" 검사 추가 - 이것으로 광산·상점 광고 실패 토스트의 `battle.lose.adFail`(실제 키 `popup.lose.adFail`)도 찾아 고침.
+
+### 그 밖에 확인한 것
 - 이벤트 원격 배너(mainMenuScreen `_remoteBanner`)는 Storage 절대 주소라 팩과 무관 - resolveAssetUrl을 안 거친다(서버 끔이라 안 불림)
 - 실제 itch iframe의 팝업 허용(sandbox) 여부, 실제 origin, 모바일 전체화면은 Draft 업로드 후 확인
+- 스모크(npm run test:itch)는 웹 빌드를 임시 폴더에 만들어 같은 iframe에서 메뉴 화면을 비교한다(웹엔 아이콘·경쟁 줄 그대로)
 
 ## 7. 남은 일
 
