@@ -30,6 +30,7 @@ import { openPrepState, rememberTab, statueRowInfo, statueAllInfo, hitPrepPopup,
 import { stageAttackMs } from './render/ui/stageGuardian.js';
 import { cycleFilter, resetFilter, dragList, scrollList } from './render/ui/spiritTab.js';
 import { Tutorial, shouldStartTutorial, completeTutorial } from './tutorial/tutorial.js';
+import { Guide } from './tutorial/guide.js';
 import { resolveFloorSpawns } from './core/balance/floorGen.js';
 import { platform, DEV_MODE, DEV_ALLOWED, PLATFORM_ID } from './platform/index.js';
 import { restore, flushPendingPurchases, startPendingPurchases, collectGrants } from './shop/iap.js';
@@ -238,7 +239,7 @@ function startReview(delayMs) {
 }
 function reviewBlocked() {
   if (!playerState.tutorial?.done || tutorialRunning()) return 'tutorial';
-  if (story.active || mainMenuScreen.popup || ranking.isOpen || rewardPopup.active || prep || cloudConflict || nudgeCheck || pendingNudge || compBusy) return 'popup';
+  if (guide || story.active || mainMenuScreen.popup || ranking.isOpen || rewardPopup.active || prep || cloudConflict || nudgeCheck || pendingNudge || compBusy) return 'popup';
   if (appUpdate.checking || appUpdate.recDue || updateReadyDue) return 'popup'; // 업데이트 안내가 먼저(docs/app-update.md §5-3)
   return navigator.onLine === false ? 'offline' : null;
 }
@@ -529,6 +530,56 @@ function handleTutorialPointerDown(x, y) {
   }
   if (tutorial.step?.type === 'info') tutorial.tap(t(tutorial.textKey).length);
   else if (tutorial.guideSwap && !pointInRect(x, y, renderer.lastLayout?.board)) tutorial.events.push({ type: 'tutorialHintPulse' });
+}
+
+// 가이드(docs/guide.md) - config/guide.json. 마을에서만 돈다(guide != null 동안 마을 입력은 먼저 handleGuidePointerDown).
+// 단계는 저장하지 않는다 - 중간에 앱을 끄면 다음에 처음부터. 끝·건너뛰기 = seen, 나중에 = pending(settleGuide).
+let guideCfg = null;
+let guide = null;
+fetch('config/guide.json')
+  .then((r) => r.json())
+  .then((cfg) => (guideCfg = cfg))
+  .catch((err) => console.error('가이드 설정 로드 실패 - 가이드 없이 진행:', err));
+
+function startGuide(id) {
+  if (!guideCfg?.guides[id] || !playerState.guide) return;
+  guide = new Guide(guideCfg, id);
+  metrics.guide(id, 'start');
+}
+
+// 끝난 가이드 저장 + 지표. 원래 동작(예: 일반 모드 시작)이 일어난 그 자리에서 불린다.
+function settleGuide() {
+  if (!guide?.finished) return;
+  const { id, result } = guide;
+  const g = playerState.guide;
+  g.pending = g.pending.filter((x) => x !== id);
+  if (result === 'later') g.pending.push(id);
+  else if (!g.seen.includes(id)) g.seen.push(id);
+  playerState.save();
+  metrics.guide(id, result);
+  guide = null;
+}
+
+function guideEvent(name) {
+  if (!guide) return;
+  guide.onEvent(name);
+  settleGuide();
+}
+
+// 가이드 중 마을 탭: 건너뛰기 > choice 버튼 > guide.tapAt(구멍 안이면 원래 메뉴 입력으로 넘김).
+function handleGuidePointerDown(x, y) {
+  const ui = renderer.guide.layout;
+  if (pressButton(x, y, ui.skip)) guide.skip();
+  else {
+    const i = ui.choices?.findIndex((r) => pressButton(x, y, r)) ?? -1;
+    if (i >= 0) guide.choose(i);
+    else {
+      const s = guide.step;
+      const inHole = [].concat(s?.target ?? []).some((name) => pointInRect(x, y, mainMenuScreen.getGuideRect(name)));
+      if (guide.tapAt(inHole, s?.textKey ? t(`guide.${s.textKey}.body`).length : 0) === 'pass') menuAction(mainMenuScreen.handlePointerDown(x, y));
+    }
+  }
+  settleGuide();
 }
 
 // 클라우드 저장(docs/auth.md §3, src/net/cloudSave.js). 시작 때 저장(initShop·initItems·90일 정리)이 끝난 뒤 init해야
@@ -822,6 +873,7 @@ function syncForceUpdate() {
   }
   if (!titleScreen.tapReady || p === 'updateForce' || p === 'exit') return;
   prep = null;
+  guide = null; // 강제 업데이트가 먼저 - 가이드는 seen 없이 버림
   if (ranking.isOpen) ranking.close();
   mainMenuScreen.popup = 'updateForce';
 }
@@ -943,6 +995,8 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
     // 일반 모드 랭킹 = 클리어한 가장 높은 층(더 높을 때만 갱신, 도달 시각 기록).
     controller.onFloorClear = (floor) => ranking.service.submit('normal', { floor, at: ranking.service.now() });
   }
+  // 가이드 저장 마이그레이션(docs/guide.md 1-3) - 경쟁·환생 해금 층이 필요해 설정 뒤에(환생 블록은 controller 생성 때 정리됨).
+  playerState.initGuide({ comp: balanceData.ranking?.comp?.unlockBestFloor, rebirth: balanceData.rebirth?.unlockFloor });
   // 임무·업적(docs/missions.md 6장) - 진행은 src/game/missions.js 한 곳에서. 날짜는 서버 보정 시각(hello 뒤 다시 맞춤).
   if (balanceData.missions) {
     missions.init(balanceData.missions, {
@@ -1111,6 +1165,15 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
         },
       },
       mine: balanceData.mine ? { open: enterMine, cheat: (kind) => mineScreen.dev(kind) } : null,
+      // 가이드(docs/guide.md 1-6): 초기화 = seen·pending 비움(다음 마을 프레임에 menuTour 자동), 실행 = 마을에서 지금 바로.
+      guide: {
+        reset: () => {
+          guide = null;
+          playerState.guide = { seen: [], pending: [] };
+          playerState.save();
+        },
+        run: (id) => scene === 'menu' && !fade && startGuide(id),
+      },
       cloud: serverUi.enabled
         ? {
             upload: async () => {
@@ -1141,6 +1204,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       get controller() { return controller; },
       get gameState() { return gameState; },
       get tutorial() { return tutorial; },
+      get guide() { return guide; }, // 가이드 화면 확인(스텝 건너뛰기: __gg.guide._enter(i))
       get story() { return story; }, // 스토리 화면 확인: __gg.story.open(__gg.storyPages('boss80'))
       storyPages: (id) => storyPages(storyCfg, id),
       startTutorialPractice,
@@ -1597,6 +1661,30 @@ function processInventoryHold(nowMs) {
   if (playerState.inventory.unequip(invPress.slot).ok) audio.play('ui_cancel');
 }
 
+// 마을 메뉴 입력 결과(mainMenuScreen.handlePointerDown) -> 동작. 가이드가 통과시킨 탭도 여기로(이벤트도 여기서 보낸다).
+function menuAction(action) {
+  if (action === 'replayTutorial') startTutorialPractice();
+  else if (action?.startsWith('story:')) replayStory(action.slice(6));
+  else if (action === 'startNormalGame') {
+    startNormalGame();
+    guideEvent('gameStart');
+  }
+  else if (action === 'startCompGame') startCompGame();
+  else if (action === 'compLaunchOk') {
+    playerState.ranking.launchSeen = kstDate(ranking.service.now());
+    playerState.save();
+    startCompGame();
+  }
+  else if (action === 'openShop') enterShop();
+  else if (action === 'openMine') enterMine();
+  else if (action === 'openShopGold') enterShop('dia', 'goldex');
+  else if (action === 'openShopDia') enterShop('dia');
+  else if (action === 'exitApp') platform.lifecycle.exit();
+  else if (action?.startsWith('msn')) missionAction(action);
+  else if (!updateAction(action) && !accountAction(action)) serverUi.handleMenuAction(action);
+  if (mainMenuScreen.popup === 'mode') guideEvent('modePopupOpen');
+}
+
 // 일시정지 버튼(재화 바 오른쪽)/팝업 버튼/탑 탭 클릭 판정. 보드 스와이프
 // (PointerInput)와는 별개의 영역이라 겹치지 않는다.
 canvas.addEventListener('pointerdown', (e) => {
@@ -1627,6 +1715,10 @@ canvas.addEventListener('pointerdown', (e) => {
   const y = frameY(e);
 
   if (scene === 'menu') {
+    if (guide) {
+      handleGuidePointerDown(x, y);
+      return;
+    }
     if (ranking.isOpen) {
       const go = ranking.pointerDown(x, y);
       if (go === 'openMode') mainMenuScreen.popup = 'mode';
@@ -1637,23 +1729,7 @@ canvas.addEventListener('pointerdown', (e) => {
       handlePrepPointerDown(x, y);
       return;
     }
-    const action = mainMenuScreen.handlePointerDown(x, y);
-    if (action === 'replayTutorial') startTutorialPractice();
-    else if (action?.startsWith('story:')) replayStory(action.slice(6));
-    else if (action === 'startNormalGame') startNormalGame();
-    else if (action === 'startCompGame') startCompGame();
-    else if (action === 'compLaunchOk') {
-      playerState.ranking.launchSeen = kstDate(ranking.service.now());
-      playerState.save();
-      startCompGame();
-    }
-    else if (action === 'openShop') enterShop();
-    else if (action === 'openMine') enterMine();
-    else if (action === 'openShopGold') enterShop('dia', 'goldex');
-    else if (action === 'openShopDia') enterShop('dia');
-    else if (action === 'exitApp') platform.lifecycle.exit();
-    else if (action?.startsWith('msn')) missionAction(action);
-    else if (!updateAction(action) && !accountAction(action)) serverUi.handleMenuAction(action);
+    menuAction(mainMenuScreen.handlePointerDown(x, y));
     return;
   }
 
@@ -1882,6 +1958,7 @@ canvas.addEventListener(
 // 열린 팝업 닫기 -> 게임 중이면 일시정지 팝업 -> 메뉴면 종료 확인 모달. true = 처리함(앱이 닫히지 않는다).
 const backHandlers = [
   () => fade != null || compBusy || reviewLocksInput(), // 화면 전환·리뷰 창 대기·경쟁 판 시작 응답 대기 중엔 무시.
+  () => guide != null && (guide.skip(), settleGuide(), true), // 가이드 = 건너뛰기(확인 없음, docs/guide.md 1-2)
   () => prep != null && rebirthUi.back(), // 환생 확인·특성 팝업 닫기, 연출 중엔 무시
   () => story.active && (story.close(), true), // 스토리 = 건너뛰기
   // 획득 팝업(출석·우편·전투 보상)은 메뉴 팝업 위에 그려지고 입력도 먼저 받는다 - 마을에서도 먼저 닫아야 뒤로가기가 보인다
@@ -2452,7 +2529,7 @@ function loop(now) {
     }
     if (vaultOpenAt == null && !prep) mainMenuScreen.chestOpenAt = null;
     // 원석: 누름 연출이 끝나면 랭킹 팝업. 새 시즌 소용돌이는 메뉴가 가려지지 않았을 때 한 번.
-    const menuFree = !mainMenuScreen.popup && !ranking.isOpen && !rewardPopup.active && !prep && !fade;
+    const menuFree = !mainMenuScreen.popup && !ranking.isOpen && !rewardPopup.active && !prep && !fade && !guide;
     // shortcut: 안내 줄은 메모리에만 둔다 - 회수 직후 메뉴를 보기 전에 앱이 꺼지면 안내가 빠진다, 문의가 오면 save에 남긴다.
     if (recoveredGrant && menuFree) {
       rewardPopup.show({ ...recoveredGrant, title: t('shop.recoveredTitle') });
@@ -2487,7 +2564,7 @@ function loop(now) {
       cloudConflict = null;
     } else if ((nudgeCheck || pendingNudge) && !prep && !mainMenuScreen.popup && !fade && !ranking.isOpen && !rewardPopup.active) maybeNudge();
     // 하루 첫 메뉴 진입: 출석 팝업 자동 1회(저장 충돌·연결 권유가 먼저, 그게 닫힌 뒤에). 그다음 차례 = 새 이벤트 상세 자동 1회(docs/events.md).
-    else if (!cloudConflict && !prep && !fade && !ranking.isOpen && !rewardPopup.active) {
+    else if (!cloudConflict && !prep && !fade && !ranking.isOpen && !rewardPopup.active && !guide) {
       const done = !!playerState.tutorial?.done;
       // 알림 탭 이동이 먼저(튜토리얼 끝난 뒤 메뉴에서), 그다음 알림 안내·재확인, 그다음 출석·이벤트 자동 팝업.
       if (done && !mainMenuScreen.popup && notify.route) routeFromNotification(notify.takeRoute());
@@ -2499,7 +2576,7 @@ function loop(now) {
     }
     // 소급 지급한 보스 정령(inv.pendingSpiritNotice) - 메뉴에서 다른 팝업이 없을 때 한 번 보여 주고 비운다.
     const spiritNotice = playerState.inventory.data.pendingSpiritNotice;
-    if (spiritNotice.length > 0 && spiritEnv && !prep && !mainMenuScreen.popup && !fade && !ranking.isOpen && !rewardPopup.active) {
+    if (spiritNotice.length > 0 && spiritEnv && !prep && !mainMenuScreen.popup && !fade && !ranking.isOpen && !rewardPopup.active && !guide) {
       rewardPopup.show(withSpirits(null, spiritNotice, t('spirit.noticeTitle')));
       playerState.inventory.clearSpiritNotice();
     }
@@ -2513,6 +2590,10 @@ function loop(now) {
     renderer.drawRankingPopup(ranking, now);
     renderer.drawRewardPopup(rewardPopup); // 출석·우편 받기
     if (compBusy) renderer.drawBusyOverlay(now); // 경쟁 판 시작 응답 대기
+    if (guide) {
+      guide.update(rawDtMs);
+      renderer.drawGuide(guide, mainMenuScreen, now);
+    }
     drawFade(rawDtMs);
     requestAnimationFrame(loop);
     return;

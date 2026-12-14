@@ -1,0 +1,75 @@
+// 가이드 스텝 머신(docs/guide.md 1장) - config/guide.json의 guides[id].steps를 순서대로. 브라우저 API 없음(테스트는 Node).
+// 화면(딤·구멍·말풍선·손가락)은 src/render/guideRenderer.js가 이 객체 상태만 읽어 그린다. 시간은 update(dtMs)로만 흐른다.
+// 끝나면 finished = true, result = 'done' | 'skip' | 'later' - 저장·지표는 main.js가 한다.
+export class Guide {
+  constructor(cfg, id) {
+    this.cfg = cfg;
+    this.id = id;
+    this.steps = cfg.guides[id].steps;
+    this.finished = false;
+    this.result = null;
+    this.blocked = 0; // tap 스텝에서 구멍 밖을 누른 횟수 - 렌더가 바뀌면 손가락을 한 번 크게.
+    this._enter(0);
+  }
+
+  get step() {
+    return this.finished ? null : this.steps[this.index];
+  }
+
+  _enter(i) {
+    this.index = i;
+    this.stepMs = 0;
+    this.textMs = 0;
+    this.revealed = false;
+    if (i >= this.steps.length) this._end('done');
+  }
+
+  _end(result) {
+    this.finished = true;
+    this.result = result;
+  }
+
+  update(dtMs) {
+    this.stepMs += dtMs;
+    this.textMs += dtMs;
+  }
+
+  // 원래 화면에서 일어난 일(팝업 열림 등). 지금 tap·wait 스텝이 기다리는 이벤트면 다음.
+  onEvent(name) {
+    const s = this.step;
+    if ((s?.type === 'tap' || s?.type === 'wait') && s.event === name) this._enter(this.index + 1);
+  }
+
+  // 화면 탭. inHole = 구멍(대상) 안, textLength = 지금 본문 글자 수(타자 중이면 전체 표시).
+  // 'pass' = 원래 핸들러로 넘김, 'next' = 다음 스텝, 'block' = 삼킴. 나타난 뒤 inputDelayMs 동안은 전부 삼킨다(tutorial.js와 같은 규칙).
+  tapAt(inHole, textLength = 0) {
+    const s = this.step;
+    if (!s || this.stepMs < (this.cfg.inputDelayMs ?? 400)) return 'block';
+    if (s.type === 'tap') {
+      if (inHole) return 'pass';
+      this.blocked++;
+    }
+    if (!this.revealed && this.textMs < textLength * (this.cfg.typeMsPerChar ?? 30)) {
+      this.revealed = true;
+      return 'block';
+    }
+    if (s.type !== 'info') return 'block';
+    this._enter(this.index + 1);
+    return 'next';
+  }
+
+  // choice 스텝 버튼: 0 = 주(다음), 1 = 보조(나중에 - 가이드 보류).
+  choose(i) {
+    if (this.step?.type !== 'choice') return null;
+    if (i === 1) {
+      this._end('later');
+      return 'later';
+    }
+    this._enter(this.index + 1);
+    return 'next';
+  }
+
+  skip() {
+    if (!this.finished) this._end('skip');
+  }
+}

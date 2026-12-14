@@ -14,9 +14,9 @@ const REBIRTHS_MAX = 20; // 하루 환생 이벤트 수(서버 metricsOf 상한�
 const SAVE_EVERY_SEC = 10; // playSec은 10초마다 저장(매 프레임 저장 안 함)
 const RESUME_SESSION_MS = 30e3; // 이만큼 백그라운드에 있다 돌아와야 세션 +1(광고·결제 창·탭 전환은 안 셈)
 
-export const emptyDay = (day) => ({ day, sessions: 0, playSec: 0, clears: 0, fails: 0, ads: 0, bestFloor: 0, missions: 0, dChest: false, floors: {}, tutorial: null, rebirths: [] });
+export const emptyDay = (day) => ({ day, sessions: 0, playSec: 0, clears: 0, fails: 0, ads: 0, bestFloor: 0, missions: 0, dChest: false, floors: {}, tutorial: null, rebirths: [], guides: {} });
 const prevDay = (day) => new Date(Date.parse(day) - 86400e3).toISOString().slice(0, 10);
-const hasData = (d) => !!d && (d.sessions > 0 || d.playSec > 0 || d.clears > 0 || d.fails > 0 || d.ads > 0 || d.tutorial != null || d.rebirths?.length > 0);
+const hasData = (d) => !!d && (d.sessions > 0 || d.playSec > 0 || d.clears > 0 || d.fails > 0 || d.ads > 0 || d.tutorial != null || d.rebirths?.length > 0 || Object.keys(d.guides ?? {}).length > 0);
 
 // 날짜 넘김: 오늘이 바뀌었으면 옛 오늘(또는 남은 어제)이 '어제'면 yesterday로, 그보다 오래된 것은 버린다(서버가 안 받음).
 export function rollDay(s, today) {
@@ -47,6 +47,7 @@ export function bundleOf(d, errors = []) {
   out.dChest = d.dChest === true;
   out.tutorial = d.tutorial ?? null;
   if (d.rebirths?.length) out.rebirths = d.rebirths.slice(0, REBIRTHS_MAX); // 없으면 안 실음(옛 서버도 모르는 키는 무시)
+  if (Object.keys(d.guides ?? {}).length) out.guides = d.guides; // { [가이드 id]: { start, done, skip, later } } - 없으면 안 실음
   out.errors = errors.map(({ message, stack }) => ({ message, stack }));
   return out;
 }
@@ -160,6 +161,14 @@ export function createMetrics() {
       const t = cur();
       if (t.tutorial) return;
       t.tutorial = kind;
+      save();
+    },
+    // 가이드(docs/guide.md 1-5) 'start' | 'done' | 'skip' | 'later' - 가이드별 하루 횟수.
+    guide(id, kind) {
+      if (!ready()) return;
+      const t = cur();
+      const g = ((t.guides ??= {})[id] ??= {}); // 옛 버전이 저장한 오늘 묶음엔 guides가 없다
+      g[kind] = (g[kind] ?? 0) + 1;
       save();
     },
     error(message, stack) {

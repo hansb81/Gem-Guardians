@@ -55,6 +55,7 @@
 ## 3. 기기 쪽
 - 오늘(KST) 카운터를 **기기 저장소**에 둔다(클라우드 세이브에 넣지 않음). 날짜가 바뀌면 어제 묶음을 한 번 더 보낸 뒤 비운다.
 - `hello`와 `save-put` body에 `metrics: { day, sessions, playSec, clears, fails, ads, bestFloor, floors, tutorial: 'done'|'skipped'|null, errors: [...] }`. 서버는 `day`가 오늘 또는 어제(KST)일 때만 받는다(시계 조작·오래된 묶음 무시).
+- 가이드(docs/guide.md 1-5): `guides: { [id]: { start, done, skip, later } }` 하루 횟수(있을 때만 실음). **서버 `metricsOf`는 아직 이 키를 버린다** - 저장 칼럼·검사는 서버 작업으로 따로.
 - 경쟁 모드 판은 층 지표에 넣지 않는다(sessions·play_sec에는 넣음).
 - 개발 빌드(?dev=1)와 웹 localhost는 보내지 않는다.
 

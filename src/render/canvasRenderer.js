@@ -24,6 +24,7 @@ import { drawStageGuardian } from './ui/stageGuardian.js';
 import { layoutRankingPopup, drawRankingPopup } from './ui/rankingPopup.js';
 import { DETONATION_CONFIG } from '../config/detonation.js';
 import { TutorialRenderer } from './tutorialRenderer.js';
+import { GuideRenderer } from './guideRenderer.js';
 import { fmt } from './shopText.js';
 import { formatNum } from './formatNum.js';
 import { MissionBand } from './missionsPopup.js';
@@ -200,6 +201,7 @@ export class CanvasRenderer {
     this.itemAssets = null;
     this._itemFx = []; // 망치 번쩍 / 낫 세그먼트 - { kind, cells, ageMs }
     this.tutorial = new TutorialRenderer(); // 에셋은 main.js가 load()
+    this.guide = new GuideRenderer(this.tutorial); // 가이드(docs/guide.md) - 튜토리얼 그림·그리기를 같이 쓴다
   }
 
   // 튜토리얼 대상 이름 -> 지금 레이아웃의 화면 rect(docs/tutorial.md 2장). render() 뒤에만 유효.
@@ -225,6 +227,11 @@ export class CanvasRenderer {
     if (!this.lastLayout) return;
     this.lastLayout.skipButton = this.tutorial.layoutSkip(this.ctx, this.lastLayout.pauseButton);
     this.tutorial.draw(this.ctx, this, tut, now);
+  }
+
+  // 마을 가이드 오버레이(src/tutorial/guide.js) - 대상 rect는 mainMenuScreen.getGuideRect, 건너뛰기는 설정 버튼 자리.
+  drawGuide(guide, menu, now) {
+    this.guide.draw(this.ctx, this.cssWidth, this.cssHeight, guide, (name) => menu.getGuideRect(name), menu.getGuideRect('settings'), this.assets, now);
   }
 
   // 스토리 대화(src/render/storyDialog.js) - 어떤 scene 위에든. gradeOf(color) = 그 석상 지금 모습 등급.

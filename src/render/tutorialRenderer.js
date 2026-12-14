@@ -34,6 +34,43 @@ function boundsOf(list, other, r) {
 }
 const lerp = (a, b, k) => a + (b - a) * k;
 
+// 구멍 목록 보간(튜토리얼·가이드 공용) - key가 바뀌면 MOVE_MS 동안 이전 구멍(st._holes)에서 out으로. st = 그리는 쪽이 들고 있는 상태
+// { _holes, _from, _holeKey, _holeAtMs }. out은 보간 값으로 바뀌어 돌아온다.
+export function tweenHoles(st, out, key, now, W, H) {
+  const r = { cssWidth: W, cssHeight: H };
+  if (key !== st._holeKey) {
+    st._from = st._holes;
+    st._holeKey = key;
+    st._holeAtMs = now;
+  }
+  const k = easeOut(Math.min(1, (now - st._holeAtMs) / MOVE_MS));
+  if (st._from && k < 1 && st._from.length !== out.length) {
+    // 구멍 개수가 바뀜 - 이전 묶음의 바깥 rect -> 새 묶음의 바깥 rect를 구멍 하나로 보간하고, 끝나면 실제 구멍들로.
+    const a = boundsOf(st._from, out, r);
+    const b = boundsOf(out, st._from, r);
+    return [{ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), width: lerp(a.width, b.width, k), height: lerp(a.height, b.height, k) }];
+  }
+  if (st._from && k < 1) {
+    for (let i = 0; i < out.length; i++) {
+      const a = st._from[i];
+      const o = out[i];
+      o.x = lerp(a.x, o.x, k);
+      o.y = lerp(a.y, o.y, k);
+      o.width = lerp(a.width, o.width, k);
+      o.height = lerp(a.height, o.height, k);
+    }
+  }
+  if (k >= 1 || !st._from) st._holes = out;
+  return out;
+}
+
+// 대상 rect -> 구멍(HOLE_PAD만큼 키우고, 화면 가장자리 대상은 테두리가 밖으로 안 나가게 화면 안으로 자른다).
+export function padHole(rect, W, H) {
+  const x = Math.max(0, rect.x - HOLE_PAD);
+  const y = Math.max(0, rect.y - HOLE_PAD);
+  return { x, y, width: Math.min(W, rect.x + rect.width + HOLE_PAD) - x, height: Math.min(H, rect.y + rect.height + HOLE_PAD) - y };
+}
+
 export class TutorialRenderer {
   constructor() {
     this.manifest = null;
@@ -110,33 +147,46 @@ export class TutorialRenderer {
     const lesson = tut.lesson;
     const holes = this._updateHoles(r, tut, now);
     const finishing = tut.finished || tut._finishing;
-    if (!finishing) {
-      const dim = this.manifest?.dim ?? { color: '#0d0a10', alpha: 0.72 };
-      ctx.beginPath();
-      ctx.rect(screen.full.x, screen.full.y, screen.full.width, screen.full.height); // 블리드까지
-      for (const h of holes) ctx.rect(h.x, h.y, h.width, h.height);
-      ctx.globalAlpha = dim.alpha;
-      ctx.fillStyle = dim.color;
-      ctx.fill('evenodd');
-      ctx.globalAlpha = 1;
-      const frame = Math.floor(now / 400) % 2 ? 'hl_frame_b.png' : 'hl_frame.png';
-      for (const h of holes) this._nine(ctx, frame, h.x, h.y, h.width, h.height);
-    }
+    if (!finishing) this.drawDim(ctx, holes, now);
 
     const board = L.board;
     const pair = tut.guideSwap;
     if (pair && board) this._drawSwapGuide(ctx, board, pair, now);
-    if (!finishing && step?.arrow) this._drawArrow(ctx, holes[0], H, now);
+    if (!finishing && step?.arrow) this.drawArrow(ctx, holes[0], H, now);
     if (lesson && L.scoreBar) this._drawPips(ctx, L.scoreBar, tut);
 
     const textKey = tut.textKey;
-    if (textKey && !finishing) this._drawBubble(ctx, r, tut, textKey, holes, now);
+    if (textKey && !finishing) {
+      const typing = tut.phase !== 'praise' && !tut.revealed;
+      this.drawBubble(ctx, W, H, {
+        titleKey: tut.titleKey,
+        textKey,
+        shown: typing ? Math.floor(tut.textMs / (tut.config.typeMsPerChar ?? 30)) : Infinity,
+        next: step.type === 'info',
+        arrow: !!step.arrow,
+        top: step.type === 'lesson' ? L.scoreBar.y + L.scoreBar.height + 4 : null,
+      }, holes, now);
+    }
     if (pair && board && !this.touching) this._drawHand(ctx, board, pair, now);
 
     this.layout.skip = finishing || tut.popup === 'done' ? null : L.skipButton;
-    if (this.layout.skip) this._drawSkipButton(ctx, this.layout.skip);
+    if (this.layout.skip) this.drawSkipButton(ctx, this.layout.skip);
     this.layout.buttons = tut.popup ? this._drawPopup(ctx, r, tut.popup, W, H, tut.practice) : null;
     ctx.restore();
+  }
+
+  // 딤(블리드까지) + 구멍 + 구멍마다 깜빡이는 강조 틀(가이드도 쓴다).
+  drawDim(ctx, holes, now) {
+    const dim = this.manifest?.dim ?? { color: '#0d0a10', alpha: 0.72 };
+    ctx.beginPath();
+    ctx.rect(screen.full.x, screen.full.y, screen.full.width, screen.full.height); // 블리드까지
+    for (const h of holes) ctx.rect(h.x, h.y, h.width, h.height);
+    ctx.globalAlpha = dim.alpha;
+    ctx.fillStyle = dim.color;
+    ctx.fill('evenodd');
+    ctx.globalAlpha = 1;
+    const frame = Math.floor(now / 400) % 2 ? 'hl_frame_b.png' : 'hl_frame.png';
+    for (const h of holes) this._nine(ctx, frame, h.x, h.y, h.width, h.height);
   }
 
   // 지금 스텝의 구멍 목록(화면 rect) - 스텝/단계가 바뀌면 200ms 동안 이전 위치에서 보간.
@@ -146,46 +196,18 @@ export class TutorialRenderer {
     if (s && s.type !== 'done') {
       for (const name of [].concat(s.target ?? [])) {
         const rect = r.getUiRect(name);
-        if (!rect) continue;
-        // 화면 가장자리 대상(재화 바 등)은 테두리가 화면 밖으로 나가지 않게 화면 안으로 자른다.
-        const x = Math.max(0, rect.x - HOLE_PAD);
-        const y = Math.max(0, rect.y - HOLE_PAD);
-        out.push({ x, y, width: Math.min(r.cssWidth, rect.x + rect.width + HOLE_PAD) - x, height: Math.min(r.cssHeight, rect.y + rect.height + HOLE_PAD) - y });
+        if (rect) out.push(padHole(rect, r.cssWidth, r.cssHeight));
       }
       const b = r.lastLayout.board;
       for (const [row, col] of tut.guideCells ?? []) {
         out.push({ x: b.x + col * b.cellSize, y: b.y + row * b.cellSize, width: b.cellSize, height: b.cellSize });
       }
     }
-    const key = `${tut.stepIndex}:${tut.guideSwap ? tut.phase : ''}`;
-    if (key !== this._holeKey) {
-      this._from = this._holes;
-      this._holeKey = key;
-      this._holeAtMs = now;
-    }
-    const k = easeOut(Math.min(1, (now - this._holeAtMs) / MOVE_MS));
-    if (this._from && k < 1 && this._from.length !== out.length) {
-      // 구멍 개수가 바뀜 - 이전 묶음의 바깥 rect -> 새 묶음의 바깥 rect를 구멍 하나로 보간하고, 끝나면 실제 구멍들로.
-      const a = boundsOf(this._from, out, r);
-      const b = boundsOf(out, this._from, r);
-      return [{ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), width: lerp(a.width, b.width, k), height: lerp(a.height, b.height, k) }];
-    }
-    if (this._from && k < 1) {
-      for (let i = 0; i < out.length; i++) {
-        const a = this._from[i];
-        const o = out[i];
-        o.x = lerp(a.x, o.x, k);
-        o.y = lerp(a.y, o.y, k);
-        o.width = lerp(a.width, o.width, k);
-        o.height = lerp(a.height, o.height, k);
-      }
-    }
-    if (k >= 1 || !this._from) this._holes = out;
-    return out;
+    return tweenHoles(this, out, `${tut.stepIndex}:${tut.guideSwap ? tut.phase : ''}`, now, r.cssWidth, r.cssHeight);
   }
 
   // 작은 대상 옆 화살표 - 위 절반이면 아래에서 위를 가리키고(180도), 아니면 위에서 아래로. 600ms에 2px 흔들기.
-  _drawArrow(ctx, hole, H, now) {
+  drawArrow(ctx, hole, H, now) {
     if (!hole) return;
     const bob = Math.round(Math.sin((now / 600) * Math.PI * 2)) * 2;
     const cx = hole.x + hole.width / 2;
@@ -254,10 +276,10 @@ export class TutorialRenderer {
     }
   }
 
-  _drawBubble(ctx, r, tut, textKey, holes, now) {
-    const W = r.cssWidth;
-    const H = r.cssHeight;
-    const L = r.lastLayout;
+  // 봉인의 정령 말풍선(튜토리얼·가이드 공용). o = { titleKey, textKey, shown(보일 글자 수, Infinity = 전부), next(다 보이면 next_tri),
+  // arrow(대상 옆 화살표 자리만큼 띄움), top(고정 y, null이면 구멍 위/아래 자동), extraH(말풍선 아래 버튼 칸 - 화면 안에 같이 넣는다) }.
+  // 반환 = 말풍선 rect.
+  drawBubble(ctx, W, H, o, holes, now) {
     const meta = this._meta('guide_box.png');
     const bx = 16;
     const bw = W - 32;
@@ -265,24 +287,25 @@ export class TutorialRenderer {
     const textW = bx + bw - 8 * K - textX;
     const bodySize = 12;
     const lineH = 16;
-    const body = t(textKey);
+    const extraH = o.extraH ?? 0;
+    const body = t(o.textKey);
     ctx.font = getFontString(bodySize);
     const lines = wrapText(body, textW, (s) => textWidth(ctx, s));
     const bh = Math.max(18 * K + 8, 12 + lineH + 4 + lines.length * lineH + 12); // 안쪽 여백 + 제목 + 본문 줄 수
 
     let by;
-    if (tut.step.type === 'lesson') by = L.scoreBar.y + L.scoreBar.height + 4;
-    else if (holes.length === 0) by = H / 2 - bh / 2;
+    if (o.top != null) by = o.top;
+    else if (holes.length === 0) by = H / 2 - (bh + extraH) / 2;
     else {
       const top = Math.min(...holes.map((h) => h.y));
       const bottom = Math.max(...holes.map((h) => h.y + h.height));
-      const gap = tut.step.arrow ? 11 * K + 12 : 8;
-      by = (top + bottom) / 2 < H / 2 ? bottom + gap + 10 * K : top - gap - bh;
+      const gap = o.arrow ? 11 * K + 12 : 8;
+      by = (top + bottom) / 2 < H / 2 ? bottom + gap + 10 * K : top - gap - bh - extraH;
     }
-    by = Math.max(10 * K + 4, Math.min(H - bh - 8, by));
+    by = Math.max(10 * K + 4, Math.min(H - bh - extraH - 8, by));
 
-    if (textKey !== this._bubbleKey) {
-      this._bubbleKey = textKey;
+    if (o.textKey !== this._bubbleKey) {
+      this._bubbleKey = o.textKey;
       this._bubbleAtMs = now;
     }
     const appear = Math.min(1, (now - this._bubbleAtMs) / APPEAR_MS);
@@ -301,11 +324,10 @@ export class TutorialRenderer {
     let y = by + 12 + lineH / 2;
     ctx.font = getFontString(13, true);
     ctx.fillStyle = meta.speakerColor ?? '#f2d264';
-    drawText(ctx, t(tut.titleKey), textX, y);
+    drawText(ctx, t(o.titleKey), textX, y);
     y += lineH + 4;
 
-    const typing = tut.phase !== 'praise' && !tut.revealed;
-    let left = typing ? Math.floor(tut.textMs / (tut.config.typeMsPerChar ?? 30)) : Infinity;
+    let left = o.shown;
     ctx.font = getFontString(bodySize);
     ctx.fillStyle = meta.textColor ?? '#e8dcc0';
     for (const line of lines) {
@@ -314,13 +336,14 @@ export class TutorialRenderer {
       left -= line.length + 1;
       y += lineH;
     }
-    if (tut.step.type === 'info' && left > 0 && Math.floor(now / 500) % 2 === 0) {
+    if (o.next && left > 0 && Math.floor(now / 500) % 2 === 0) {
       this._draw(ctx, 'next_tri.png', 0, bx + bw - 8 * K - 7 * K, by + bh - 6 * K - 5 * K);
     }
     ctx.globalAlpha = 1;
+    return { x: bx, y: by, width: bw, height: bh };
   }
 
-  _drawSkipButton(ctx, rect) {
+  drawSkipButton(ctx, rect) {
     const pressed = this.skipPressed;
     const name = pressed ? 'btn_skip_pressed.png' : 'btn_skip.png';
     if (!this._nine(ctx, name, rect.x, rect.y, rect.width, rect.height)) {

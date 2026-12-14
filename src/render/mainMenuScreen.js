@@ -2245,6 +2245,33 @@ export class MainMenuScreen {
     return null;
   }
 
+  // 가이드 대상(docs/guide.md 2장) -> 화면 rect(여러 조각이면 감싸는 rect). draw() 뒤에만 유효, 모르는 이름은 null.
+  getGuideRect(name) {
+    if (!this._transform) return null;
+    const L = this._layout();
+    const plate = ([x, y, w, h]) => [x - PLATE_GROW_X, y - PLATE_GROW_Y, w + PLATE_GROW_X * 2, h + PLATE_GROW_Y * 2];
+    const [mw, mh] = POPUP_SIZES.mode;
+    const mode = ([x, y, w, h]) => [(BASIS_W - mw) / 2 + x, (BASIS_H - mh) / 2 + y, w, h];
+    const parts = {
+      currencyBar: [L.currencyBar],
+      leftColumn: [L.attendance, L.event, L.mail, ...(this.missions ? [L.missions] : [])],
+      rightColumn: [L.settings, L.shop, ...(this.mine() ? [L.mine] : [])], // 광산이 잠겨 있어도 버튼이 보이면 포함
+      settings: [L.settings],
+      altar: [this._altar().hitArea_screenPx, plate(this._altar().plate_screenPx)],
+      chest: [this._chest().hitArea_screenPx, plate(this._chest().plate_screenPx)],
+      crystal: [this._crystal(), plate(RANKING_PLATE)],
+      playButton: [L.playButton],
+      modeNormal: [mode(MODE.normal)],
+      modeComp: [mode(MODE.competitive)],
+    }[name];
+    if (!parts) return null;
+    const x0 = Math.min(...parts.map((r) => r[0]));
+    const y0 = Math.min(...parts.map((r) => r[1]));
+    const x1 = Math.max(...parts.map((r) => r[0] + r[2]));
+    const y1 = Math.max(...parts.map((r) => r[1] + r[3]));
+    return this._toScreen([x0, y0, x1 - x0, y1 - y0]);
+  }
+
   // 뒤로가기(main.js 핸들러 스택): 열린 팝업을 X와 같은 규칙으로 닫는다. 닫았으면 true.
   closePopup() {
     if (!this.popup) return false;
