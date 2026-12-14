@@ -154,8 +154,10 @@ const UPD = {
 const ABOUT_UPD = { h: 56, textX: 30, textY: 110, btn: [330, 88, 120, 42] };
 const COMP_LAUNCH = { bodyY: [102, 130, 158], whenY: 196, ok: [125, 226, 150, 46] };
 const CONFLICT_CANCEL_H = 60;
-// 웹 빌드만: 설정 맨 아래 "브라우저 데이터를 지우면 진행이 사라진다" 안내 한 줄(저장이 localStorage뿐).
-const WEB_NOTE_H = PLATFORM_ID === 'web' ? 30 : 0;
+// 웹·itch 빌드만: 설정 맨 아래 "브라우저 데이터를 지우면 진행이 사라진다" 안내 한 줄(저장이 localStorage뿐).
+// itch는 iframe이라 Safari(추적 방지)에서도 사라질 수 있어 문구가 다르다(docs/itch.md).
+const WEB_NOTE_H = PLATFORM_ID === 'web' ? 30 : PLATFORM_ID === 'itch' ? 44 : 0; // itch 문구는 두 줄(\n)
+const WEB_NOTE_KEY = PLATFORM_ID === 'itch' ? 'menu.settings.itchDataNote' : 'menu.settings.webDataNote';
 // 쿠폰(docs/coupon.md §1, 카드 왼쪽 위 기준). 버튼은 설정 카드 왼쪽 위(서버 쿠폰 기능이 켜졌을 때만).
 const COUPON_BTN = [14, 12, 120, 36];
 const COUPON = { hintY: 100, input: [40, 124, 320, 56], msgY: 206, cancel: [40, 236, 150, 46], ok: [210, 236, 150, 46], maxLength: 24 };
@@ -1350,7 +1352,10 @@ export class MainMenuScreen {
     for (const l of labels) this._text(ctx, t(l.key), cx + SETTINGS.trackX, cy + l.y, { size: 13, color: COLORS.dim });
     for (const btn of buttons) this._drawRowButton(ctx, card, btn);
     if (this.server?.coupon) this._drawCouponButton(ctx, card);
-    if (WEB_NOTE_H) this._text(ctx, t('menu.settings.webDataNote'), cx + card[2] / 2, cy + card[3] - 24, { size: 11, align: 'center', color: COLORS.dim });
+    if (WEB_NOTE_H) {
+      const lines = t(WEB_NOTE_KEY).split('\n');
+      lines.forEach((l, i) => this._text(ctx, l, cx + card[2] / 2, cy + card[3] - 24 - (lines.length - 1 - i) * 14, { size: 11, align: 'center', color: COLORS.dim }));
+    }
   }
 
   _drawRowButton(ctx, [cx, cy], btn) {

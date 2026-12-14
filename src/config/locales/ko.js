@@ -20,7 +20,7 @@ export const ko = {
     ranking: '랭킹',
     icon: { attendance: '출석', event: '이벤트', mail: '우편', settings: '설정', shop: '상점', mine: '광산', missions: '임무' },
     mode: { title: '모드 선택', normal: '일반 모드', competitive: '경쟁 모드', locked: '20층 도달 시 해금' },
-    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요' },
+    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요', itchDataNote: '브라우저 데이터를 지우거나 Safari(iPhone·iPad)에서는\n진행이 사라질 수 있어요' },
     coupon: {
       title: '쿠폰 입력', button: '쿠폰', hint: '받은 쿠폰 코드를 입력하세요', ok: '받기', busy: '확인 중…', cancel: '취소',
       err: {

@@ -18,7 +18,7 @@ export const ja = {
     ranking: 'ランキング',
     icon: { attendance: 'ログボ', event: 'イベント', mail: 'プレゼント', settings: '設定', shop: 'ショップ', mine: '鉱山', missions: 'Missions' },
     mode: { title: 'モード選択', normal: '通常モード', competitive: '競争モード', locked: '20階到達で解放' },
-    settings: { title: '設定', sfx: '効果音', bgm: 'BGM', mute: 'ミュート', unmute: 'ミュート解除', help: 'ヘルプ', about: 'ゲーム情報', account: 'アカウント', hapticsOn: '振動: オン', hapticsOff: '振動: オフ', guardianFxOn: '演出: オン', guardianFxOff: '演出: オフ', language: '言語', rate: 'レビューを書く', notify: '通知', groupGame: 'ゲーム', groupInfo: '情報', webDataNote: 'ブラウザのデータを消すと進行も消えます' },
+    settings: { title: '設定', sfx: '効果音', bgm: 'BGM', mute: 'ミュート', unmute: 'ミュート解除', help: 'ヘルプ', about: 'ゲーム情報', account: 'アカウント', hapticsOn: '振動: オン', hapticsOff: '振動: オフ', guardianFxOn: '演出: オン', guardianFxOff: '演出: オフ', language: '言語', rate: 'レビューを書く', notify: '通知', groupGame: 'ゲーム', groupInfo: '情報', webDataNote: 'ブラウザのデータを消すと進行も消えます', itchDataNote: 'ブラウザのデータを消したり、Safari(iPhone・iPad)で\n遊ぶと進行が消えることがあります' },
     coupon: {
       title: 'クーポン入力', button: 'クーポン', hint: 'クーポンコードを入力してください', ok: '受け取る', busy: '確認中…', cancel: 'キャンセル',
       err: {

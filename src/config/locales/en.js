@@ -18,7 +18,7 @@ export const en = {
     ranking: 'Ranking',
     icon: { attendance: 'Attend', event: 'Event', mail: 'Mail', settings: 'Settings', shop: 'Shop', mine: 'Mine', missions: 'Missions' },
     mode: { title: 'Select Mode', normal: 'Normal Mode', competitive: 'Competitive Mode', locked: 'Unlocks at F20' },
-    settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language', rate: 'Rate the game', notify: 'Notifications', groupGame: 'Game', groupInfo: 'Info', webDataNote: 'Clearing browser data will erase your progress' },
+    settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language', rate: 'Rate the game', notify: 'Notifications', groupGame: 'Game', groupInfo: 'Info', webDataNote: 'Clearing browser data will erase your progress', itchDataNote: 'Progress may be lost if you clear browser data\nor play in Safari (iPhone/iPad).' },
     coupon: {
       title: 'Enter Coupon', button: 'Coupon', hint: 'Enter your coupon code', ok: 'Redeem', busy: 'Checking…', cancel: 'Cancel',
       err: {

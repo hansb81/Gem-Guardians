@@ -5,6 +5,7 @@
 // fallback해서 그릴 수 있어야 한다.
 import { audio } from '../audio/AudioManager.js';
 import { buildOutlineSheets, atkKey } from './guardianFx.js';
+import { resolveAssetUrl } from '../platform/index.js';
 
 async function fetchJson(path) {
   try {
@@ -74,7 +75,9 @@ export function loadImage(src, trim = false) {
       state.failed = true;
       resolve(state);
     };
-    img.src = src;
+    resolveAssetUrl(src).then((url) => {
+      img.src = url;
+    });
   });
 }
 
