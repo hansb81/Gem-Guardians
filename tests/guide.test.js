@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Guide } from '../src/tutorial/guide.js';
-import { migrateGuideSave, menuTourDue } from '../src/game/guideTriggers.js';
+import { migrateGuideSave, menuTourDue, growthDue, prepTabAfterGuide } from '../src/game/guideTriggers.js';
+import { layoutPrepPopup, prepGuideRect } from '../src/render/ui/prepPopup.js';
 import { stonesFor } from '../src/core/rebirth/rebirth.js';
 import { ko } from '../src/config/locales/ko.js';
 import { en } from '../src/config/locales/en.js';
@@ -135,4 +136,56 @@ test('도움말 환생 쪽 숫자 = config/rebirth.json 지금 값(바뀌면 글
   assert.ok(en3.includes(`floor ${REBIRTH.unlockFloor}`));
   assert.ok(en3.includes(`${s(500)} at floor 500, ${s(700)} at 700, ${s(999)} at 999`));
   assert.ok(en3.includes(`${pct}%`) && en3.includes(`about ${REBIRTH.start.climbBase} floors`));
+});
+
+test('growthDue: 1층 클리어 정비 팝업만, 연습·경쟁·seen·팝업 중이면 아님', () => {
+  const p = (seen = []) => ({ guide: { seen, pending: [] } });
+  const c = (o = {}) => ({ floor: 1, practice: false, comp: null, ...o });
+  const clear = { context: 'floorClear' };
+  assert.equal(growthDue(p(), c(), clear), true);
+  assert.equal(growthDue(p(), c({ floor: 2 }), clear), false);
+  assert.equal(growthDue(p(), c({ practice: true }), clear), false);
+  assert.equal(growthDue(p(), c({ comp: {} }), clear), false);
+  assert.equal(growthDue(p(['growth']), c(), clear), false);
+  assert.equal(growthDue(p(), c(), clear, true), false, '이야기·획득 팝업 중');
+  assert.equal(growthDue(p(), c(), { context: 'defeat' }), false);
+  assert.equal(growthDue(p(), c(), null), false);
+  assert.equal(growthDue({}, c(), clear), false);
+});
+
+test('growth: 골드 부족(noGold)이면 3·4번 건너뜀, 정령 탭 잠김이면 6·7 대신 spiritLocked 한 장', () => {
+  const ids = (conds) => {
+    const g = new Guide(CFG, 'growth', conds);
+    const out = [];
+    for (let i = 0; i < 20 && !g.finished; i++) {
+      out.push(g.step.id);
+      g.update(DELAY);
+      if (g.step.type === 'info') g.tapAt(false);
+      else g.onEvent(g.step.event);
+    }
+    return out;
+  };
+  const open = { noGold: () => false, spiritLocked: () => false, spiritOpen: () => true };
+  assert.deepEqual(ids(open), ['status', 'statues', 'upgrade', 'atk', 'all', 'spiritTab', 'spiritBody', 'next']);
+  assert.deepEqual(ids({ ...open, noGold: () => true }), ['status', 'statues', 'all', 'spiritTab', 'spiritBody', 'next']);
+  assert.deepEqual(ids({ ...open, spiritLocked: () => true, spiritOpen: () => false }), ['status', 'statues', 'upgrade', 'atk', 'all', 'spiritLocked', 'next']);
+  assert.equal(CFG.guides.growth.seenOnStart, true, '중간 이탈도 seen(1층 클리어는 다시 안 옴)');
+});
+
+test('growth: 끝나면 정비 팝업 탭 기억을 석상 탭으로, 다른 가이드는 그대로', () => {
+  assert.equal(prepTabAfterGuide('growth', 'spirit'), 'statue');
+  assert.equal(prepTabAfterGuide('menuTour', 'spirit'), 'spirit');
+});
+
+test('prepGuideRect: floorClear 대상이 모두 화면 rect(scale 곱)로, 없는 대상은 null', () => {
+  const L = layoutPrepPopup(360, 640, 'floorClear', 'statue');
+  for (const name of ['prepStatus', 'prepStatues', 'prepUpgrade0', 'prepAtk0', 'prepAll', 'prepTabSpirit', 'prepNext']) {
+    const r = prepGuideRect(L, name);
+    assert.ok(r && r.width > 0 && r.y + r.height <= 640 + 1, name);
+  }
+  assert.equal(prepGuideRect(L, 'prepSpiritBody'), null, '석상 탭에선 정령 본문 없음');
+  assert.ok(prepGuideRect(layoutPrepPopup(360, 640, 'floorClear', 'spirit'), 'prepSpiritBody'));
+  const up = L.statue.rows[0].upgrade;
+  assert.deepEqual(prepGuideRect(L, 'prepUpgrade0'), { x: up.x * L.scale, y: up.y * L.scale, width: up.width * L.scale, height: up.height * L.scale });
+  assert.equal(prepGuideRect(L, 'nope'), null);
 });

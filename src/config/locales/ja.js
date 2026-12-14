@@ -720,6 +720,17 @@ export const ja = {
       play: { title: "Let's Go!", body: 'Ready? Tap Play to start your first battle.' },
       normal: { title: 'Normal Mode', body: 'Start with Normal mode. Competitive mode opens at floor 20.' },
     },
+    growth: {
+      cleared: { title: 'Floor 1 Cleared!', body: 'Floor 1 cleared! But enemies get tougher on every floor.' },
+      levels: { title: 'Guardian Levels', body: "Each level makes a guardian hit harder. Puzzle skill alone won't take you deep." },
+      upgrade: { title: 'Try an Upgrade', body: 'Spend the gold you just earned. Tap Upgrade!' },
+      stronger: { title: 'Stronger!', body: 'See the attack go up? Guardians change looks at Lv20, 35 and 50.' },
+      all: { title: 'Upgrade All', body: 'Upgrade All spreads your gold evenly over all five.' },
+      spiritTab: { title: 'Spirits', body: 'Now tap the Spirits tab.' },
+      spirits: { title: 'Spirits', body: 'Spirits help your guardians. Beat a boss for the first time every 10 floors to get one. Equip and level them for bigger effects. Same color as the guardian = 1.25x!' },
+      spiritLocked: { title: 'Spirits', body: 'Beat the floor 10 boss for the first time to open Spirits. Spirits help your guardians.' },
+      next: { title: 'Keep Going', body: 'Stuck? You can also upgrade from the defeat screen or the Altar. On to the next floor!' },
+    },
   },
   tutorial: {
     speaker: '封印の精霊',
