@@ -3,7 +3,8 @@
 // 끝나면 finished = true, result = 'done' | 'skip' | 'later' - 저장·지표는 main.js가 한다.
 export class Guide {
   // conds = { 이름: () => bool } - 스텝 skipIf가 이 이름이면 들어갈 때 물어 true면 건너뛴다(skipN개, 기본 1).
-  constructor(cfg, id, conds = {}) {
+  // from = 시작 스텝 id(미뤄 둔 가이드의 마을 파트 = guides[id].villageFrom). vars = 문구 {자리} 값(main.js가 채운다).
+  constructor(cfg, id, conds = {}, from = null) {
     this.cfg = cfg;
     this.id = id;
     this.conds = conds;
@@ -11,7 +12,8 @@ export class Guide {
     this.finished = false;
     this.result = null;
     this.blocked = 0; // tap 스텝에서 구멍 밖을 누른 횟수 - 렌더가 바뀌면 손가락을 한 번 크게.
-    this._enter(0);
+    this.vars = {};
+    this._enter(from ? Math.max(0, this.steps.findIndex((s) => s.id === from)) : 0);
   }
 
   get step() {

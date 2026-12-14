@@ -297,6 +297,9 @@ export class MainMenuScreen {
     this._assets = null; // CanvasRenderer.assets(uiImages/uiManifest) - draw()마다 받는다.
 
     this.helpFeatureOn = () => true; // main.js가 끼운다: 도움말 쪽 feature('rebirth') 켜짐 여부
+    // 가이드 빨간 점(docs/guide.md 4·5장) - main.js가 끼운다: compBadge = 플레이 버튼·경쟁 칸, altarBadge = 제단 이름판.
+    this.compBadge = () => false;
+    this.altarBadge = () => false;
     this.popup = null; // null | 'mode' | 'settings' | 'help' | 'about' | 'attendance' | 'event' | 'mail' | 'exit' | 'coupon' | 'saveConflict' (정비·보관함은 main.js의 정비 팝업)
     this.account = null; // main.js: { state(), cloud(), googleOn(), busy, msg, confirm } - 서버 켜짐 + caps.login 있을 때만
     this._googleG = null;
@@ -634,7 +637,7 @@ export class MainMenuScreen {
     this._drawPlayButton(ctx);
     const inv = playerState?.inventory;
     const floor = playerState?.bestFloor ?? 1;
-    this._drawPlate(ctx, this._altar().plate_screenPx, 'altar', 'menu.prep', false);
+    this._drawPlate(ctx, this._altar().plate_screenPx, 'altar', 'menu.prep', this.altarBadge());
     // 빨간 점: 새 아이템 / 빈 칸에 넣을 아이템.
     this._drawPlate(ctx, this._chest().plate_screenPx, 'chest', 'menu.inventory', !!inv && (inv.hasUnseenItems(floor) || inv.hasFillableSlot(floor)));
     this._drawPlate(ctx, RANKING_PLATE, 'crystal', 'menu.ranking', false, this._sym.get(this.manifest?.symbols?.plateIcons?.icon_crown.split(' ')[0]));
@@ -712,6 +715,7 @@ export class MainMenuScreen {
     const cy = y + h / 2 + (down ? 4 : 0); // 눌림: 글자/아이콘만 4px 아래로.
     this._sprite(ctx, 'menu/play_glyph.png', startX, cy - 12);
     this._text(ctx, label, startX + glyphW + gap, cy, { size: 22, color: COLORS.outline, align: 'left', outline: false });
+    if (this.compBadge()) this._sprite(ctx, 'menu/badge.png', x + w - 10, y - 6);
   }
 
   // ---- 팝업 ----
@@ -2185,6 +2189,7 @@ export class MainMenuScreen {
       this._text(ctx, t('menu.mode.competitive'), cRect[0] + 70, cRect[1] + cRect[3] / 2 - 8, { size: 22 });
       const left = st.left == null ? '-' : st.left;
       this._text(ctx, t('comp.entries', { left, daily: st.daily }), cRect[0] + 70, cRect[1] + cRect[3] / 2 + 16, { size: 13, color: HUD_CONFIG.text.title });
+      if (this.compBadge()) this._sprite(ctx, 'menu/badge.png', cRect[0] + cRect[2] - 10, cRect[1] - 6);
     } else {
       if (!this._nine(ctx, 'menu/mode_locked.png', cRect)) this._panel(ctx, cRect, COLORS.bg2, COLORS.bg3);
       this._sprite(ctx, 'menu/icon_mode_competitive.png', cRect[0] + 12, cRect[1] + cRect[3] / 2 - 20, 0.45);

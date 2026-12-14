@@ -725,6 +725,32 @@ export const en = {
       play: { title: "Let's Go!", body: 'Ready? Tap Play to start your first battle.' },
       normal: { title: 'Normal Mode', body: 'Start with Normal mode. Competitive mode opens at floor 20.' },
     },
+    // Clear-popup choice buttons (docs/guide.md ch.4-5)
+    goVillage: 'Go to village',
+    later: 'Later',
+    keepClimbing: 'Keep climbing',
+    comp: {
+      unlocked: { title: 'Competitive Unlocked!', body: 'Everyone plays under the same rules for weekly rewards. Enter it from the village.' },
+      play: { title: 'Competitive Mode', body: 'Tap Play.' },
+      rules: { title: 'Rules', body: 'Guardians are fixed at Lv20 and skills at Lv1, with only 2 hammers and 1 scythe. Survive endless waves as long as you can.' },
+      tries: { title: 'Tries', body: '3 tries a day. Your best run this week goes on the ranking (tap the crystal in the village).' },
+      go: { title: 'Go!', body: 'Want to try a run now?' },
+      closed: { title: 'Competitive Mode', body: "You can't start a run right now: {hint}" },
+    },
+    rebirth: {
+      ready: { title: 'You Can Rebirth!', body: 'Gold and guardian levels reset, but Rebirth Stones make you permanently stronger. Going deeper gives more stones, so no rush. Do it at the Altar in the village.' },
+      altar: { title: 'Guardian Altar', body: 'Tap the Altar.' },
+      button: { title: 'Rebirth Button', body: 'Tap the glowing Rebirth button.' },
+      stones: { title: 'Rebirth Stones', body: "Stones you'd get now, and how many more a few floors deeper would give." },
+      reset: { title: 'Reset / Kept', body: 'Only gold, guardian levels and skill levels reset. Diamonds, items and spirits stay.' },
+      next: { title: 'Fresh Start', body: 'You restart near your record, with gold up front, not from floor 1.' },
+      hold: { title: 'Your Call', body: 'Hold to Rebirth. Want to climb more? Cancel is fine.' },
+    },
+    rebirthPerks: {
+      button: { title: 'Permanent Perks', body: 'Tap Rebirth Perks to buy perks.' },
+      stones: { title: 'Rebirth Stones', body: "Spend Rebirth Stones on permanent perks. They're never lost." },
+      oath: { title: "Guardian's Oath", body: "Guardian's Oath gives x1.1 attack per level with no cap. Start here!" },
+    },
     growth: {
       cleared: { title: 'Floor 1 Cleared!', body: 'Floor 1 cleared! But enemies get tougher on every floor.' },
       levels: { title: 'Guardian Levels', body: "Each level makes a guardian hit harder. Puzzle skill alone won't take you deep." },

@@ -32,7 +32,9 @@ import { cycleFilter, resetFilter, dragList, scrollList } from './render/ui/spir
 import { Tutorial, shouldStartTutorial, completeTutorial } from './tutorial/tutorial.js';
 import { Guide } from './tutorial/guide.js';
 import { HUD_CONFIG } from './config/hud.js';
-import { menuTourDue, growthDue, prepTabAfterGuide } from './game/guideTriggers.js';
+import { menuTourDue, growthDue, compDue, rebirthDue, rebirthPerksDue, pendingVillageGuide, compBadge, altarBadge, prepTabAfterGuide } from './game/guideTriggers.js';
+import { rebirthGuideRect } from './render/ui/rebirthPopup.js';
+import { rebirthBlock } from './core/rebirth/rebirth.js';
 import { resolveFloorSpawns } from './core/balance/floorGen.js';
 import { platform, DEV_MODE, DEV_ALLOWED, PLATFORM_ID } from './platform/index.js';
 import { restore, flushPendingPurchases, startPendingPurchases, collectGrants } from './shop/iap.js';
@@ -141,6 +143,8 @@ const ranking = new RankingUi({
 });
 mainMenuScreen.compStatus = () => compStatus();
 mainMenuScreen.helpFeatureOn = (f) => (f === 'rebirth' ? rebirthUi.visible() : true); // 도움말 환생 쪽은 환생이 보일 때만
+mainMenuScreen.compBadge = () => compBadge(playerState.guide, compStatus().unlocked);
+mainMenuScreen.altarBadge = () => altarBadge(playerState.guide, rebirthUi.visible());
 mainMenuScreen.crown = () => ranking.devCrown ?? ranking.crown;
 ranking.crownSheet = (metal) => mainMenuScreen.crownSheet(metal);
 if (DEV_ALLOWED) {
@@ -227,6 +231,7 @@ function startExitToMenu() {
     CloudSave.flush('menu');
     nudgeCheck = true; // 15층 첫 클리어 뒤 메뉴 복귀 = 연결 권유 한 번
     reviewCheck = true;
+    guideEvent('menuArrived'); // 클리어 팝업 [마을로 가기]로 온 가이드의 마을 파트(docs/guide.md 4-2·5-2)
 
   });
 }
@@ -549,12 +554,17 @@ const GUIDE_CONDS = {
   noGold: () => !statueRowInfo(controller.balance, playerState.towerLevel(0), playerState.gold).affordable,
   spiritLocked: () => HUD_CONFIG.spiritTab.locked,
   spiritOpen: () => !HUD_CONFIG.spiritTab.locked,
+  compClosed: () => !compStatus().open,
+  compOpen: () => compStatus().open,
+  villagePrepOpen: () => prep?.context === 'village',
 };
 
-function startGuide(id) {
+// from = 시작 스텝 id(미뤄 둔 가이드의 마을 파트).
+function startGuide(id, from = null) {
   const g = playerState.guide;
   if (!guideCfg?.guides[id] || !g) return;
-  guide = new Guide(guideCfg, id, GUIDE_CONDS);
+  guide = new Guide(guideCfg, id, GUIDE_CONDS, from);
+  guide.vars = { get hint() { return compStatus().hint ?? ''; } }; // guide.comp.closed {hint}
   // seenOnStart(growth) = 중간에 앱을 꺼도 다시 안 뜸 - 끝·건너뛰기는 지표만 다르다.
   if (guideCfg.guides[id].seenOnStart && !g.seen.includes(id)) {
     g.seen.push(id);
@@ -583,8 +593,29 @@ function guideEvent(name) {
   settleGuide();
 }
 
-// 가이드 대상 rect - 마을 = 메뉴 화면, 전투(정비 팝업) = prepGuideRect.
-const guideRect = (name) => (scene === 'menu' ? mainMenuScreen.getGuideRect(name) : prepGuideRect(renderer.prepLayout, name));
+// 가이드 없이 직접 해도 안내 끝으로 본다(빨간 점 끔): 미뤄 둔 id를 seen으로.
+function markGuideSeen(id) {
+  const g = playerState.guide;
+  if (!g?.pending.includes(id)) return;
+  g.pending = g.pending.filter((x) => x !== id);
+  if (!g.seen.includes(id)) g.seen.push(id);
+  playerState.save();
+}
+
+// 가이드 대상 rect - prep* = 정비 팝업, rb* = 환생 확인·특성 팝업, 나머지 = 마을 메뉴. 지금 안 열린 화면이면 null.
+function guideRect(name) {
+  if (name.startsWith('prep')) return prep ? prepGuideRect(renderer.prepLayout, name) : null;
+  if (name.startsWith('rb')) return rebirthUi.kind ? rebirthGuideRect(rebirthUi.layout, name) : null;
+  return scene === 'menu' ? mainMenuScreen.getGuideRect(name) : null;
+}
+
+// 클리어 팝업 choice [마을로 가기](docs/guide.md 4-1·5-1): [다음 층]과 같은 진행 뒤 마을로. 도착하면 startExitToMenu가 menuArrived.
+function guideGoVillage() {
+  upgradeHold = null;
+  controller?.advanceFloor();
+  CloudSave.flush('floor');
+  startExitToMenu();
+}
 
 // 가이드 중 탭(마을·정비 팝업): 건너뛰기 > choice 버튼 > guide.tapAt(구멍 안이면 원래 입력으로 넘김).
 function handleGuidePointerDown(x, y) {
@@ -592,13 +623,14 @@ function handleGuidePointerDown(x, y) {
   if (pressButton(x, y, ui.skip)) guide.skip();
   else {
     const i = ui.choices?.findIndex((r) => pressButton(x, y, r)) ?? -1;
-    if (i >= 0) guide.choose(i);
-    else {
+    if (i >= 0) {
+      if (guide.choose(i) === 'next' && prep?.context === 'floorClear') guideGoVillage();
+    } else {
       const s = guide.step;
       const inHole = [].concat(s?.target ?? []).some((name) => { const r = guideRect(name); return r && pointInRect(x, y, r); });
-      if (guide.tapAt(inHole, s?.textKey ? t(`guide.${s.textKey}.body`).length : 0) === 'pass') {
-        if (scene === 'menu') menuAction(mainMenuScreen.handlePointerDown(x, y));
-        else handlePrepPointerDown(x, y);
+      if (guide.tapAt(inHole, s?.textKey ? t(`guide.${s.textKey}.body`, guide.vars).length : 0) === 'pass') {
+        if (prep) handlePrepPointerDown(x, y);
+        else if (scene === 'menu') menuAction(mainMenuScreen.handlePointerDown(x, y));
       }
     }
   }
@@ -619,7 +651,9 @@ const refundNotes = []; // 환불 회수 안내 줄 - 메뉴가 비었을 때 �
 let recoveredGrant = null; // 시작 때 미지급 결제 복구로 새로 받은 것(reward) - 같은 이유로 메뉴가 비었을 때 획득 팝업
 let compResult = null; // 메뉴로 돌아온 뒤 띄울 경쟁 결과 팝업
 // 메뉴 모드 팝업·랭킹 탭이 보는 상태: unlocked = config compUnlocked + 본편 unlockBestFloor층 도달 + 서버 랭킹 연결, open = 지금 시작 가능.
+let devCompOpen = false; // 개발(?dev=1) __gg.compOpen = true - 서버 없이 경쟁 열림으로(가이드 화면 확인, 라이브에 기록 안 남김)
 function compStatus() {
+  if (devCompOpen) return { unlocked: true, open: true, left: 3, daily: compCfg?.dailyEntries ?? 3, hint: null };
   const svc = ranking.service;
   const lock = compLock(rankingCfg, playerState.bestFloor, !!svc && 'compLeft' in svc && net.on);
   if (lock) return { unlocked: false, open: false, hint: t(lock.hint, lock.params ?? undefined) };
@@ -659,6 +693,10 @@ async function startCompGame() {
     mainMenuScreen.showToast(t(res.reason === 'dailyLimit' ? 'comp.noEntries' : 'comp.startFail'));
     return;
   }
+  // 첫 경쟁 판 = 플레이 버튼·경쟁 칸 빨간 점 끔(docs/guide.md 4-2).
+  if (playerState.guide && !playerState.guide.compPlayed) playerState.guide.compPlayed = true;
+  markGuideSeen('comp');
+  playerState.save();
   controller.startComp({ runId: res.runId, seasonId: res.seasonId, seed: Number(res.seed) >>> 0, modifier: res.modifier ?? null, cfg: compCfg });
   itemUi.equipped = Object.keys(controller.comp.kit); // 하단 바 = 이번 판 키트(본편 가방은 그대로)
   itemUi.counts = controller.comp.kit;
@@ -1228,6 +1266,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       get gameState() { return gameState; },
       get tutorial() { return tutorial; },
       get guide() { return guide; }, // 가이드 화면 확인(스텝 건너뛰기: __gg.guide._enter(i))
+      set compOpen(v) { devCompOpen = !!v; },
       get story() { return story; }, // 스토리 화면 확인: __gg.story.open(__gg.storyPages('boss80'))
       storyPages: (id) => storyPages(storyCfg, id),
       startTutorialPractice,
@@ -1483,6 +1522,7 @@ function openPrep(context) {
   prep.view = { floor: 1, best: 1, gold: 0, totalAttack: 0, towers: [], nowMs: 0 };
   invSel = null;
   renderer.inventoryTab.reset();
+  guideEvent(`prepOpen:${context}`); // 가이드 '제단 누르기' 스텝(docs/guide.md 5-2)
 }
 
 // 정비 팝업 터치 - 닫기/탭/아래 버튼/석상 강화·MAX/보관함 본문. 팝업이 떠 있으면 다른 입력은 받지 않는다.
@@ -1497,6 +1537,10 @@ function handlePrepPointerDown(x, y) {
     case 'rebirth':
       upgradeHold = null;
       rebirthUi.open(performance.now());
+      if (rebirthUi.kind === 'confirm') {
+        markGuideSeen('rebirth'); // 첫 확인 팝업 = 제단 빨간 점 끔
+        guideEvent('rebirthConfirmOpen');
+      } else if (rebirthUi.kind === 'perks') guideEvent('rebirthPerksOpen');
       return;
     case 'close':
       audio.play('ui_cancel');
@@ -1696,7 +1740,10 @@ function menuAction(action) {
     startNormalGame();
     guideEvent('gameStart');
   }
-  else if (action === 'startCompGame') startCompGame();
+  else if (action === 'startCompGame') {
+    startCompGame();
+    guideEvent('compStart');
+  }
   else if (action === 'compLaunchOk') {
     playerState.ranking.launchSeen = kstDate(ranking.service.now());
     playerState.save();
@@ -2571,7 +2618,13 @@ function loop(now) {
       rewardPopup.show({ title: t('shop.reclaimedTitle'), notes: refundNotes.splice(0), gold: 0, diamonds: 0, items: {}, skills: {}, flags: [] });
     }
     // 제단 문양: 탭 연출이 끝나면 정비 팝업(뒤로가기·입력은 연출 중 막혀 있다).
-    if (mainMenuScreen.altarTapDone(now) && menuFree) openPrep('village');
+    // 가이드가 제단을 누르게 하는 스텝(rebirth·rebirthPerks)에선 가이드가 떠 있어도 연다.
+    if (mainMenuScreen.altarTapDone(now) && (menuFree || (guide && !mainMenuScreen.popup && !ranking.isOpen && !rewardPopup.active && !prep && !fade))) openPrep('village');
+    // 첫 환생 뒤 특성 안내 - 환생 직후 제단 정비 팝업 그대로이거나 마을에 다른 팝업이 없을 때.
+    if (!guide && guideCfg && !rebirthUi.active && rebirthPerksDue(playerState, {
+      visible: rebirthUi.visible(), prepContext: prep?.context ?? null,
+      busy: !!fade || !!mainMenuScreen.popup || ranking.isOpen || rewardPopup.active || mainMenuScreen.altarTapAt != null,
+    })) startGuide('rebirthPerks');
     if (rankingOpenAt != null && now >= rankingOpenAt) {
       rankingOpenAt = mainMenuScreen.crystalTapAt = null;
       if (menuFree) ranking.open();
@@ -2594,13 +2647,15 @@ function loop(now) {
     if (cloudConflict && !prep && popupFree && !fade && !ranking.isOpen && !rewardPopup.active) {
       mainMenuScreen.openSaveConflict(cloudConflict);
       cloudConflict = null;
-    } else if ((nudgeCheck || pendingNudge) && !prep && !mainMenuScreen.popup && !fade && !ranking.isOpen && !rewardPopup.active) maybeNudge();
+    } else if ((nudgeCheck || pendingNudge) && !prep && !mainMenuScreen.popup && !fade && !ranking.isOpen && !rewardPopup.active && !guide) maybeNudge();
     // 하루 첫 메뉴 진입: 출석 팝업 자동 1회(저장 충돌·연결 권유가 먼저, 그게 닫힌 뒤에). 그다음 차례 = 새 이벤트 상세 자동 1회(docs/events.md).
     else if (!cloudConflict && !prep && !fade && !ranking.isOpen && !rewardPopup.active && !guide) {
       const done = !!playerState.tutorial?.done;
       // 가이드(docs/guide.md 1-4)가 먼저 - 저장 충돌·연결 권유(위)·강제 업데이트(팝업) 다음. 제단·상자·원석 누름 연출 중엔 시작 안 함.
       const busy = !!mainMenuScreen.popup || mainMenuScreen.chestOpenAt != null || mainMenuScreen.crystalTapAt != null || mainMenuScreen.altarTapAt != null;
+      const pendingId = guideCfg && !busy ? pendingVillageGuide(playerState, { compUnlocked: compStatus().unlocked, rebirthVisible: rebirthUi.visible() }) : null;
       if (guideCfg && menuTourDue(playerState, scene, busy)) startGuide('menuTour');
+      else if (pendingId) startGuide(pendingId, guideCfg.guides[pendingId].villageFrom); // 미뤄 둔 가이드 = 마을 파트부터
       // 알림 탭 이동이 먼저(튜토리얼 끝난 뒤 메뉴에서), 그다음 알림 안내·재확인, 그다음 출석·이벤트 자동 팝업.
       else if (done && !mainMenuScreen.popup && notify.route) routeFromNotification(notify.takeRoute());
       else if (!mainMenuScreen.popup) {
@@ -2734,10 +2789,15 @@ function loop(now) {
     if (!paused) drawPrep(now);
     renderer.drawMenuPopup(mainMenuScreen, now); // 뒤로가기 종료 확인(열려 있을 때만) + 전투 중 한 줄 알림.
     // growth 가이드(docs/guide.md 3장) - 1층 첫 클리어 정비 팝업이 열린 다음 프레임, 석상 탭으로 시작. 팝업이 다른 길로 닫히면 끝.
-    if (!guide && guideCfg && growthDue(playerState, controller, prep, paused || rewardPopup.active || story.active || !!fade)) {
+    // 경쟁·환생(docs/guide.md 4·5장)도 같은 "이야기 카드·획득 팝업 없음" 조건(busy)으로 클리어 정비 팝업 위에서.
+    const clearBusy = paused || rewardPopup.active || story.active || !!fade;
+    if (!guide && guideCfg && growthDue(playerState, controller, prep, clearBusy)) {
       prep.tab = 'statue';
       startGuide('growth');
-    } else if (guide && !prep) {
+    } else if (!guide && guideCfg && prep && compDue(playerState, controller, prep, compStatus().unlocked, clearBusy)) startGuide('comp');
+    else if (!guide && guideCfg && prep && playerState.rebirthOn &&
+      rebirthDue(playerState, controller, prep, { visible: rebirthUi.visible(), ready: rebirthBlock(playerState.rebirthConfig, playerState.rebirth) == null }, clearBusy)) startGuide('rebirth');
+    else if (guide && !prep && guide.step?.type !== 'wait') {
       guide.skip();
       settleGuide();
     }
