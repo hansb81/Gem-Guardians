@@ -54,6 +54,14 @@ export function layoutRebirth(screenW, screenH, kind) {
   return out;
 }
 
+// 가이드 대상(docs/guide.md 5장) -> 화면 rect(basis x scale). 확인 팝업: rbStones·rbReset(초기화+남는 것)·rbNext·rbOk, 특성 팝업: rbHead·rbPerk0.
+export function rebirthGuideRect(L, name) {
+  if (!L) return null;
+  const join = (a, b) => a && b && rect(a.x, a.y, a.width, b.y + b.height - a.y);
+  const r = { rbStones: L.stones, rbReset: join(L.reset, L.keep), rbNext: L.next, rbOk: L.ok, rbHead: L.head, rbPerk0: L.rows?.[0].card }[name];
+  return r ? rect(r.x * L.scale, r.y * L.scale, r.width * L.scale, r.height * L.scale) : null;
+}
+
 // x, y = 캔버스 좌표 -> { type: 'cancel'|'ok'|'check'|'close'|'buy', id? } | null. 카드 바깥 = 닫기.
 export function hitRebirth(L, x, y, perkIds) {
   const bx = x / L.scale;

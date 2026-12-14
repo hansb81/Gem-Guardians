@@ -48,6 +48,7 @@ export class GuideRenderer {
     const bubble = art.drawBubble(ctx, W, H, {
       titleKey: `guide.${s.textKey}.title`,
       textKey: `guide.${s.textKey}.body`,
+      vars: guide.vars,
       shown: guide.revealed ? Infinity : Math.floor(guide.textMs / (guide.cfg.typeMsPerChar ?? 30)),
       next: s.type === 'info',
       arrow: !!s.arrow,

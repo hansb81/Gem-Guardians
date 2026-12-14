@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Guide } from '../src/tutorial/guide.js';
-import { migrateGuideSave, menuTourDue, growthDue, prepTabAfterGuide } from '../src/game/guideTriggers.js';
+import { migrateGuideSave, menuTourDue, growthDue, compDue, rebirthDue, rebirthPerksDue, pendingVillageGuide, compBadge, altarBadge, prepTabAfterGuide } from '../src/game/guideTriggers.js';
+import { layoutRebirth, rebirthGuideRect } from '../src/render/ui/rebirthPopup.js';
 import { layoutPrepPopup, prepGuideRect } from '../src/render/ui/prepPopup.js';
 import { stonesFor } from '../src/core/rebirth/rebirth.js';
 import { ko } from '../src/config/locales/ko.js';
@@ -88,11 +89,11 @@ test('migrateGuideSave: docs/guide.md 1-3 표', () => {
   assert.deepEqual(m({ bestFloor: 1, tutorial: { done: true } }), { seen: ['menuTour', 'growth'], pending: [] });
   assert.deepEqual(m({ bestFloor: 2, tutorial: { done: false } }), { seen: ['menuTour', 'growth'], pending: [] });
   assert.deepEqual(m({ bestFloor: floors.comp - 1 }).seen, ['menuTour', 'growth']);
-  assert.deepEqual(m({ bestFloor: floors.comp }).seen, ['menuTour', 'growth', 'comp']);
-  assert.deepEqual(m({ bestFloor: floors.rebirth - 1, rebirth: { count: 0 } }), { seen: ['menuTour', 'growth', 'comp'], pending: [] });
-  assert.deepEqual(m({ bestFloor: floors.rebirth, rebirth: { count: 0 } }), { seen: ['menuTour', 'growth', 'comp'], pending: ['rebirth'] });
-  assert.deepEqual(m({ bestFloor: floors.rebirth }), { seen: ['menuTour', 'growth', 'comp'], pending: ['rebirth'] }, '환생 블록 없음 = 0회');
-  assert.deepEqual(m({ bestFloor: floors.rebirth + 100, rebirth: { count: 1 } }), { seen: ['menuTour', 'growth', 'comp', 'rebirth'], pending: [] });
+  assert.deepEqual(m({ bestFloor: floors.comp }), { seen: ['menuTour', 'growth', 'comp'], pending: [], compPlayed: true }, '이미 경쟁이 열린 유저 = 빨간 점 없음');
+  assert.deepEqual(m({ bestFloor: floors.rebirth - 1, rebirth: { count: 0 } }), { seen: ['menuTour', 'growth', 'comp'], pending: [], compPlayed: true });
+  assert.deepEqual(m({ bestFloor: floors.rebirth, rebirth: { count: 0 } }), { seen: ['menuTour', 'growth', 'comp'], pending: ['rebirth'], compPlayed: true });
+  assert.deepEqual(m({ bestFloor: floors.rebirth }).pending, ['rebirth'], '환생 블록 없음 = 0회');
+  assert.deepEqual(m({ bestFloor: floors.rebirth + 100, rebirth: { count: 1 } }).seen, ['menuTour', 'growth', 'comp', 'rebirth', 'rebirthPerks'], '이미 환생한 유저 = 특성 안내도 본 것으로');
   assert.deepEqual(migrateGuideSave({ bestFloor: 999 }), { seen: ['menuTour', 'growth'], pending: [] }, '설정 없으면 경쟁·환생 줄은 건너뜀');
 });
 
@@ -188,4 +189,108 @@ test('prepGuideRect: floorClear 대상이 모두 화면 rect(scale 곱)로, 없�
   const up = L.statue.rows[0].upgrade;
   assert.deepEqual(prepGuideRect(L, 'prepUpgrade0'), { x: up.x * L.scale, y: up.y * L.scale, width: up.width * L.scale, height: up.height * L.scale });
   assert.equal(prepGuideRect(L, 'nope'), null);
+});
+
+// 가이드 한 개를 조건대로 끝까지 돌려 지나간 스텝 id(choice는 choice 번호, info는 탭, tap·wait는 이벤트).
+function walk(id, conds = {}, { choice = 0, from = null } = {}) {
+  const g = new Guide(CFG, id, conds, from);
+  const out = [];
+  for (let i = 0; i < 30 && !g.finished; i++) {
+    out.push(g.step.id);
+    g.update(DELAY);
+    if (g.step.type === 'choice') g.choose(choice);
+    else if (g.step.type === 'info') g.tapAt(false);
+    else g.onEvent(g.step.event);
+  }
+  return { ids: out, result: g.result };
+}
+
+const P = (guide, rebirth = { count: 0 }) => ({ guide: { seen: [], pending: [], ...guide }, rebirth });
+const CLEAR = { context: 'floorClear' };
+const CTRL = { practice: false, comp: null };
+
+test('compDue: 클리어 팝업 + 열림 + 본 적·미룬 적 없음 + 팝업 없음 + 연습·경쟁 아님', () => {
+  assert.equal(compDue(P(), CTRL, CLEAR, true), true);
+  assert.equal(compDue(P(), CTRL, CLEAR, false), false, '서버 끊김 등으로 안 열림 = 대기');
+  assert.equal(compDue(P(), CTRL, CLEAR, true, true), false, '이야기·보상 팝업 뒤에');
+  assert.equal(compDue(P({ seen: ['comp'] }), CTRL, CLEAR, true), false);
+  assert.equal(compDue(P({ pending: ['comp'] }), CTRL, CLEAR, true), false, '미뤘으면 클리어 팝업에선 다시 안 뜸(마을에서)');
+  assert.equal(compDue(P(), { ...CTRL, practice: true }, CLEAR, true), false);
+  assert.equal(compDue(P(), { ...CTRL, comp: {} }, CLEAR, true), false);
+  assert.equal(compDue(P(), CTRL, { context: 'defeat' }, true), false);
+});
+
+test('rebirthDue: 보임 + 준비(core block null) + 0회 + 본 적·미룬 적 없음, 원격 끄기면 안 뜸', () => {
+  const on = { visible: true, ready: true };
+  assert.equal(rebirthDue(P(), CTRL, CLEAR, on), true);
+  assert.equal(rebirthDue(P(), CTRL, CLEAR, { ...on, visible: false }), false, '스위치 off·원격 끄기');
+  assert.equal(rebirthDue(P(), CTRL, CLEAR, { ...on, ready: false }), false, '아직 해금 층 전');
+  assert.equal(rebirthDue(P({}, { count: 1 }), CTRL, CLEAR, on), false);
+  assert.equal(rebirthDue(P({ pending: ['rebirth'] }), CTRL, CLEAR, on), false);
+  assert.equal(rebirthDue(P({ seen: ['rebirth'] }), CTRL, CLEAR, on), false);
+  assert.equal(rebirthDue(P(), CTRL, CLEAR, on, true), false, '보스 이야기·보상 팝업 뒤에');
+});
+
+test('comp: [마을로 가기] = 도착 이벤트 뒤 마을 파트, [나중에] = later, 미뤘던 건 villageFrom부터, 도전 불가면 closed', () => {
+  const open = { compClosed: () => false, compOpen: () => true };
+  assert.deepEqual(walk('comp', open), { ids: ['unlocked', 'arrive', 'play', 'rules', 'tries', 'go'], result: 'done' });
+  assert.deepEqual(walk('comp', open, { choice: 1 }), { ids: ['unlocked'], result: 'later' });
+  assert.deepEqual(walk('comp', open, { from: CFG.guides.comp.villageFrom }).ids, ['play', 'rules', 'tries', 'go']);
+  assert.deepEqual(walk('comp', { compClosed: () => true, compOpen: () => false }).ids, ['unlocked', 'arrive', 'play', 'rules', 'tries', 'closed']);
+  // 도착 전(문 페이드 중) 입력은 삼킨다
+  const g = new Guide(CFG, 'comp', open);
+  g.choose(0);
+  g.update(DELAY);
+  assert.equal(g.tapAt(true), 'block');
+});
+
+test('rebirth: 제단 -> [환생] -> 확인 팝업 줄 4개, [계속 오르기] = later; 특성 안내는 제단 팝업이 열려 있으면 제단 건너뜀', () => {
+  assert.deepEqual(walk('rebirth').ids, ['ready', 'arrive', 'altar', 'button', 'stones', 'reset', 'next', 'hold']);
+  assert.equal(walk('rebirth', {}, { choice: 1 }).result, 'later');
+  assert.deepEqual(walk('rebirth', {}, { from: CFG.guides.rebirth.villageFrom }).ids, ['altar', 'button', 'stones', 'reset', 'next', 'hold']);
+  assert.deepEqual(walk('rebirthPerks', { villagePrepOpen: () => true }).ids, ['button', 'stones', 'oath']);
+  assert.deepEqual(walk('rebirthPerks', { villagePrepOpen: () => false }).ids, ['altar', 'button', 'stones', 'oath']);
+});
+
+test('pendingVillageGuide: 미룬 경쟁은 열려 있을 때, 미룬 환생은 보일 때만(원격 끄기면 pending 그대로 대기)', () => {
+  const on = { compUnlocked: true, rebirthVisible: true };
+  assert.equal(pendingVillageGuide(P(), on), null);
+  assert.equal(pendingVillageGuide(P({ pending: ['comp'] }), on), 'comp');
+  assert.equal(pendingVillageGuide(P({ pending: ['comp'] }), { ...on, compUnlocked: false }), null);
+  assert.equal(pendingVillageGuide(P({ pending: ['rebirth'] }), on), 'rebirth');
+  assert.equal(pendingVillageGuide(P({ pending: ['rebirth'] }), { ...on, rebirthVisible: false }), null);
+  assert.equal(pendingVillageGuide(P({ pending: ['rebirth'] }, { count: 1 }), on), null, '그 사이 직접 환생함');
+});
+
+test('rebirthPerksDue: 1회 이상 + 안 봄 + 보임 + 마을에 팝업 없음 또는 제단 팝업만', () => {
+  const o = { visible: true, prepContext: null };
+  assert.equal(rebirthPerksDue(P({}, { count: 1 }), o), true);
+  assert.equal(rebirthPerksDue(P({}, { count: 1 }), { ...o, prepContext: 'village' }), true, '환생 직후 제단 팝업 그대로');
+  assert.equal(rebirthPerksDue(P({}, { count: 1 }), { ...o, prepContext: 'vault' }), false);
+  assert.equal(rebirthPerksDue(P({}, { count: 0 }), o), false);
+  assert.equal(rebirthPerksDue(P({ seen: ['rebirthPerks'] }, { count: 1 }), o), false);
+  assert.equal(rebirthPerksDue(P({}, { count: 1 }), { ...o, visible: false }), false, '원격 끄기');
+  assert.equal(rebirthPerksDue(P({}, { count: 1 }), { ...o, busy: true }), false);
+});
+
+test('빨간 점: 경쟁 = 열림 + (미룸 또는 판 안 해 봄), 제단 = 환생 미룸 + 보임', () => {
+  assert.equal(compBadge({ seen: [], pending: [] }, true), true, '열렸고 아직 경쟁 판 안 함');
+  assert.equal(compBadge({ seen: ['comp'], pending: [], compPlayed: true }, true), false, '첫 경쟁 판 뒤 꺼짐');
+  assert.equal(compBadge({ seen: [], pending: ['comp'], compPlayed: true }, true), true);
+  assert.equal(compBadge({ seen: [], pending: ['comp'] }, false), false, '안 열렸으면 없음');
+  assert.equal(altarBadge({ seen: [], pending: ['rebirth'] }, true), true);
+  assert.equal(altarBadge({ seen: ['rebirth'], pending: [] }, true), false, '확인 팝업을 열면 seen = 꺼짐');
+  assert.equal(altarBadge({ seen: [], pending: ['rebirth'] }, false), false, '원격 끄기');
+});
+
+test('rebirthGuideRect: 확인·특성 팝업 줄이 화면 rect, growth 1번은 환생 버튼 빼고 골드만', () => {
+  const c = layoutRebirth(360, 640, 'confirm');
+  for (const n of ['rbStones', 'rbReset', 'rbNext', 'rbOk']) assert.ok(rebirthGuideRect(c, n)?.width > 0, n);
+  assert.equal(rebirthGuideRect(c, 'rbHead'), null);
+  const p = layoutRebirth(360, 640, 'perks');
+  for (const n of ['rbHead', 'rbPerk0']) assert.ok(rebirthGuideRect(p, n)?.width > 0, n);
+  const L = layoutPrepPopup(360, 640, 'floorClear', 'statue', true);
+  const gold = L.goldChip;
+  assert.deepEqual(prepGuideRect(L, 'prepStatus'), { x: gold.x * L.scale, y: gold.y * L.scale, width: gold.width * L.scale, height: gold.height * L.scale });
+  assert.ok(prepGuideRect(L, 'prepRebirth'));
 });

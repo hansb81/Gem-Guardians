@@ -288,7 +288,7 @@ export class TutorialRenderer {
     const bodySize = 12;
     const lineH = 16;
     const extraH = o.extraH ?? 0;
-    const body = t(o.textKey);
+    const body = t(o.textKey, o.vars);
     ctx.font = getFontString(bodySize);
     const lines = wrapText(body, textW, (s) => textWidth(ctx, s));
     const bh = Math.max(18 * K + 8, 12 + lineH + 4 + lines.length * lineH + 12); // 안쪽 여백 + 제목 + 본문 줄 수
