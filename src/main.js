@@ -558,6 +558,7 @@ const GUIDE_CONDS = {
   compOpen: () => compStatus().open,
   villagePrepOpen: () => prep?.context === 'village',
   noServer: () => mainMenuScreen.serverInBuild === false, // requiresServer 스텝(서버 없는 빌드)
+  hasServer: () => mainMenuScreen.serverInBuild !== false, // 서버 없는 빌드 전용 스텝(menuTour normalLocal)
 };
 
 // from = 시작 스텝 id(미뤄 둔 가이드의 마을 파트).

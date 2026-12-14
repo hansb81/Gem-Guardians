@@ -733,6 +733,7 @@ export const ko = {
       ranking: { title: '랭킹', body: '가장 깊이 내려간 순위를 볼 수 있어요.' },
       play: { title: '출발!', body: '준비됐다면 플레이를 눌러 첫 전투를 시작해요.' },
       normal: { title: '일반 모드', body: '처음엔 일반 모드로! 경쟁 모드는 20층에 도달하면 열려요.' },
+      normalLocal: { title: '일반 모드', body: '처음엔 일반 모드로!' }, // 서버 없는 빌드(itch·스테이징) - 경쟁 모드 문구 없음
     },
     // 클리어 팝업 choice 버튼(docs/guide.md 4·5장)
     goVillage: '마을로 가기',

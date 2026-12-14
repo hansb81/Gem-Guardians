@@ -719,6 +719,7 @@ export const ja = {
       ranking: { title: 'Ranking', body: 'Rankings: see who has gone the deepest.' },
       play: { title: "Let's Go!", body: 'Ready? Tap Play to start your first battle.' },
       normal: { title: 'Normal Mode', body: 'Start with Normal mode. Competitive mode opens at floor 20.' },
+      normalLocal: { title: 'Normal Mode', body: 'Start with Normal mode.' },
     },
     // Clear-popup choice buttons (docs/guide.md ch.4-5)
     goVillage: 'Go to village',

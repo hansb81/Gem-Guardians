@@ -48,6 +48,7 @@ async function menuShots(browser, src) {
 }
 
 // 첫 방문 마을 가이드: 새 기기로 타이틀을 누르고 스텝마다 화면(PNG) -> 빈 곳을 눌러 다음(info). tap 스텝(플레이)에서 멈춰 같은 화면이 이어진다.
+// 끝에 플레이를 눌러 다음 스텝(일반 모드 비춤) 화면 = afterPlay.
 async function tourShots(browser, src, n = 9) {
   const ctx = await browser.newContext({ viewport: { width: 490, height: 840 } });
   await ctx.route(/supabase\.co/, (r) => r.abort());
@@ -63,8 +64,11 @@ async function tourShots(browser, src, n = 9) {
     shots.push(await page.screenshot());
     await canvas.click({ position: { x: 225, y: 790 } });
   }
+  await canvas.click({ position: { x: 225, y: 660 } }); // 플레이(구멍 안)
+  await page.waitForTimeout(2500);
+  const afterPlay = await page.screenshot();
   await ctx.close();
-  return shots;
+  return { shots, afterPlay };
 }
 
 // 새 기기(저장된 언어 없음)로 브라우저 언어만 바꿔 타이틀 화면(PNG).
@@ -215,10 +219,16 @@ try {
     };
     const itchTour = await tourShots(browser, 'http://127.0.0.1:8781/index.html');
     const webTour = await tourShots(browser, 'http://127.0.0.1:8783/index.html');
-    const wl = [await lit(webTour, webShots.menu, SLOTS.att), await lit(webTour, webShots.menu, CRYSTAL)];
-    const il = [await lit(itchTour, itchShots.menu, SLOTS.att), await lit(itchTour, itchShots.menu, CRYSTAL)];
+    const wl = [await lit(webTour.shots, webShots.menu, SLOTS.att), await lit(webTour.shots, webShots.menu, CRYSTAL)];
+    const il = [await lit(itchTour.shots, itchShots.menu, SLOTS.att), await lit(itchTour.shots, itchShots.menu, CRYSTAL)];
     check(wl.every((v) => v < 8), `웹 가이드는 왼쪽 열·랭킹 원석을 비춘다(차이 ${wl.map((v) => v.toFixed(1))})`);
     check(il.every((v) => v > 15), `itch 가이드는 왼쪽 열(숨긴 아이콘 자리)·랭킹 원석을 안 비춘다(차이 ${il.map((v) => v.toFixed(1))})`);
+    // 플레이 뒤 가이드(itch = normalLocal): 일반 모드 줄은 가이드 없는 모드 팝업과 같고(구멍), 카드 제목 줄은 어둡다.
+    const ITCH_CARD_Y = (960 - 230) / 2;
+    const normalLit = await d(itchTour.afterPlay, itchShots.mode, [110, ITCH_CARD_Y + 82, 320, 68]);
+    const titleDim = await d(itchTour.afterPlay, itchShots.mode, [110, ITCH_CARD_Y + 30, 320, 40]);
+    writeFileSync('dist-itch-guide-normal.png', itchTour.afterPlay);
+    check(normalLit < 8 && titleDim > 15, `itch 가이드: 플레이 뒤 일반 모드를 비춤(일반 줄 차이 ${normalLit.toFixed(1)}, 제목 줄 ${titleDim.toFixed(1)})`);
     check(same < 12 && compDiff > 10, `itch: 모드 팝업에 경쟁 줄 없음(카드가 한 줄 낮음 ${same.toFixed(1)}, 경쟁 자리 차이 ${compDiff.toFixed(1)})`);
   } finally {
     web?.close();

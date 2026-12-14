@@ -18,8 +18,8 @@ const RANKING = read('../config/ranking.json');
 const DELAY = CFG.inputDelayMs;
 
 test('menuTour: info 7개는 탭으로, 8번은 모드 팝업 이벤트, 9번은 게임 시작 이벤트로 끝(done)', () => {
-  const g = new Guide(CFG, 'menuTour');
-  assert.equal(g.steps.length, 9);
+  const g = new Guide(CFG, 'menuTour', { hasServer: () => true }); // 서버 있는 빌드 - normalLocal(서버 없는 빌드 전용)은 건너뜀
+  assert.equal(g.steps.length, 10);
   for (let i = 0; i < 7; i++) {
     assert.equal(g.step.type, 'info', g.step.id);
     g.update(DELAY);
@@ -296,10 +296,10 @@ test('rebirthGuideRect: 확인·특성 팝업 줄이 화면 rect, growth 1번은
 });
 
 // 서버 없는 빌드(itch·스테이징): requiresServer 스텝(출석·이벤트·우편, 랭킹, "경쟁은 20층") 건너뜀, 나머지 순서 그대로.
-test('menuTour: noServer면 requiresServer 스텝을 건너뛰고 play에서 끝난다, 서버 있으면 전부', () => {
+test('menuTour: noServer면 requiresServer 스텝을 건너뛰고 normalLocal(경쟁 문구 없음)로, 서버 있으면 원래 스텝 전부', () => {
   const real = JSON.parse(readFileSync(new URL('../config/guide.json', import.meta.url), 'utf8'));
   const walk = (noServer) => {
-    const g = new Guide(real, 'menuTour', { noServer: () => noServer });
+    const g = new Guide(real, 'menuTour', { noServer: () => noServer, hasServer: () => !noServer });
     const ids = [];
     for (let n = 0; !g.finished && n < 20; n++) {
       ids.push(g.step.id);
@@ -309,6 +309,10 @@ test('menuTour: noServer면 requiresServer 스텝을 건너뛰고 play에서 끝
     return [ids, g.result];
   };
   assert.deepEqual(walk(false), [['welcome', 'currency', 'daily', 'settings', 'altar', 'chest', 'ranking', 'play', 'normal'], 'done']);
-  assert.deepEqual(walk(true), [['welcome', 'currency', 'settings', 'altar', 'chest', 'play'], 'done']);
+  assert.deepEqual(walk(true), [['welcome', 'currency', 'settings', 'altar', 'chest', 'play', 'normalLocal'], 'done']);
+  const step = (id) => real.guides.menuTour.steps.find((s) => s.id === id);
+  const { id: _a, textKey: _b, requiresServer: _c, ...normal } = step('normal');
+  const { id: _d, textKey: _e, skipIf: _f, ...local } = step('normalLocal');
+  assert.deepEqual(local, normal); // 같은 자리·같은 동작, 문구만 다름
   assert.equal(real.guides.comp.requiresServer, true); // 경쟁 해금 안내는 main.js startGuide가 아예 안 연다
 });
