@@ -271,6 +271,16 @@ export const en = {
           "Score = waves reached x 1000 + kill points + a bonus for wall HP left when each wave passes. Your best run of the week goes on the ranking.",
           "You get 3 entries a day, refilled at midnight (KST). Starting a run uses one; leaving mid-run records your score so far. The ranking resets every Monday at 00:00 (KST).",
         ] },
+        // Rebirth numbers mirror config/rebirth.json - update together (checked by tests/guide.test.js).
+        { title: "Rebirth", feature: "rebirth", body: [
+          "Reach floor 500 or deeper in a run to Rebirth. Hold the [Rebirth] button above the Guardians tab at the village Altar. You can't Rebirth during battle.",
+          "Rebirth resets gold, guardian levels and gem skill levels. Diamonds, items, spirits, spirit stones, achievements and your best-floor record stay.",
+          "In return you get Rebirth Stones. They grow faster the deeper you go (10 at floor 500, 70 at 700, 219 at 999). If the run doesn't beat your record, you get only 30%.",
+          "Your next run starts about 70 floors below your best, not at floor 1, with the gold for those floors given up front. You can also choose to start from floor 1.",
+          "Spend stones on 5 permanent perks: Guardian's Oath (attack x1.1 per level, no cap), Golden Memory (gold), Path of Return (fewer floors to re-climb), Wall Blessing (wall HP) and Spirit Resonance (spirit effects).",
+          "Perks are never lost on Rebirth. They don't apply in Competitive mode, and the ranking keeps your all-time best floor.",
+          "From your second Rebirth on, you must reach your previous record in the run first.",
+        ] },
         { title: "Missions and Achievements", body: [
           "Tap the Missions button on the left of the main menu to see the Daily, Weekly and Achievements tabs.",
           "You get 4 daily missions every day, refreshed at 00:00. Each finished mission gives gold, and finishing all 4 opens the Daily Chest.",

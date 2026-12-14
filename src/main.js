@@ -139,6 +139,7 @@ const ranking = new RankingUi({
   },
 });
 mainMenuScreen.compStatus = () => compStatus();
+mainMenuScreen.helpFeatureOn = (f) => (f === 'rebirth' ? rebirthUi.visible() : true); // 도움말 환생 쪽은 환생이 보일 때만
 mainMenuScreen.crown = () => ranking.devCrown ?? ranking.crown;
 ranking.crownSheet = (metal) => mainMenuScreen.crownSheet(metal);
 if (DEV_ALLOWED) {

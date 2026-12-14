@@ -296,6 +296,7 @@ export class MainMenuScreen {
     this._transform = null; // 최근 draw()의 {offsetX, offsetY, k} - 포인터 판정에 그대로 쓴다.
     this._assets = null; // CanvasRenderer.assets(uiImages/uiManifest) - draw()마다 받는다.
 
+    this.helpFeatureOn = () => true; // main.js가 끼운다: 도움말 쪽 feature('rebirth') 켜짐 여부
     this.popup = null; // null | 'mode' | 'settings' | 'help' | 'about' | 'attendance' | 'event' | 'mail' | 'exit' | 'coupon' | 'saveConflict' (정비·보관함은 main.js의 정비 팝업)
     this.account = null; // main.js: { state(), cloud(), googleOn(), busy, msg, confirm } - 서버 켜짐 + caps.login 있을 때만
     this._googleG = null;
@@ -1962,10 +1963,16 @@ export class MainMenuScreen {
     this._drawButton(ctx, [cx + r[0], cy + r[1], r[2], r[3]], 'compLaunchOk', 'btn_primary', t('menu.compLaunch.ok'));
   }
 
+  // 도움말 쪽 목록 - feature가 달린 쪽(예: 'rebirth')은 helpFeatureOn(feature)이 true일 때만(그리기·이전/다음·쪽 번호 모두 이 목록 기준).
+  _helpPages() {
+    const pages = t('menu.help.pages');
+    return Array.isArray(pages) ? pages.filter((p) => !p.feature || this.helpFeatureOn(p.feature)) : [];
+  }
+
   _drawHelpPopup(ctx, card) {
     const [cx, cy, cw] = card;
-    const pages = t('menu.help.pages');
-    if (!Array.isArray(pages) || pages.length === 0) return;
+    const pages = this._helpPages();
+    if (pages.length === 0) return;
     this._helpPage = Math.min(this._helpPage, pages.length - 1);
     const page = pages[this._helpPage];
     this._text(ctx, page.title, cx + cw / 2, cy + HELP.headY, { size: 18, color: HUD_CONFIG.text.title, align: 'center' });
@@ -2304,8 +2311,7 @@ export class MainMenuScreen {
     if (this.popup === 'missions') return this.missions ? missionsPointerDown(this, x, y, this._msn) : null;
     if (this.popup === 'help') {
       const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
-      const pages = t('menu.help.pages');
-      const count = Array.isArray(pages) ? pages.length : 1;
+      const count = Math.max(1, this._helpPages().length);
       if (this._helpPage > 0 && pressButton(x, y, hit(HELP.prev))) {
         this._pressed = 'helpPrev';
         this._helpPage--;
