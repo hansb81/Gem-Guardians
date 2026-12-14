@@ -176,7 +176,7 @@ export function prepGuideRect(layout, name) {
   const st = layout.statue;
   const wrap = (a, b) => a && b && rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x + a.width, b.x + b.width) - Math.min(a.x, b.x), Math.max(a.y + a.height, b.y + b.height) - Math.min(a.y, b.y));
   const r = {
-    prepStatus: wrap(layout.status ?? layout.rebirth, layout.goldChip), // 상황 줄 + 골드
+    prepStatus: layout.status ? wrap(layout.status, layout.goldChip) : layout.goldChip, // 상황 줄 + 골드(잠긴 환생 버튼 자리면 골드만 - 신규 유저에게 '환생'이 강조되지 않게)
     prepStatues: st && wrap(st.rows[0].card, st.rows[4].card),
     prepUpgrade0: st?.rows[0].upgrade,
     prepAtk0: st?.rows[0].attack,
