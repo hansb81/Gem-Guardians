@@ -2,9 +2,11 @@
 // 화면(딤·구멍·말풍선·손가락)은 src/render/guideRenderer.js가 이 객체 상태만 읽어 그린다. 시간은 update(dtMs)로만 흐른다.
 // 끝나면 finished = true, result = 'done' | 'skip' | 'later' - 저장·지표는 main.js가 한다.
 export class Guide {
-  constructor(cfg, id) {
+  // conds = { 이름: () => bool } - 스텝 skipIf가 이 이름이면 들어갈 때 물어 true면 건너뛴다(skipN개, 기본 1).
+  constructor(cfg, id, conds = {}) {
     this.cfg = cfg;
     this.id = id;
+    this.conds = conds;
     this.steps = cfg.guides[id].steps;
     this.finished = false;
     this.result = null;
@@ -17,6 +19,7 @@ export class Guide {
   }
 
   _enter(i) {
+    for (let s = this.steps[i]; s?.skipIf && this.conds[s.skipIf]?.(); s = this.steps[i]) i += s.skipN ?? 1;
     this.index = i;
     this.stepMs = 0;
     this.textMs = 0;

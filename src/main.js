@@ -26,12 +26,13 @@ import { applyRebirthBalance } from './core/rebirth/rebirth.js';
 import { compLock } from './core/comp/endless.js';
 import { RankingUi } from './game/rankingUi.js';
 import { pressButton } from './render/uiKit.js';
-import { openPrepState, rememberTab, statueRowInfo, statueAllInfo, hitPrepPopup, stageFxOnUpgrade } from './render/ui/prepPopup.js';
+import { openPrepState, rememberTab, statueRowInfo, statueAllInfo, hitPrepPopup, stageFxOnUpgrade, prepGuideRect } from './render/ui/prepPopup.js';
 import { stageAttackMs } from './render/ui/stageGuardian.js';
 import { cycleFilter, resetFilter, dragList, scrollList } from './render/ui/spiritTab.js';
 import { Tutorial, shouldStartTutorial, completeTutorial } from './tutorial/tutorial.js';
 import { Guide } from './tutorial/guide.js';
-import { menuTourDue } from './game/guideTriggers.js';
+import { HUD_CONFIG } from './config/hud.js';
+import { menuTourDue, growthDue, prepTabAfterGuide } from './game/guideTriggers.js';
 import { resolveFloorSpawns } from './core/balance/floorGen.js';
 import { platform, DEV_MODE, DEV_ALLOWED, PLATFORM_ID } from './platform/index.js';
 import { restore, flushPendingPurchases, startPendingPurchases, collectGrants } from './shop/iap.js';
@@ -543,9 +544,22 @@ fetch('config/guide.json')
   .then((cfg) => (guideCfg = cfg))
   .catch((err) => console.error('가이드 설정 로드 실패 - 가이드 없이 진행:', err));
 
+// 스텝 skipIf 조건(config/guide.json).
+const GUIDE_CONDS = {
+  noGold: () => !statueRowInfo(controller.balance, playerState.towerLevel(0), playerState.gold).affordable,
+  spiritLocked: () => HUD_CONFIG.spiritTab.locked,
+  spiritOpen: () => !HUD_CONFIG.spiritTab.locked,
+};
+
 function startGuide(id) {
-  if (!guideCfg?.guides[id] || !playerState.guide) return;
-  guide = new Guide(guideCfg, id);
+  const g = playerState.guide;
+  if (!guideCfg?.guides[id] || !g) return;
+  guide = new Guide(guideCfg, id, GUIDE_CONDS);
+  // seenOnStart(growth) = 중간에 앱을 꺼도 다시 안 뜸 - 끝·건너뛰기는 지표만 다르다.
+  if (guideCfg.guides[id].seenOnStart && !g.seen.includes(id)) {
+    g.seen.push(id);
+    playerState.save();
+  }
   metrics.guide(id, 'start');
 }
 
@@ -559,6 +573,7 @@ function settleGuide() {
   else if (!g.seen.includes(id)) g.seen.push(id);
   playerState.save();
   metrics.guide(id, result);
+  prepLastTab = prepTabAfterGuide(id, prepLastTab);
   guide = null;
 }
 
@@ -568,7 +583,10 @@ function guideEvent(name) {
   settleGuide();
 }
 
-// 가이드 중 마을 탭: 건너뛰기 > choice 버튼 > guide.tapAt(구멍 안이면 원래 메뉴 입력으로 넘김).
+// 가이드 대상 rect - 마을 = 메뉴 화면, 전투(정비 팝업) = prepGuideRect.
+const guideRect = (name) => (scene === 'menu' ? mainMenuScreen.getGuideRect(name) : prepGuideRect(renderer.prepLayout, name));
+
+// 가이드 중 탭(마을·정비 팝업): 건너뛰기 > choice 버튼 > guide.tapAt(구멍 안이면 원래 입력으로 넘김).
 function handleGuidePointerDown(x, y) {
   const ui = renderer.guide.layout;
   if (pressButton(x, y, ui.skip)) guide.skip();
@@ -577,8 +595,11 @@ function handleGuidePointerDown(x, y) {
     if (i >= 0) guide.choose(i);
     else {
       const s = guide.step;
-      const inHole = [].concat(s?.target ?? []).some((name) => pointInRect(x, y, mainMenuScreen.getGuideRect(name)));
-      if (guide.tapAt(inHole, s?.textKey ? t(`guide.${s.textKey}.body`).length : 0) === 'pass') menuAction(mainMenuScreen.handlePointerDown(x, y));
+      const inHole = [].concat(s?.target ?? []).some((name) => { const r = guideRect(name); return r && pointInRect(x, y, r); });
+      if (guide.tapAt(inHole, s?.textKey ? t(`guide.${s.textKey}.body`).length : 0) === 'pass') {
+        if (scene === 'menu') menuAction(mainMenuScreen.handlePointerDown(x, y));
+        else handlePrepPointerDown(x, y);
+      }
     }
   }
   settleGuide();
@@ -1486,6 +1507,7 @@ function handlePrepPointerDown(x, y) {
       audio.play('ui_click');
       prep.tab = hit.tab;
       if (prep.context === 'floorClear' || prep.context === 'defeat') prepLastTab = rememberTab(prepLastTab, hit.tab);
+      guideEvent(`prepTab:${hit.tab}`);
       return;
     case 'action':
       audio.play('ui_click');
@@ -1495,12 +1517,15 @@ function handlePrepPointerDown(x, y) {
         keepBoardOnFloorChange = true;
         controller?.advanceFloor();
         CloudSave.flush('floor');
+        guideEvent('prepNext');
         // 인앱 리뷰는 여기서 부르지 않는다 - 보스 첫 클리어 뒤엔 지역 클리어 카드가 있어 메뉴 복귀 때 판정(docs/story.md).
       } else if (hit.action === 'retry') controller?.retryFloor();
       else startExitToMenu(); // 마을로 - 나가기와 같은 길(층을 되감고 메뉴로).
       return;
     case 'upgrade':
-      if (upgradeStatue(hit.index, false)) upgradeHold = { index: hit.index, nextMs: performance.now() + 300, intervalMs: 150 };
+      if (!upgradeStatue(hit.index, false)) return;
+      if (guide) guideEvent('statueUpgraded'); // 가이드 중엔 누름 반복 없이 1회
+      else upgradeHold = { index: hit.index, nextMs: performance.now() + 300, intervalMs: 150 };
       return;
     case 'max':
       upgradeStatue(hit.index, true);
@@ -1759,6 +1784,11 @@ canvas.addEventListener('pointerdown', (e) => {
 
   if (tutorialRunning()) {
     handleTutorialPointerDown(x, y);
+    return;
+  }
+
+  if (guide && prep) {
+    handleGuidePointerDown(x, y);
     return;
   }
 
@@ -2597,7 +2627,7 @@ function loop(now) {
     if (compBusy) renderer.drawBusyOverlay(now); // 경쟁 판 시작 응답 대기
     if (guide) {
       guide.update(rawDtMs);
-      renderer.drawGuide(guide, mainMenuScreen, now);
+      renderer.drawGuide(guide, guideRect, mainMenuScreen.getGuideRect('settings'), now);
     }
     drawFade(rawDtMs);
     requestAnimationFrame(loop);
@@ -2703,6 +2733,18 @@ function loop(now) {
     );
     if (!paused) drawPrep(now);
     renderer.drawMenuPopup(mainMenuScreen, now); // 뒤로가기 종료 확인(열려 있을 때만) + 전투 중 한 줄 알림.
+    // growth 가이드(docs/guide.md 3장) - 1층 첫 클리어 정비 팝업이 열린 다음 프레임, 석상 탭으로 시작. 팝업이 다른 길로 닫히면 끝.
+    if (!guide && guideCfg && growthDue(playerState, controller, prep, paused || rewardPopup.active || story.active || !!fade)) {
+      prep.tab = 'statue';
+      startGuide('growth');
+    } else if (guide && !prep) {
+      guide.skip();
+      settleGuide();
+    }
+    if (guide && !paused) {
+      guide.update(rawDtMs);
+      renderer.drawGuide(guide, guideRect, renderer.lastLayout?.pauseButton, now);
+    }
     if (tutorialRunning()) {
       renderer.drawTutorial(tutorial, now);
       tutorial.events.length = 0; // 이번 프레임에 그린 이벤트(손가락 강조) 소비.

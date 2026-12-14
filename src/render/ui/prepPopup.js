@@ -170,6 +170,25 @@ function layoutStatueTab(c) {
   return { rows, hint: rect(c.x, fy, half, FOOTER_H), total: rect(c.x + half, fy, c.width - half, FOOTER_H), all: rect(c.x, fy + FOOTER_H + gap, c.width, ALL_H) };
 }
 
+// 가이드 대상(docs/guide.md 3장) -> 화면 rect(basis x layout.scale). 지금 탭·상황에 없는 대상은 null.
+export function prepGuideRect(layout, name) {
+  if (!layout) return null;
+  const st = layout.statue;
+  const wrap = (a, b) => a && b && rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x + a.width, b.x + b.width) - Math.min(a.x, b.x), Math.max(a.y + a.height, b.y + b.height) - Math.min(a.y, b.y));
+  const r = {
+    prepStatus: wrap(layout.status ?? layout.rebirth, layout.goldChip), // 상황 줄 + 골드
+    prepStatues: st && wrap(st.rows[0].card, st.rows[4].card),
+    prepUpgrade0: st?.rows[0].upgrade,
+    prepAtk0: st?.rows[0].attack,
+    prepAll: st?.all,
+    prepTabSpirit: layout.tabs.spirit,
+    prepSpiritBody: layout.spirit ? layout.body : null,
+    prepNext: layout.actions.find((a) => a.kind === 'next')?.rect,
+  }[name];
+  const k = layout.scale;
+  return r ? rect(r.x * k, r.y * k, r.width * k, r.height * k) : null;
+}
+
 const inside = (x, y, r) => r && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
 
 // x, y = 캔버스 화면 좌표. 보관함 본문은 drawPrepPopup이 채운 layout.vaultHits(basis)로 판정한다.
