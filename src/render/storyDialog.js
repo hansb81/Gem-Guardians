@@ -85,7 +85,7 @@ export class StoryDialog {
 
     const skipAt = pause ?? { x: W - 44, y: 8, width: 36, height: 36 };
     this.skipRect = ui.layoutSkip(ctx, skipAt);
-    ui._drawSkipButton(ctx, this.skipRect);
+    ui.drawSkipButton(ctx, this.skipRect);
 
     const bx = 16;
     const bw = W - 32;

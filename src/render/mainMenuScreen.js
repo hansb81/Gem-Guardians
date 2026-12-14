@@ -296,6 +296,7 @@ export class MainMenuScreen {
     this._transform = null; // 최근 draw()의 {offsetX, offsetY, k} - 포인터 판정에 그대로 쓴다.
     this._assets = null; // CanvasRenderer.assets(uiImages/uiManifest) - draw()마다 받는다.
 
+    this.helpFeatureOn = () => true; // main.js가 끼운다: 도움말 쪽 feature('rebirth') 켜짐 여부
     this.popup = null; // null | 'mode' | 'settings' | 'help' | 'about' | 'attendance' | 'event' | 'mail' | 'exit' | 'coupon' | 'saveConflict' (정비·보관함은 main.js의 정비 팝업)
     this.account = null; // main.js: { state(), cloud(), googleOn(), busy, msg, confirm } - 서버 켜짐 + caps.login 있을 때만
     this._googleG = null;
@@ -1962,10 +1963,16 @@ export class MainMenuScreen {
     this._drawButton(ctx, [cx + r[0], cy + r[1], r[2], r[3]], 'compLaunchOk', 'btn_primary', t('menu.compLaunch.ok'));
   }
 
+  // 도움말 쪽 목록 - feature가 달린 쪽(예: 'rebirth')은 helpFeatureOn(feature)이 true일 때만(그리기·이전/다음·쪽 번호 모두 이 목록 기준).
+  _helpPages() {
+    const pages = t('menu.help.pages');
+    return Array.isArray(pages) ? pages.filter((p) => !p.feature || this.helpFeatureOn(p.feature)) : [];
+  }
+
   _drawHelpPopup(ctx, card) {
     const [cx, cy, cw] = card;
-    const pages = t('menu.help.pages');
-    if (!Array.isArray(pages) || pages.length === 0) return;
+    const pages = this._helpPages();
+    if (pages.length === 0) return;
     this._helpPage = Math.min(this._helpPage, pages.length - 1);
     const page = pages[this._helpPage];
     this._text(ctx, page.title, cx + cw / 2, cy + HELP.headY, { size: 18, color: HUD_CONFIG.text.title, align: 'center' });
@@ -2245,6 +2252,34 @@ export class MainMenuScreen {
     return null;
   }
 
+  // 가이드 대상(docs/guide.md 2장) -> 화면 rect(여러 조각이면 감싸는 rect). draw() 뒤에만 유효, 모르는 이름은 null.
+  getGuideRect(name) {
+    if (!this._transform) return null;
+    const L = this._layout();
+    const plate = ([x, y, w, h]) => [x - PLATE_GROW_X, y - PLATE_GROW_Y, w + PLATE_GROW_X * 2, h + PLATE_GROW_Y * 2];
+    const [mw, mh] = POPUP_SIZES.mode;
+    const mode = ([x, y, w, h]) => [(BASIS_W - mw) / 2 + x, (BASIS_H - mh) / 2 + y, w, h];
+    const parts = {
+      currencyBar: [L.currencyBar],
+      leftColumn: [L.attendance, L.event, L.mail, ...(this.missions ? [L.missions] : [])],
+      rightColumn: [L.settings, L.shop, ...(this.mine() ? [L.mine] : [])], // 광산이 잠겨 있어도 버튼이 보이면 포함
+      settings: [L.settings],
+      altar: [this._altar().hitArea_screenPx, plate(this._altar().plate_screenPx)],
+      chest: [this._chest().hitArea_screenPx, plate(this._chest().plate_screenPx)],
+      crystal: [this._crystal(), plate(RANKING_PLATE)],
+      playButton: [L.playButton],
+      modeNormal: [mode(MODE.normal)],
+      modeComp: [mode(MODE.competitive)],
+      modeCard: [mode([0, -24, mw, mh + 24])], // 모드 팝업 카드 + 윗변에 걸친 문장(48x48 반)
+    }[name];
+    if (!parts) return null;
+    const x0 = Math.min(...parts.map((r) => r[0]));
+    const y0 = Math.min(...parts.map((r) => r[1]));
+    const x1 = Math.max(...parts.map((r) => r[0] + r[2]));
+    const y1 = Math.max(...parts.map((r) => r[1] + r[3]));
+    return this._toScreen([x0, y0, x1 - x0, y1 - y0]);
+  }
+
   // 뒤로가기(main.js 핸들러 스택): 열린 팝업을 X와 같은 규칙으로 닫는다. 닫았으면 true.
   closePopup() {
     if (!this.popup) return false;
@@ -2277,8 +2312,7 @@ export class MainMenuScreen {
     if (this.popup === 'missions') return this.missions ? missionsPointerDown(this, x, y, this._msn) : null;
     if (this.popup === 'help') {
       const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
-      const pages = t('menu.help.pages');
-      const count = Array.isArray(pages) ? pages.length : 1;
+      const count = Math.max(1, this._helpPages().length);
       if (this._helpPage > 0 && pressButton(x, y, hit(HELP.prev))) {
         this._pressed = 'helpPrev';
         this._helpPage--;
