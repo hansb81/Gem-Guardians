@@ -277,7 +277,7 @@ export class TutorialRenderer {
   }
 
   // 봉인의 정령 말풍선(튜토리얼·가이드 공용). o = { titleKey, textKey, shown(보일 글자 수, Infinity = 전부), next(다 보이면 next_tri),
-  // arrow(대상 옆 화살표 자리만큼 띄움), top(고정 y, null이면 구멍 위/아래 자동), extraH(말풍선 아래 버튼 칸 - 화면 안에 같이 넣는다) }.
+  // arrow(대상 옆 화살표 자리만큼 띄움), top(고정 y) | bottom(말풍선 아래끝 y) - 둘 다 없으면 구멍 위/아래 자동, extraH(말풍선 아래 버튼 칸 - 화면 안에 같이 넣는다) }.
   // 반환 = 말풍선 rect.
   drawBubble(ctx, W, H, o, holes, now) {
     const meta = this._meta('guide_box.png');
@@ -295,6 +295,7 @@ export class TutorialRenderer {
 
     let by;
     if (o.top != null) by = o.top;
+    else if (o.bottom != null) by = o.bottom - bh - extraH;
     else if (holes.length === 0) by = H / 2 - (bh + extraH) / 2;
     else {
       const top = Math.min(...holes.map((h) => h.y));

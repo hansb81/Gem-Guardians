@@ -2270,6 +2270,7 @@ export class MainMenuScreen {
       playButton: [L.playButton],
       modeNormal: [mode(MODE.normal)],
       modeComp: [mode(MODE.competitive)],
+      modeCard: [mode([0, -24, mw, mh + 24])], // 모드 팝업 카드 + 윗변에 걸친 문장(48x48 반)
     }[name];
     if (!parts) return null;
     const x0 = Math.min(...parts.map((r) => r[0]));

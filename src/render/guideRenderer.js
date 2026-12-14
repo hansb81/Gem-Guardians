@@ -44,6 +44,7 @@ export class GuideRenderer {
     art.drawDim(ctx, holes, now);
     if (s.arrow) art.drawArrow(ctx, holes[0], H, now);
     const choice = s.type === 'choice';
+    const above = s.above ? rectOf(s.above) : null;
     const bubble = art.drawBubble(ctx, W, H, {
       titleKey: `guide.${s.textKey}.title`,
       textKey: `guide.${s.textKey}.body`,
@@ -51,6 +52,7 @@ export class GuideRenderer {
       next: s.type === 'info',
       arrow: !!s.arrow,
       top: null,
+      bottom: above ? above.y - 8 : null, // 스텝 above = 이 대상 위에 말풍선(예: 모드 팝업 카드 위)
       extraH: choice ? BTN_H + 8 : 0,
     }, holes, now);
     if (choice) this.layout.choices = this._drawChoices(ctx, assets, s.choices, bubble);
