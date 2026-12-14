@@ -32,7 +32,7 @@ test('일일 4개·풀 12개, 요일 아이템 7개, 주간 5개, 보상 아이�
 
 // ---------- B단계: 앱 로직(src/core/missions, src/game/missions.js) ----------
 import {
-  pickDaily, pickWeekly, rollMissions, isoWeekOf, normalizeMissions, normalizeAch, emptyAch, achStats, claimableAch, noDmgCounts, countCompWeek,
+  pickDaily, pickWeekly, rollMissions, isoWeekOf, normalizeMissions, normalizeAch, emptyAch, achStats, claimableAch, noDmgCounts, countCompWeek, claimLocal,
 } from '../src/core/missions/missions.js';
 import { createMissions } from '../src/game/missions.js';
 import { Inventory } from '../src/game/inventory.js';
@@ -99,7 +99,7 @@ test('날짜 넘김: 같은 날은 진행 유지, 날이 바뀌면 새로 고르
 });
 
 // 가짜 플레이어 + createMissions. now = 2026-12-03 12:00 KST.
-function setup({ bestFloor = 1, call = async () => ({ ok: false, reason: 'offline' }), online = true, practice = false } = {}) {
+function setup({ bestFloor = 1, call = async () => ({ ok: false, reason: 'offline' }), online = true, practice = false, local = false } = {}) {
   const data = defaultInv();
   data.items = { hammer: 3 };
   data.loadout.hotbar = ['hammer', null, null, null];
@@ -112,11 +112,12 @@ function setup({ bestFloor = 1, call = async () => ({ ok: false, reason: 'offlin
   const calls = [];
   const mt = createMissions();
   let mx = null;
+  const clock = { t: Date.parse('2026-12-03T03:00:00Z') };
   mt.init(cfg, {
-    player, now: () => Date.parse('2026-12-03T03:00:00Z'), floorGold: () => 100, compOpen: () => false,
+    player, local, now: () => clock.t, floorGold: () => 100, compOpen: () => false,
     call: async (n, b) => (calls.push([n, b]), call(n, b)), online: () => online, practice: () => practice, metrics: (n, c) => (mx = [n, c]),
   });
-  return { mt, player, wallet, calls, metrics: () => mx };
+  return { mt, player, wallet, calls, clock, metrics: () => mx };
 }
 
 test('카운터: 특수 잼 4종(부스터·무지개 아이템으로 놓은 것 제외), 조합 10종 각각, 연쇄, 처치·보스, 같은 효과는 한 번만', () => {
@@ -391,4 +392,71 @@ test('완료 띠: 2.2초씩 차례로, 다른 띠가 떠 있으면 시작 안 �
   assert.equal(b._cur.text, 'b');
   b.draw(ctx, rect, 4600, false, null);
   assert.equal(b.active, false);
+});
+
+// ---------- 서버 없는 빌드(itch·스테이징): 상자·업적을 기기에서(claimLocal = SQL mission_claim과 같은 판정) ----------
+// 케이스는 server/supabase/tests/missions_test.ts를 따라 한다(서버의 '지급 확인 전 다시 granted'·밴·옛 빌드는 기기엔 없다).
+test('claimLocal = 서버 판정: 일일 오늘만·보상은 요일 아이템 + 정령석, 이미 받음 = already', () => {
+  const none = () => false;
+  const TODAY = '2026-12-03';
+  for (const k of ['2026-12-02', '2026-12-04', '2026-1-1', 'x']) assert.deepEqual(claimLocal(cfg, 'daily', k, { today: TODAY, claimed: none }).rejected, [{ key: k, reason: 'badKey' }]);
+  const r = claimLocal(cfg, 'daily', TODAY, { today: TODAY, claimed: none });
+  assert.deepEqual(r.granted, [{ txId: `msn:d:${TODAY}`, bundle: { spiritStones: cfg.daily.chest.spiritStones, items: cfg.daily.chest.itemsByIsoDay[3] } }]); // 12-03 = 목(3)
+  assert.deepEqual(claimLocal(cfg, 'daily', TODAY, { today: TODAY, claimed: (tx) => tx === `msn:d:${TODAY}` }).rejected, [{ key: TODAY, reason: 'already' }]);
+});
+
+test('claimLocal = 서버 판정: 주간 일요일 = 그 주, 월요일 = 다음 주(KST 날짜 기준)', () => {
+  const none = () => false;
+  assert.deepEqual(claimLocal(cfg, 'weekly', '2026-W50', { today: '2026-12-06', claimed: none }).rejected, [{ key: '2026-W50', reason: 'badKey' }]);
+  assert.deepEqual(claimLocal(cfg, 'weekly', '2026-W49', { today: '2026-12-06', claimed: none }).granted, [{ txId: 'msn:w:2026-W49', bundle: cfg.weekly.chest }]);
+  assert.deepEqual(claimLocal(cfg, 'weekly', '2026-W49', { today: '2026-12-07', claimed: none }).rejected[0].reason, 'badKey');
+  assert.equal(claimLocal(cfg, 'daily', '2026-12-07', { today: '2026-12-06', claimed: none }).rejected[0].reason, 'badKey');
+});
+
+test('claimLocal = 서버 판정: 업적 여러 개, 목록 안 중복·받은 것 = already, 층 업적은 bestFloor, 모르는 id, 잘못된 요청', () => {
+  const r = claimLocal(cfg, 'ach', ['floor_10', 'floor_30', 'floor_50', 'boss_5', 'combo_all', 'nope', 'floor_10'], { today: '2026-12-03', bestFloor: 35, claimed: () => false });
+  assert.deepEqual(r.granted.map((g) => g.txId), ['ach:floor_10', 'ach:floor_30', 'ach:boss_5', 'ach:combo_all']);
+  assert.deepEqual(r.granted[0].bundle, { diamonds: 10 });
+  assert.deepEqual(r.rejected, [{ key: 'floor_50', reason: 'floor' }, { key: 'nope', reason: 'unknown' }, { key: 'floor_10', reason: 'already' }]);
+  assert.deepEqual(claimLocal(cfg, 'ach', ['floor_10'], { today: '2026-12-03', bestFloor: null, claimed: () => false }).rejected, [{ key: 'floor_10', reason: 'floor' }]);
+  const ids = cfg.achievements.flatMap((l) => l.steps.map((s) => s.id));
+  const many = Array.from({ length: 71 }, (_, i) => ids[i % ids.length]);
+  for (const [kind, key] of [['ach', many], ['ach', []], ['ach', [1]], ['ach', 'floor_10'], ['daily', ['2026-12-03']], ['x', '2026-12-03'], ['daily', null]]) {
+    assert.equal(claimLocal(cfg, kind, key, { today: '2026-12-03', claimed: () => false }).reason, 'badRequest', `${kind} ${JSON.stringify(key)?.slice(0, 30)}`);
+  }
+});
+
+test('서버 없는 빌드: 상자 기기 수령 -> 다시 못 받음(새로 읽어도) -> 다음 날 새 상자, 업적 단계 수령, 서버는 안 부른다', async () => {
+  const { mt, player, calls, clock } = setup({ local: true, online: false, bestFloor: 12 });
+  for (const e of player.missions.d) e.prog = e.target;
+  assert.equal(mt.view().online, true); // '연결 필요' 버튼 없음
+  const r = await mt.claimServer('daily');
+  assert.equal(r.ok, true);
+  assert.equal(player.inventory.count('hammer'), 3 + (cfg.daily.chest.itemsByIsoDay[3].hammer ?? 0));
+  assert.equal(player.missions.dChest, true);
+  assert.equal(player.ach.n.dChests, 1);
+  assert.equal((await mt.claimServer('daily')).reason, 'notReady');
+  // 세이브를 다시 읽어도(JSON 왕복) 오늘 상자는 받은 것
+  player.missions = normalizeMissions(JSON.parse(JSON.stringify(player.missions)));
+  for (const e of player.missions.d) e.prog = e.target;
+  assert.equal((await mt.claimServer('daily')).reason, 'notReady');
+  // 상자 표시만 지워 판정까지 가도 기록(같은 날 dChest)이 막는다 - 서버 already와 같은 자리
+  assert.deepEqual(claimLocal(cfg, 'daily', player.missions.day, { today: player.missions.day, claimed: () => true }).rejected[0].reason, 'already');
+  // 다음 날(KST): 새 임무·새 상자
+  clock.t += 86400e3;
+  mt.sync();
+  assert.equal(player.missions.day, '2026-12-04');
+  assert.equal(player.missions.dChest, false);
+  for (const e of player.missions.d) e.prog = e.target;
+  assert.equal((await mt.claimServer('daily')).ok, true);
+  assert.equal(player.ach.n.dChests, 2);
+  // 업적: 깬 최고 층 11 -> floor_10만, 두 번째는 받을 것 없음
+  const before = player.inventory.data.grantedTx.length;
+  const a = await mt.claimServer('ach', ['floor_10', 'floor_20']);
+  assert.equal(a.ok, true);
+  assert.deepEqual(player.ach.got, ['floor_10']);
+  assert.deepEqual(a.rejected, [{ key: 'floor_20', reason: 'floor' }]);
+  assert.ok(player.inventory.data.grantedTx.length > before);
+  assert.equal((await mt.claimServer('ach', ['floor_10'])).rejected[0].reason, 'already');
+  assert.deepEqual(calls.filter(([n]) => n === 'mission-claim' || n === 'claims-granted'), []);
 });

@@ -47,8 +47,39 @@ async function menuShots(browser, src) {
   return { menu, mode };
 }
 
+// 첫 방문 마을 가이드: 새 기기로 타이틀을 누르고 스텝마다 화면(PNG) -> 빈 곳을 눌러 다음(info). tap 스텝(플레이)에서 멈춰 같은 화면이 이어진다.
+async function tourShots(browser, src, n = 9) {
+  const ctx = await browser.newContext({ viewport: { width: 490, height: 840 } });
+  await ctx.route(/supabase\.co/, (r) => r.abort());
+  const page = await ctx.newPage();
+  await page.goto(`${URL_}?src=${encodeURIComponent(src)}`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2000);
+  const canvas = page.frameLocator('#game').locator('canvas');
+  await canvas.click({ position: { x: 225, y: 400 } });
+  await page.waitForTimeout(4000);
+  const shots = [];
+  for (let i = 0; i < n; i++) {
+    await page.waitForTimeout(2500); // 글자 타이핑이 끝난 뒤(누르면 다음 스텝)
+    shots.push(await page.screenshot());
+    await canvas.click({ position: { x: 225, y: 790 } });
+  }
+  await ctx.close();
+  return shots;
+}
+
+// 새 기기(저장된 언어 없음)로 브라우저 언어만 바꿔 타이틀 화면(PNG).
+async function titleShot(browser, locale) {
+  const ctx = await browser.newContext({ viewport: { width: 490, height: 840 }, locale });
+  const page = await ctx.newPage();
+  await page.goto(URL_, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+  const png = await page.screenshot();
+  await ctx.close();
+  return png;
+}
+
 // 두 PNG의 basis(540x960) 사각형끼리 평균 픽셀 차이(0~255) - 브라우저 canvas로 디코드(의존성 없음).
-async function diffRegion(browser, a, b, ra, rb) {
+async function diffRegion(browser, a, b, ra, rb = ra) {
   const page = await browser.newPage();
   const toPage = ([x, y, w, h]) => [20 + x * 450 / 540, 20 + y * 800 / 960, w * 450 / 540, h * 800 / 960]; // iframe 위치 20,20
   const v = await page.evaluate(async ({ a, b, ra, rb }) => {
@@ -137,6 +168,22 @@ try {
   const other = reqs.filter((u) => u.startsWith('http://127.0.0.1:8781/') && !/\/(packs\/|_app\/|index\.html$|$)/.test(u));
   check(other.length === 0, `게임 origin 요청은 index·_app·packs만 (${other.slice(0, 3).join(' ')})`);
 
+  // ---- 언어 기본값: 저장된 언어가 없으면 브라우저 언어(ko면 ko), 그 밖은 en(ja는 숨김이라 en) ----
+  // 부제 줄(en "The Forgotten Shrine" / ko "잊혀진 지하 신단")을 비교한다. "TAP TO START"는 깜빡여서 안 쓴다. en 두 번 = 기준값.
+  const TITLE_TEXT = [60, 262, 420, 32];
+  const t = {};
+  for (const l of ['en-US', 'ko-KR', 'ja-JP', 'fr-FR']) t[l] = await titleShot(browser, l);
+  const base = await titleShot(browser, 'en-US');
+  const diffT = (a, b) => diffRegion(browser, a, b, TITLE_TEXT);
+  const noise = await diffT(t['en-US'], base);
+  const ko = await diffT(t['ko-KR'], t['en-US']);
+  check(ko > noise + 5, `ko 브라우저 = 한국어 타이틀, en과 다름(차이 ${ko.toFixed(1)}, 기준 ${noise.toFixed(1)})`);
+  for (const l of ['ja-JP', 'fr-FR']) {
+    const v = await diffT(t[l], t['en-US']);
+    check(v <= noise + 2, `${l} 브라우저 = 영어 타이틀(en과 차이 ${v.toFixed(1)})`);
+  }
+  writeFileSync('dist-itch-title-en.png', t['en-US']);
+
   // ---- 서버 없는 빌드 메뉴(itch) vs 웹 빌드 ----
   const webDir = mkdtempSync(join(tmpdir(), 'gg-web-'));
   let web = null;
@@ -159,6 +206,19 @@ try {
     const NORMAL = [70 + 40, (960 - 330) / 2 + 82, 320, 68];
     const same = await d(itchShots.mode, webShots.mode, [NORMAL[0], NORMAL[1] + 50, 320, 68], NORMAL);
     const compDiff = await d(itchShots.mode, webShots.mode, COMP);
+    // 가이드: 구멍(밝은 곳)이 된 칸은 가이드 없는 메뉴 화면과 같다. 웹은 왼쪽 열·원석을 한 번씩 비추고, itch는 둘 다 안 비춘다.
+    const CRYSTAL = [204, 270, 132, 234];
+    const lit = async (shots, ref, r) => {
+      let min = Infinity;
+      for (const sh of shots) min = Math.min(min, await d(sh, ref, r));
+      return min;
+    };
+    const itchTour = await tourShots(browser, 'http://127.0.0.1:8781/index.html');
+    const webTour = await tourShots(browser, 'http://127.0.0.1:8783/index.html');
+    const wl = [await lit(webTour, webShots.menu, SLOTS.att), await lit(webTour, webShots.menu, CRYSTAL)];
+    const il = [await lit(itchTour, itchShots.menu, SLOTS.att), await lit(itchTour, itchShots.menu, CRYSTAL)];
+    check(wl.every((v) => v < 8), `웹 가이드는 왼쪽 열·랭킹 원석을 비춘다(차이 ${wl.map((v) => v.toFixed(1))})`);
+    check(il.every((v) => v > 15), `itch 가이드는 왼쪽 열(숨긴 아이콘 자리)·랭킹 원석을 안 비춘다(차이 ${il.map((v) => v.toFixed(1))})`);
     check(same < 12 && compDiff > 10, `itch: 모드 팝업에 경쟁 줄 없음(카드가 한 줄 낮음 ${same.toFixed(1)}, 경쟁 자리 차이 ${compDiff.toFixed(1)})`);
   } finally {
     web?.close();

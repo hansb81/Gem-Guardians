@@ -89,8 +89,13 @@
 - 기준: `serverAvailableInBuild(config)`(src/game/serverUi.js) = server.json `enabled:false` **이고** url 비어 있음일 때만 false → itch·스테이징. 서버가 있는 빌드의 일시 오프라인·서버 오류는 지금 동작 그대로. setupServer가 `menu.serverInBuild`로 넘긴다.
 - false면: 메인 메뉴 왼쪽 열 출석·이벤트·우편 아이콘 없음(임무가 맨 위 칸으로), 모드 팝업 경쟁 줄 없음(카드가 한 줄 낮음), 랭킹 원석은 장식 그대로 + 누르면 토스트 `menu.rankingAppOnly`("랭킹은 앱·웹 버전에서 열려요").
 - 쿠폰 버튼: 원래 `server.coupon`이 있을 때만 그림 → 서버 없으면 이미 안 보임.
-- 임무: 임무 하나하나의 골드는 기기에서 받음(동작함). **일일·주간 상자와 업적은 서버 `mission-claim`이 필요해 itch에서는 못 받는다**(오프라인 응답). 결정 필요.
-- 첫 방문 마을 가이드 문구(menuTour.daily·ranking·normal)는 출석·이벤트·우편, 랭킹, "경쟁 모드는 20층" 이야기를 그대로 한다. 서버 없는 빌드용 문구·건너뛰기 결정 필요.
+- 임무 상자·업적 = 기기에서 받기(2026-12-14): `claimLocal`(src/core/missions/missions.js)이 SQL `mission_claim`과 같은 판정 - 일일 키 = 오늘(KST), 주간 키 = 이번 ISO 주(isoWeekOf), 보상 = config/missions.json(일일 = 정령석 + 요일 아이템, 주간 = weekly.chest, 업적 = 단계 bundle), 층 업적은 깬 최고 층, 목록 안 중복·이미 받음 = already, 70개 초과·잘못된 모양 = badRequest. 밴·옛 빌드 판정은 서버에만. "이미 받음" 기록 = 세이브(오늘 `missions.dChest`·이번 주 `wChest` - 날짜·주가 바뀌면 sync가 내림, 업적 `ach.got`), 지급 = 기존 `inventory.grant(txId)`. missions env `local`(main.js `!serverAvailableInBuild`)일 때만 - 웹·앱은 서버 그대로. 팝업의 '연결 필요' 버튼도 안 뜬다. 테스트 = tests/missions.test.js(server/supabase/tests/missions_test.ts 케이스를 따라 함 + 수령 → 재수령 불가 → 다음 날 새 상자 → 업적).
+- 첫 방문 가이드(2026-12-14): config/guide.json 스텝 `requiresServer: true` = menuTour의 daily(출석·이벤트·우편), ranking, normal("경쟁 모드는 20층" 문구가 있는 일반 모드 탭) → 서버 없는 빌드(GUIDE_CONDS.noServer)면 건너뜀. 순서 = 환영 → 재화 → 설정·상점 → 제단 → 보관함 → 플레이(여기서 끝, 일반 모드는 손가락 없이 직접 누름). 가이드 `comp`(20층 경쟁 해금)는 `requiresServer`라 startGuide가 아예 안 연다. 단계 번호는 화면에 안 나와 건너뛰어도 빈 번호 없음.
+- 스테이징(npm run build:staging) 화면 확인(2026-12-14): 가이드 스텝·메뉴 왼쪽 열(임무만)·모드 팝업(일반만) itch와 같음, 페이지 에러·supabase 요청 0.
+
+### 언어 기본값 (확인만, 2026-12-14)
+- 저장된 언어가 없으면 main.js가 `deviceLocale(platform.locales ?? navigator.languages)` - itch 어댑터는 locales null이라 브라우저 언어. 목록 **순서대로** 처음 나오는 지원 언어(ja는 숨김이라 건너뜀), 없으면 en. 그래서 ['en-US','ko-KR']처럼 영어가 먼저면 en(요청 문구 "ko가 있으면 ko"와 이 경우만 다름, 모든 빌드 공용 함수라 안 바꿈).
+- test:itch: en-US·ja-JP·fr-FR = 영어 부제, ko-KR = 한국어 부제.
 - 로케일 버그(모든 빌드): 서버 꺼짐일 때 출석·우편 팝업 본문 `menu.attendance.body`·`menu.mail.body`가 2026-11-26(d0fa38b)에 자리표시 문구("콘텐츠 자리")를 지우면서 같이 빠졌다 - 조합 키(`` t(`menu.${popup}.body`) ``)라 검사에 안 걸렸다. "서버에 연결되면 확인할 수 있어요"로 채움. tests/locales.test.js에 "코드에서 부르는 t() 키가 ko·en에 있다" 검사 추가 - 이것으로 광산·상점 광고 실패 토스트의 `battle.lose.adFail`(실제 키 `popup.lose.adFail`)도 찾아 고침.
 
 ### 그 밖에 확인한 것

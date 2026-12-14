@@ -162,6 +162,45 @@ export function stepReached(stats, line, step) {
   return typeof step.target === 'string' ? Array.isArray(v) && v.includes(step.target) : (v ?? 0) >= step.target;
 }
 
+// 서버 없는 빌드의 상자·업적 받기 = SQL mission_claim(server/supabase/migrations/20261205000000_missions.sql)과 같은 판정을 기기에서.
+// 결과 모양도 같다: { ok, granted:[{txId, bundle}], rejected:[{key, reason}] } | { ok:false, reason:'badRequest' }.
+// today = KST 'YYYY-MM-DD'(주 = isoWeekOf(today)), bestFloor = 서버 players.best_floor 자리, claimed(txId) = 이미 받음(세이브 기록).
+// 밴·옛 빌드(updateRequired)는 서버에만 있다. 서버를 고치면 여기도 같이(tests/missions.test.js가 서버 테스트 케이스를 따라 한다).
+export function claimLocal(cfg, kind, key, { today, bestFloor = 0, claimed }) {
+  let keys;
+  if ((kind === 'daily' || kind === 'weekly') && typeof key === 'string') keys = [key];
+  else if (kind === 'ach' && Array.isArray(key) && key.length >= 1 && key.length <= 70 && key.every((k) => typeof k === 'string')) keys = key;
+  else return { ok: false, reason: 'badRequest' };
+  const granted = [];
+  const rejected = [];
+  const seen = new Set();
+  for (const k of keys) {
+    let txId;
+    let bundle;
+    if (kind === 'daily') {
+      if (k !== today) { rejected.push({ key: k, reason: 'badKey' }); continue; }
+      txId = `msn:d:${k}`;
+      const dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7; // isodow - 1
+      bundle = { spiritStones: cfg.daily.chest.spiritStones, items: cfg.daily.chest.itemsByIsoDay[dow] };
+    } else if (kind === 'weekly') {
+      if (k !== isoWeekOf(today)) { rejected.push({ key: k, reason: 'badKey' }); continue; }
+      txId = `msn:w:${k}`;
+      bundle = cfg.weekly.chest;
+    } else {
+      const line = cfg.achievements.find((l) => l.steps.some((st) => st.id === k));
+      const step = line?.steps.find((st) => st.id === k);
+      if (!step) { rejected.push({ key: k, reason: 'unknown' }); continue; }
+      if (line.branch === 'floor' && step.target > (bestFloor ?? 0)) { rejected.push({ key: k, reason: 'floor' }); continue; }
+      txId = `ach:${k}`;
+      bundle = step.bundle;
+    }
+    if (seen.has(txId) || claimed(txId)) { rejected.push({ key: k, reason: 'already' }); continue; }
+    seen.add(txId);
+    granted.push({ txId, bundle });
+  }
+  return { ok: true, granted, rejected };
+}
+
 // 받을 수 있는 업적 id 전부(이뤘고 안 받음) - [모두 받기]가 그대로 보낸다. 한 줄에 여러 단계도(소급).
 export function claimableAch(cfg, ach, stats) {
   const out = [];

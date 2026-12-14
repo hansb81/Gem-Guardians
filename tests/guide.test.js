@@ -294,3 +294,21 @@ test('rebirthGuideRect: 확인·특성 팝업 줄이 화면 rect, growth 1번은
   assert.deepEqual(prepGuideRect(L, 'prepStatus'), { x: gold.x * L.scale, y: gold.y * L.scale, width: gold.width * L.scale, height: gold.height * L.scale });
   assert.ok(prepGuideRect(L, 'prepRebirth'));
 });
+
+// 서버 없는 빌드(itch·스테이징): requiresServer 스텝(출석·이벤트·우편, 랭킹, "경쟁은 20층") 건너뜀, 나머지 순서 그대로.
+test('menuTour: noServer면 requiresServer 스텝을 건너뛰고 play에서 끝난다, 서버 있으면 전부', () => {
+  const real = JSON.parse(readFileSync(new URL('../config/guide.json', import.meta.url), 'utf8'));
+  const walk = (noServer) => {
+    const g = new Guide(real, 'menuTour', { noServer: () => noServer });
+    const ids = [];
+    for (let n = 0; !g.finished && n < 20; n++) {
+      ids.push(g.step.id);
+      if (g.step.type === 'info') g._enter(g.index + 1);
+      else g.onEvent(g.step.event);
+    }
+    return [ids, g.result];
+  };
+  assert.deepEqual(walk(false), [['welcome', 'currency', 'daily', 'settings', 'altar', 'chest', 'ranking', 'play', 'normal'], 'done']);
+  assert.deepEqual(walk(true), [['welcome', 'currency', 'settings', 'altar', 'chest', 'play'], 'done']);
+  assert.equal(real.guides.comp.requiresServer, true); // 경쟁 해금 안내는 main.js startGuide가 아예 안 연다
+});

@@ -41,7 +41,7 @@ import { restore, flushPendingPurchases, startPendingPurchases, collectGrants } 
 import { storage } from './platform/storage.js';
 import { guardianFxSetting, lookGrade, fxTier } from './render/guardianFx.js';
 import { UpgradeSfx, BULK_STAGGER_MS } from './audio/upgradeSfx.js';
-import { loadServerConfig, setupServer, autoOpenAttendance, autoOpenEvent, autoPopupsDone } from './game/serverUi.js';
+import { loadServerConfig, setupServer, autoOpenAttendance, autoOpenEvent, autoPopupsDone, serverAvailableInBuild } from './game/serverUi.js';
 import { titleLoginMode, linkFromTitle } from './game/titleLogin.js';
 import { showRewarded } from './game/ads.js';
 import { continueOptions, recordUse } from './game/adContinue.js';
@@ -557,12 +557,14 @@ const GUIDE_CONDS = {
   compClosed: () => !compStatus().open,
   compOpen: () => compStatus().open,
   villagePrepOpen: () => prep?.context === 'village',
+  noServer: () => mainMenuScreen.serverInBuild === false, // requiresServer 스텝(서버 없는 빌드)
 };
 
 // from = 시작 스텝 id(미뤄 둔 가이드의 마을 파트).
 function startGuide(id, from = null) {
   const g = playerState.guide;
   if (!guideCfg?.guides[id] || !g) return;
+  if (guideCfg.guides[id].requiresServer && GUIDE_CONDS.noServer()) return; // 경쟁 모드 해금 안내 - 서버 없는 빌드엔 경쟁이 없다
   guide = new Guide(guideCfg, id, GUIDE_CONDS, from);
   guide.vars = { get hint() { return compStatus().hint ?? ''; } }; // guide.comp.closed {hint}
   // seenOnStart(growth) = 중간에 앱을 꺼도 다시 안 뜸 - 끝·건너뛰기는 지표만 다르다.
@@ -1070,6 +1072,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       compLevel: () => rankingCfg?.comp?.towerLevel ?? null, // 웨이브 업적 설명 "석상 Lv20 고정"
       call,
       online: () => net.on,
+      local: !serverAvailableInBuild(serverConfig), // itch·스테이징: 상자·업적을 기기에서 받는다(웹·앱은 서버 mission-claim)
       practice: () => !!controller?.practice, // 튜토리얼 다시 보기는 안 센다
       metrics: (n, dChest) => metrics.missions(n, dChest),
       // 전투 완료 띠(전투 화면에서만): 임무는 끝날 때마다, 업적은 첫 조합 발동만.
