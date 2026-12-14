@@ -651,7 +651,9 @@ const refundNotes = []; // 환불 회수 안내 줄 - 메뉴가 비었을 때 �
 let recoveredGrant = null; // 시작 때 미지급 결제 복구로 새로 받은 것(reward) - 같은 이유로 메뉴가 비었을 때 획득 팝업
 let compResult = null; // 메뉴로 돌아온 뒤 띄울 경쟁 결과 팝업
 // 메뉴 모드 팝업·랭킹 탭이 보는 상태: unlocked = config compUnlocked + 본편 unlockBestFloor층 도달 + 서버 랭킹 연결, open = 지금 시작 가능.
-let devCompOpen = false; // 개발(?dev=1) __gg.compOpen = true - 서버 없이 경쟁 열림으로(가이드 화면 확인, 라이브에 기록 안 남김)
+// 개발(?dev=1) 경쟁 열림 흉내 - 서버 없이 경쟁 열림으로(가이드 화면 확인, 라이브에 기록 안 남김). 새로고침(서버 끄기 등)에도 남게 기기에 저장.
+let devCompOpen = DEV_MODE && storage.load('devCompOpen') === true;
+const setDevCompOpen = (on) => storage.save('devCompOpen', (devCompOpen = !!on));
 function compStatus() {
   if (devCompOpen) return { unlocked: true, open: true, left: 3, daily: compCfg?.dailyEntries ?? 3, hint: null };
   const svc = ranking.service;
@@ -1240,7 +1242,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
           else if (scene === 'game' && prep) startGuide(id);
         },
         // 서버 없이 경쟁 열림으로(__gg.compOpen과 같음) - 라이브에 기록을 남기지 않고 경쟁 안내 확인.
-        compOpen: () => (devCompOpen = !devCompOpen),
+        compOpen: (toggle = true) => (toggle && setDevCompOpen(!devCompOpen), devCompOpen),
       },
       cloud: serverUi.enabled
         ? {
@@ -1273,7 +1275,7 @@ const gameDataReady = Promise.all([loadBattleData(), loadBalanceData(), loadServ
       get gameState() { return gameState; },
       get tutorial() { return tutorial; },
       get guide() { return guide; }, // 가이드 화면 확인(스텝 건너뛰기: __gg.guide._enter(i))
-      set compOpen(v) { devCompOpen = !!v; },
+      set compOpen(v) { setDevCompOpen(v); },
       get story() { return story; }, // 스토리 화면 확인: __gg.story.open(__gg.storyPages('boss80'))
       storyPages: (id) => storyPages(storyCfg, id),
       startTutorialPractice,

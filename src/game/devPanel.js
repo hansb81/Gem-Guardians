@@ -300,7 +300,7 @@ export function setupDevPanel(controller, { setTimeScale, getTimeScale, triggerS
     }
     const comp = document.createElement('button');
     const label = (on) => (comp.textContent = `경쟁 열림 흉내 ${on ? '끄기' : '켜기'}`);
-    label(false);
+    label(guide.compOpen(false)); // 저장된 값(새로고침해도 유지)
     comp.onclick = () => label(guide.compOpen());
     panel.append(comp);
   }
