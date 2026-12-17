@@ -39,6 +39,9 @@ docs/platforms.md
 art/
 dist-onestore-web/
 dist-staging/
+dist-desktop/
+desktop/app/
+desktop/dist/
 dist-itch/
 dist-itch.zip
 dist-itch-smoke.png

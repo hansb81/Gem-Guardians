@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
 
 // 마켓 빌드 값(docs/platforms.md 5장): vite build --mode toss 처럼 mode로 고른다(PLATFORM 환경 변수가 있으면 우선).
-const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios', 'onestore-web', 'itch'];
+const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios', 'onestore-web', 'itch', 'desktop'];
 // 원스토어 웹게임 SDK(docs/onestore-web.md §1) - 버전은 여기 한 곳.
 const ONESTORE_SDK_URL = 'https://h5sdk.onestore.net/lib/v1.2.0/onestore-h5-sdk.min.js'; // 경로에 v가 붙는다(릴리즈 노트). v 없는 1.2.0은 404
 
@@ -133,7 +133,7 @@ export default defineConfig(({ mode, command }) => {
   // __NOTIFY_TEST__ = 알림 테스트 버튼(src/notify/devTest.js): vite dev, 또는 NOTIFY_TEST=1로 만든 기기 확인용 빌드만. 릴리스 번들엔 코드째 없다.
   // __STAGING__ = vite build --mode staging(웹 빌드 + 개발 패널, src/platform/index.js).
   define: { __PLATFORM__: JSON.stringify(PLATFORM), __NOTIFY_TEST__: JSON.stringify(command === 'serve' || process.env.NOTIFY_TEST === '1'), __STAGING__: JSON.stringify(mode === 'staging'), __DIAG__: JSON.stringify(process.env.DIAG === '1') },
-  build: { outDir: mode === 'staging' ? 'dist-staging' : PLATFORM === 'onestore-web' ? 'dist-onestore-web' : PLATFORM === 'itch' ? 'dist-itch' : 'dist', emptyOutDir: true, assetsDir: '_app' }, // 게임 assets/와 섞이지 않게.
+  build: { outDir: mode === 'staging' ? 'dist-staging' : PLATFORM === 'onestore-web' ? 'dist-onestore-web' : PLATFORM === 'itch' ? 'dist-itch' : PLATFORM === 'desktop' ? 'dist-desktop' : 'dist', emptyOutDir: true, assetsDir: '_app' }, // 게임 assets/와 섞이지 않게.
   plugins: [copyRuntimeFiles(PLATFORM), PLATFORM === 'web' && webManifestLink(), PLATFORM === 'onestore-web' && onestoreSdkScript(), mode === 'staging' && stagingFiles(), mode === 'staging' && serverOffFiles('스테이징 빌드 - 서버 끔(로컬 저장만)'),
     PLATFORM === 'itch' && serverOffFiles('itch 빌드 - 서버 끔(로컬 저장만, docs/itch.md)'),
     (mode === 'staging' || process.env.REBIRTH === '1') && rebirthOnFiles()],

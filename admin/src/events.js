@@ -7,7 +7,7 @@ import { eventPeriodText } from '../../src/game/eventRules.js';
 import stampUrl from '../../assets/ui/events/stamp_claimed.png?url';
 import fontUrl from '../../assets/fonts/Galmuri11.woff2?url';
 
-const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios', 'onestore-web'];
+const PLATFORMS = ['web', 'toss', 'android', 'onestore', 'ios', 'onestore-web', 'desktop'];
 const BANNERS = import.meta.glob('../../assets/ui/events/banner_*.png', { eager: true, query: '?url', import: 'default' });
 const bannerKeys = Object.keys(BANNERS).map((p) => p.match(/banner_(\w+)\.png$/)[1]).filter((k) => k !== 'default');
 const localBanner = (key) => BANNERS[`../../assets/ui/events/banner_${key}.png`] ?? BANNERS['../../assets/ui/events/banner_default.png'];
