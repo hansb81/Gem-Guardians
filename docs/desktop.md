@@ -232,3 +232,57 @@ style 'unsafe-inline'은 domInput의 `<style>`(placeholder 색)·style 속성 �
 - 메뉴: 스트립 모드(테스트)/마을로 · 퍼즐 패널 접기/펴기 · 스트립 숨기기/보이기 · 위치 · 퍼즐 위치 · 모니터 · 위로 올리기 · 종료.
 - 전역 단축키 Ctrl+Shift+G 패널, Ctrl+Shift+H 스트립. 등록 실패면 메뉴에 "(단축키 사용 불가)".
 - 임시 진입: 트레이 "스트립 모드(테스트)", 제목줄 ▼. 스트립의 젬 탭 클릭 = 패널 펴기, 패널 "마을로" = 세로 모드.
+
+### D2 - 스트립 렌더러 + 퍼즐 패널 + 일시정지
+
+전투 로직·밸런스는 그대로, 그리는 방식과 데스크탑 전용 일시정지만.
+
+#### 파일
+- `src/render/stripBattleRenderer.js` - `BattleRenderer`를 물려받아 배치만 덮어씀(트랙·바닥선·수호자 한 줄·배율표·HUD·배경 A2). 투사체·명중·사망·스킬 이펙트는 같은 코드.
+  - 변환: 캔버스 "논리 1px = u/3 기기 px". 수호자 drawScale 3 = 원본 1px당 u. 적은 `enemySpriteRules.displayScale` 3인 사본 × 배율표.
+  - x: 진행도 1(성벽) = 수호자 줄 바로 앞, 0(등장) = 스트립 오른쪽 끝, 선형(걷는 시간·사거리 그대로). y: 모두 바닥선, 레인·흩기 0. 그리기 순서 = 오른쪽(뒤) 먼저.
+  - HUD: 성벽 HP 바(수호자 줄 위, 108u, 단색), 오른쪽 끝 판 "37F"(+☠/✦). 적 이름표·HP 바 숨김(보스만 HP 바). 정령·층 시작 배너·가장자리 안개·Lv 글자 숨김.
+- `src/render/battleRenderer.js` - 덮어쓸 자리 2개만 메서드로 뺌: `_sortEnemies`, `_drawEnemyLabels`(동작 같음).
+- `src/render/canvasRenderer.js` `renderStrip()` - 한 캔버스에 (1) 스트립 전투(자기 파티클 풀, 흔들림 없음, 위 여유 24까지 잘림) (2) 퍼즐 패널(모바일 frame 그대로: 제목줄·보드·핫바 32·팝업). 끝나면 ctx를 frame 변환으로 둔다(뒤이어 정비·보상 팝업이 frame 좌표로 그려짐).
+- `src/game/stripPause.js` - 일시정지 규칙(순수, `tests/stripDesktop.test.js`).
+- `config/desktop.json` - 스트립 배율표(정수), 수호자 간격 22u, 성벽 바 108u, 자동 정지 20초, 일시정지 5fps.
+- `src/main.js` - `syncStrip`(입장·퇴장·펼침·접힘·자동 정지·보스 클릭 영역), `stripFit`(frame을 패널 자리에), 게임 시간 멈춤(`stripHold`), `stripPointerDown`(탭·▼·마을로·보드 입력), `renderStrip` 분기.
+- `desktop/layout.cjs` - 패널 360x360, 펼침 614. `desktop/main.cjs` `gg:panelExpand`. `src/platform/desktop/shell.js` - D1 디버그 그림 삭제, `layout.stripLayout/setStrip/setStripCollapsed/setStripExpanded/stripHitRects`(`src/platform/interface.js` 기본값 no-op).
+- 로케일 `desktop.paused`, `desktop.village`(ko/en/ja).
+
+#### 패널 = 모바일 frame의 아래 조각
+frame(논리 360x640)을 1 = CSS 1px로 그대로 쓰고 패널 자리에 놓는다(입력 좌표·팝업 코드 그대로). 보드 위끝(frame y 278.67) - 제목줄 24 = **254 ~ 614**가 패널(360x360), 팝업이 뜨면 **0 ~ 614**로 위로 펼친다(창 아래 고정). 칸은 **42.67 CSS px**(모바일 frame의 7x7 칸, 448/540 x 360 / 7).
+
+#### 일시정지(스트립 모드만)
+| 언제 | 결과 |
+|---|---|
+| 패널 접기(▼, Ctrl+Shift+G, 트레이) | 멈춤 |
+| 펴기 | 멈춘 채 "퍼즐을 누르면 계속" - 첫 보드 누름에 재개 |
+| 보드 입력 없이 20초(팝업이 떠 있는 동안은 안 셈) | 멈춤 |
+| 창 숨김(Ctrl+Shift+H, 트레이) | 멈춤 |
+| 패널 "마을로" 확인 창이 떠 있는 동안 | 멈춤(닫으면 바로 계속) |
+| 세로 모드로(트레이) | 기존 일시정지 팝업 |
+멈춤 = 층 타이머·버프·쿨다운·퍼즐 갱신 정지, 적 걷기 프레임 고정, 수호자 대기만, 스트립 가운데 안내, 5fps. 광산은 실제 시간 그대로(원래 벽시계 기준).
+
+#### 들어가고 나오기
+- 세로 모드 "플레이" → 일반 모드 → 전투 = 스트립 모드. 경쟁 판·튜토리얼(첫 전투·다시 보기)은 세로 모드 그대로.
+- 패널 "마을로" → 기존 "전투를 끝내고 마을로 돌아갈까요?" 확인 → 마을(세로 모드). 전투 scene을 떠나면(상점 등) 세로 모드.
+- 앱을 다시 켜면 세로 모드 메뉴(main은 늘 세로로 시작).
+- D1 임시 진입(트레이 "스트립 모드(테스트)", 제목줄 ▼)은 vite dev에서만.
+
+### D2b - 층 판 남은 적 수, 이펙트 정수 배율, 컷인·임무 띠는 패널로
+
+D2 결정(패널 = 모바일 frame 그대로 칸 42.67·펼침 614, 적 멈춤 = 수호자 줄 앞, 정령·문 연출 없음, "마을로" 확인 창 동안 정지)은 그대로.
+
+| 항목 | 구현 |
+|---|---|
+| 층 판 | `37F · 5`(+☠/✦) - 남은 적 = `hud.remainingEnemies`(전체 - 처치, 아직 안 나온 적 포함). 기호만이라 번역 없음. 판 폭 64 → 84 CSS px |
+| 데미지 숫자 | `StripBattleRenderer._drawFloatingNumber`: 글꼴 1px = u 기기 px(논리 U). 모바일 배율 3(치명타)만 2u. 숫자는 전부 남김(겹침은 성벽 앞에 몰린 적 위에서만, 허용 범위) |
+| 명중·스킬 이펙트 | 원래 `enemySpriteRules.displayScale`(스트립 사본 = 3) / 수호자 drawScale 3을 써서 이미 원본 1px = u. 고칠 것 없음 |
+| 파티클 | `ParticlePool.draw(ctx, battleOnly, grid)` - 스트립은 grid = U: 크기 max(U, U 배수로 반올림), 위치 U 격자 |
+| 궁극기 컷인 | `BattleRenderer._drawCutin`으로 뺌. 스트립은 no-op(상태만 유지), `renderStrip`이 패널 사각형(제목줄~핫바, 360 폭)에 그림. 접혀 있으면 생략. 일시정지·결과창이면 지우는 규칙은 그대로 |
+| 임무 완료 띠 | 패널 제목줄 아래 8px. `MissionBand.draw`에 폭 540 사각형(가운데 맞춤)을 넘겨 k = 1(9-slice 2배, 글자 14px 정수). 접혀 있으면 안 그려서 큐에서 기다림 |
+| 퍼즐 → 수호자 | 빛줄기 대신 그 색 수호자 160ms 번쩍(탭 레벨업 번쩍임 `flashUntilMs` 재사용, `glowTower`). 시한폭탄 → 성벽 볼트는 생략 그대로 |
+| 잼 픽셀 | 칸 위치는 소수지만 `_drawGem`이 `snapPx`로 기기 px에 맞추고, 배율은 `gemPixelScale`(dpr 1 = 1배, 1.5 = 2배 정수). dpr 1.25·1.75처럼 frame.unit x 2가 정수가 아니면 분수 배율(흐림) - 그 배율 PC에서 확인 필요 |
+
+확인(dpr 1, 1920x1080): `npm test` 912 통과. 개발 창을 CDP(--remote-debugging-port)로 띄워 게임 창만 캡처 - 데미지 숫자 전투, 패널 컷인, 임무 띠. 개발 훅 `__gg.startNormalGame` 추가(메뉴 플레이와 같은 경로).

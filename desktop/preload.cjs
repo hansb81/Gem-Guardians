@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('ggDesktop', {
     if (lastLayout) cb(lastLayout);
   },
   setClickThrough: (through) => ipcRenderer.send('gg:clickThrough', !!through),
+  setPanelExpanded: (on) => ipcRenderer.send('gg:panelExpand', !!on), // 팝업 동안 패널을 위로 펼침(D2)
   getSettings: () => ipcRenderer.invoke('gg:getSettings'),
   setSetting: (key, value) => ipcRenderer.invoke('gg:setSetting', String(key), value),
   version: arg('version'),

@@ -55,20 +55,23 @@ export class ParticlePool {
     }
   }
 
-  // battleOnly = battle 파티클만 그린다.
-  draw(ctx, battleOnly = false) {
+  // battleOnly = battle 파티클만 그린다. grid > 0 = 크기·위치를 grid 배수로(데스크탑 스트립: 원본 1px 격자).
+  draw(ctx, battleOnly = false, grid = 0) {
     for (const p of this.particles) {
       if (!p.active || (battleOnly && !p.battle)) continue;
       const alpha = Math.max(0, p.life / p.maxLife);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
-      const half = p.size / 2;
+      const size = grid ? Math.max(grid, Math.round(p.size / grid) * grid) : p.size;
+      const half = size / 2;
       if (p.shape === 'circle') {
         ctx.beginPath();
         ctx.arc(p.x, p.y, half, 0, Math.PI * 2);
         ctx.fill();
+      } else if (grid) {
+        ctx.fillRect(Math.round((p.x - half) / grid) * grid, Math.round((p.y - half) / grid) * grid, size, size);
       } else {
-        ctx.fillRect(p.x - half, p.y - half, p.size, p.size);
+        ctx.fillRect(p.x - half, p.y - half, size, size);
       }
     }
     ctx.globalAlpha = 1;

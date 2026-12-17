@@ -21,6 +21,7 @@ if (!app.requestSingleInstanceLock()) {
   let tray = null;
   let mode = 'portrait'; // 'portrait' | 'strip'
   let stripHidden = false;
+  let panelExpanded = false; // 팝업 동안 패널을 위로 펼침(렌더러가 gg:panelExpand로 알림, 저장 안 함)
   let quitting = false;
   const shortcutsOk = { panel: false, hide: false };
 
@@ -124,7 +125,7 @@ if (!app.requestSingleInstanceLock()) {
   function applyStrip() {
     if (!win) return;
     const d = L.pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), settings.displayId);
-    const { bounds, layout } = L.stripLayout(d, settings);
+    const { bounds, layout } = L.stripLayout(d, settings, panelExpanded);
     win.setBounds(bounds);
     sendLayout(layout);
   }
@@ -133,6 +134,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!win || (next !== 'portrait' && next !== 'strip')) return;
     if (next === mode) return void (next === 'strip' ? applyStrip() : applyPortrait());
     mode = next;
+    panelExpanded = false;
     if (mode === 'strip') {
       savePortraitPos();
       stripHidden = false;
@@ -171,7 +173,8 @@ if (!app.requestSingleInstanceLock()) {
     const primary = screen.getPrimaryDisplay();
     const strip = mode === 'strip';
     tray.setContextMenu(Menu.buildFromTemplate([
-      strip ? { label: '마을(세로 모드)로', click: () => setMode('portrait') } : { label: '스트립 모드(테스트)', click: () => setMode('strip') },
+      // 스트립 진입은 게임의 "플레이"(D2). 트레이 진입은 개발(vite dev)에서만 남긴다.
+      strip ? { label: '마을(세로 모드)로', click: () => setMode('portrait') } : { label: '스트립 모드(테스트)', visible: !!DEV_URL, click: () => setMode('strip') },
       { label: `퍼즐 패널 ${settings.panelCollapsed ? '펴기' : '접기'}${shortcutsOk.panel ? '\tCtrl+Shift+G' : na}`, click: togglePanel },
       { label: `스트립 ${stripHidden ? '보이기' : '숨기기'}${shortcutsOk.hide ? '\tCtrl+Shift+H' : na}`, enabled: strip, click: toggleStrip },
       { type: 'separator' },
@@ -290,6 +293,11 @@ if (!app.requestSingleInstanceLock()) {
     if (typeof url === 'string' && /^https:\/\//i.test(url)) shell.openExternal(url);
   });
   ipcMain.on('gg:mode', (_e, m) => setMode(m));
+  ipcMain.on('gg:panelExpand', (_e, on) => {
+    if (mode !== 'strip' || panelExpanded === !!on) return;
+    panelExpanded = !!on;
+    applyStrip();
+  });
   ipcMain.on('gg:clickThrough', (_e, through) => {
     if (win && mode === 'strip') win.setIgnoreMouseEvents(!!through, { forward: true });
   });

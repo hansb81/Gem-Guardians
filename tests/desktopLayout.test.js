@@ -34,22 +34,42 @@ test('작업표시줄 아래: 창 아래 = workArea 아래(틈·겹침 없음), 
   }
 });
 
-test('창 크기 1100x392, 스트립 740x56 / 패널 352x392 / 사이 8, 가운데', () => {
+test('창 크기 1108x360, 스트립 740x56 / 패널 360x360 / 사이 8, 가운데', () => {
   const d = display(1);
   const { bounds, layout } = L.stripLayout(d, S);
-  assert.deepEqual([bounds.width, bounds.height], [1100, 392]);
-  assert.deepEqual(layout.stripRect, { x: 0, y: 336, width: 740, height: 56 });
-  assert.deepEqual(layout.panelRect, { x: 748, y: 0, width: 352, height: 392 });
-  assert.deepEqual(layout.tabRect, { x: 748, y: 336, width: 56, height: 56 });
-  assert.equal(bounds.x, (1920 - 1100) / 2);
+  assert.deepEqual([bounds.width, bounds.height], [1108, 360]);
+  assert.deepEqual(layout.stripRect, { x: 0, y: 304, width: 740, height: 56 });
+  assert.deepEqual(layout.panelRect, { x: 748, y: 0, width: 360, height: 360 });
+  assert.deepEqual(layout.tabRect, { x: 748, y: 304, width: 56, height: 56 });
+  assert.equal(bounds.x, (1920 - 1108) / 2);
   assert.equal(layout.headroom, 24);
+});
+
+test('팝업으로 펼치면 패널만 위로 614, 창 아래·스트립 자리는 그대로', () => {
+  const d = display(1);
+  const a = L.stripLayout(d, S);
+  const b = L.stripLayout(d, S, true);
+  assert.equal(b.bounds.height, 614);
+  assert.equal(bottomOf(b.bounds), bottomOf(a.bounds));
+  assert.equal(b.layout.panelRect.height, 614);
+  assert.equal(b.layout.panelRect.y, 0);
+  assert.equal(b.bounds.y + b.layout.stripRect.y, a.bounds.y + a.layout.stripRect.y);
+});
+
+test('패널 = 모바일 frame 조각: 보드 위 24 = 패널 위, 보드+핫바 32가 패널 안', async () => {
+  const { computeLayout } = await import('../src/render/layout.js');
+  const lay = computeLayout(360, 640, 7, 7);
+  assert.equal(L.PANEL_W, 360);
+  assert.equal(L.PANEL_FRAME_TOP, Math.floor(lay.board.y - 24));
+  assert.ok(lay.board.y + lay.board.height + 2 + 32 <= L.PANEL_FRAME_BOTTOM);
+  assert.ok(L.PANEL_FRAME_BOTTOM <= 640);
 });
 
 test('퍼즐 왼쪽: 패널 0, 스트립은 그 오른쪽, 탭은 스트립에 붙는다', () => {
   const { layout } = L.stripLayout(display(1), { ...S, panelSide: 'left' });
   assert.equal(layout.panelRect.x, 0);
-  assert.equal(layout.stripRect.x, 360);
-  assert.equal(layout.tabRect.x + layout.tabRect.width, 352);
+  assert.equal(layout.stripRect.x, 368);
+  assert.equal(layout.tabRect.x + layout.tabRect.width, 360);
 });
 
 test('위치 왼쪽·오른쪽 = workArea 가장자리에서 16', () => {
@@ -73,8 +93,8 @@ test('작업표시줄 위·왼·오른쪽·자동 숨김: 창 아래 = 화면 �
 test('좁은 화면은 스트립 폭만 줄인다(최소 480)', () => {
   const narrow = { id: 1, bounds: { x: 0, y: 0, width: 1000, height: 700 }, workArea: { x: 0, y: 0, width: 1000, height: 660 }, scaleFactor: 1 };
   const { bounds, layout } = L.stripLayout(narrow, S);
-  assert.equal(layout.stripRect.width, 1000 - 32 - 8 - 352);
-  assert.equal(bounds.width, layout.stripRect.width + 8 + 352);
+  assert.equal(layout.stripRect.width, 1000 - 32 - 8 - 360);
+  assert.equal(bounds.width, layout.stripRect.width + 8 + 360);
   const tiny = { ...narrow, bounds: { ...narrow.bounds, width: 640 }, workArea: { ...narrow.workArea, width: 640 } };
   assert.equal(L.stripLayout(tiny, S).layout.stripRect.width, 480);
 });

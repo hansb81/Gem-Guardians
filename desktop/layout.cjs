@@ -4,15 +4,21 @@
 const STRIP_W = 740;
 const STRIP_MIN_W = 480;
 const STRIP_H = 56;
-const PANEL_W = 352;
-const PANEL_H = 392;
+// 퍼즐 패널 = 모바일 frame(논리 360x640, 1 = CSS 1px)의 아래쪽 조각(src/render/layout.js computeLayout 7x7 기준):
+// 보드 위끝 278.67 - 제목줄 24 = 254 부터 핫바(32) 아래 614 까지. 팝업이 뜨면 frame 0~614로 펼친다(D2).
+// 이 수치는 tests/desktopLayout.test.js가 computeLayout과 맞는지 본다.
+const PANEL_W = 360;
+const PANEL_FRAME_TOP = 254;
+const PANEL_FRAME_BOTTOM = 614;
+const PANEL_H = PANEL_FRAME_BOTTOM - PANEL_FRAME_TOP;
+const PANEL_EXPANDED_H = PANEL_FRAME_BOTTOM;
 const GAP = 8; // 스트립-패널 사이
 const HEADROOM = 24; // 스트립 위 투명 여유(큰 보스·이펙트)
 const TAB = 56; // 접힌 패널 = 젬 탭
 const SIDE = 16; // 왼쪽·오른쪽 배치 때 화면 가장자리에서
 const AUTOHIDE_GAP = 4; // 작업표시줄이 아래가 아닐 때 화면 바닥에서
 const TITLE_H = 28; // 세로 모드 제목줄
-const WIN_H = Math.max(PANEL_H, STRIP_H + HEADROOM);
+const winH = (expanded) => Math.max(expanded ? PANEL_EXPANDED_H : PANEL_H, STRIP_H + HEADROOM);
 
 // bounds와 workArea 차이로 작업표시줄 방향·두께. 차이가 없으면 자동 숨김(또는 작업표시줄 없음).
 function taskbarOf({ bounds: b, workArea: w }) {
@@ -33,8 +39,11 @@ function pickDisplay(displays, primary, id) {
 
 const rect = (x, y, width, height) => ({ x, y, width, height });
 
-// 스트립 모드 창 사각형(화면 DIP) + 렌더러에 줄 레이아웃(창 기준 CSS px). s = 설정(desktop-settings.json).
-function stripLayout(display, s) {
+// 스트립 모드 창 사각형(화면 DIP) + 렌더러에 줄 레이아웃(창 기준 CSS px). s = 설정(desktop-settings.json),
+// expanded = 팝업 때문에 패널을 위로 펼친 상태(창 아래는 그대로).
+function stripLayout(display, s, expanded = false) {
+  const WIN_H = winH(expanded);
+  const panelH = expanded ? PANEL_EXPANDED_H : PANEL_H;
   const tb = taskbarOf(display);
   const w = display.workArea;
   const b = display.bounds;
@@ -50,7 +59,9 @@ function stripLayout(display, s) {
     layout: {
       mode: 'strip',
       stripRect: rect(stripX, WIN_H - STRIP_H, stripW, STRIP_H),
-      panelRect: rect(panelX, WIN_H - PANEL_H, PANEL_W, PANEL_H),
+      panelRect: rect(panelX, WIN_H - panelH, PANEL_W, panelH),
+      frameBottom: PANEL_FRAME_BOTTOM, // 패널 아래끝 = frame y 614(렌더러가 frame 자리를 여기서 구한다)
+      expanded,
       tabRect: rect(panelLeft ? PANEL_W - TAB : panelX, WIN_H - TAB, TAB, TAB), // 스트립 쪽에 붙는다
       collapsed: !!s.panelCollapsed,
       headroom: HEADROOM,
@@ -84,4 +95,4 @@ function clampInto(b, wa) {
   return { ...b, x: Math.max(x, wa.x), y: Math.max(y, wa.y) };
 }
 
-module.exports = { taskbarOf, pickDisplay, stripLayout, portraitSize, onScreen, clampInto, TITLE_H, STRIP_H, PANEL_H, WIN_H };
+module.exports = { taskbarOf, pickDisplay, stripLayout, portraitSize, onScreen, clampInto, TITLE_H, STRIP_H, PANEL_W, PANEL_H, PANEL_FRAME_TOP, PANEL_FRAME_BOTTOM, WIN_H: winH(false) };

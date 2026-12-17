@@ -300,13 +300,16 @@ export class BattleRenderer {
     this._drawFloorStartBanner(ctx, layout.track, now);
     // 궁극기·대폭발 컷인 - 일시정지·결과창(부활 팝업 포함)이 뜨면 바로 지운다. 전투는 멈추지 않는다.
     if (paused || battleState.status !== 'active') this._skillFx.cutin = null;
-    else if (this._skillFx.cutin) {
-      drawCutin(ctx, assets, rect, this._skillFx.cutin, now, (color) => {
-        const i = towers.findIndex((tw) => tw.color === color);
-        return assets?.towerAnims?.get(lookAnimKey(assets.towerAnims, 'idle', color, lookGrade(hud?.towerLevels?.[i] ?? 0, hud?.towerLookTiers)));
-      });
-    }
+    else if (this._skillFx.cutin) this._drawCutin(ctx, assets, rect, now, towers, hud);
     ctx.restore();
+  }
+
+  // 스트립은 덮어써서 여기선 안 그리고 패널에 그린다(canvasRenderer.renderStrip).
+  _drawCutin(ctx, assets, rect, now, towers, hud) {
+    drawCutin(ctx, assets, rect, this._skillFx.cutin, now, (color) => {
+      const i = towers.findIndex((tw) => tw.color === color);
+      return assets?.towerAnims?.get(lookAnimKey(assets.towerAnims, 'idle', color, lookGrade(hud?.towerLevels?.[i] ?? 0, hud?.towerLookTiers)));
+    });
   }
 
   // 전투 영역 오른쪽 끝 어둠 띠(EDGE_FOG_*). 바깥쪽일수록 촘촘하다.
@@ -1425,7 +1428,7 @@ export class BattleRenderer {
     if (this._laneCache.size > order.length) {
       for (const [id, c] of this._laneCache) if (c.seen !== frame) this._laneCache.delete(id); // 사라진 적이 있을 때만 훑는다
     }
-    order.sort(byFootY);
+    this._sortEnemies(order);
 
     this._atkFx.drawResidues(ctx, assets, now); // 바닥 잔상 - 몬스터 뒤, 바닥 위
     this._monsterFx.tickWarm(assets); // 미리 만들기 한 단계
@@ -1539,26 +1542,7 @@ export class BattleRenderer {
       fxState.headY = pos.y - visualHeight;
       if (!dead && !paused) this._spawnWallHits(enemy, events, track.x, fxState.bodyY, assets, now, displayScale);
 
-      if (!dead) {
-        const isBoss = enemy.rank === 'boss';
-        const barBottomY = pos.y - visualHeight - 2; // README: 바 아래쪽이 머리보다 화면 2px 위.
-        const barWidth = baseShapeSize * (isBoss ? 1.8 : 1.3);
-        const barTopY = this._drawEnemyHealthBar(ctx, uiCenterX, barBottomY, barWidth, enemy, assets, isBoss);
-        const iconTopY = this._skillFx.drawStatusIcons(ctx, assets, enemy, uiCenterX, barTopY - 2);
-        const nameY = iconTopY - 2;
-        const name = tOr(`names.monster.${enemy.type}`, enemy.name ?? enemy.type ?? '');
-        ctx.save();
-        ctx.fillStyle = isBoss ? '#ff8a8a' : '#e8e8e8';
-        ctx.font = getFontString(isBoss ? 13 : 10, isBoss);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
-        drawText(ctx, name, uiCenterX, nameY);
-        // 면역·약점 아이콘(보스) - 이름 오른쪽, 아이콘 18px 높이를 이름 아랫줄에 맞춘다.
-        if (enemy.immune?.length || enemy.weak?.length) {
-          this._skillFx.drawBossIcons(ctx, assets, enemy, uiCenterX + textWidth(ctx, name) / 2 + 3, nameY - 18);
-        }
-        ctx.restore();
-      }
+      if (!dead) this._drawEnemyLabels(ctx, enemy, uiCenterX, pos.y - visualHeight - 2, baseShapeSize, assets); // README: 바 아래쪽이 머리보다 화면 2px 위.
 
       // 이 몬스터가 맞은 피격마다 숫자 자리를 갱신한다(그리기는 아래에서 한꺼번에).
       if (hitEvent) {
@@ -1588,6 +1572,32 @@ export class BattleRenderer {
       const bounce = big && e.elapsedMs < 120 ? Math.round(4 * Math.sin((Math.PI * e.elapsedMs) / 120)) : 0;
       this._drawFloatingNumber(ctx, p.x, p.y - bounce, `-${e.damage}`, t, '#ff6b6b', assets, e.spirit ? 'white' : e.buffed ? 'crit' : poison ? 'purple' : tower?.color ?? 'white', (poison ? 1 : 2) + (big ? bigExtra : 0), this._area); // 정령 추가 사격 = 보통(흰) 폰트
     }
+  }
+
+  // 그리기 순서 - 아래(발 y가 큰) 적이 앞. 데스크탑 스트립(StripBattleRenderer)은 한 줄이라 x 순서로 바꾼다.
+  _sortEnemies(order) {
+    order.sort(byFootY);
+  }
+
+  // 적 머리 위 HP 바 + 상태 아이콘 + 이름 + (보스) 면역·약점 아이콘.
+  _drawEnemyLabels(ctx, enemy, uiCenterX, barBottomY, baseShapeSize, assets) {
+    const isBoss = enemy.rank === 'boss';
+    const barWidth = baseShapeSize * (isBoss ? 1.8 : 1.3);
+    const barTopY = this._drawEnemyHealthBar(ctx, uiCenterX, barBottomY, barWidth, enemy, assets, isBoss);
+    const iconTopY = this._skillFx.drawStatusIcons(ctx, assets, enemy, uiCenterX, barTopY - 2);
+    const nameY = iconTopY - 2;
+    const name = tOr(`names.monster.${enemy.type}`, enemy.name ?? enemy.type ?? '');
+    ctx.save();
+    ctx.fillStyle = isBoss ? '#ff8a8a' : '#e8e8e8';
+    ctx.font = getFontString(isBoss ? 13 : 10, isBoss);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    drawText(ctx, name, uiCenterX, nameY);
+    // 면역·약점 아이콘(보스) - 이름 오른쪽, 아이콘 18px 높이를 이름 아랫줄에 맞춘다.
+    if (enemy.immune?.length || enemy.weak?.length) {
+      this._skillFx.drawBossIcons(ctx, assets, enemy, uiCenterX + textWidth(ctx, name) / 2 + 3, nameY - 18);
+    }
+    ctx.restore();
   }
 
   // 스프라이트가 없는(로딩 실패) 적용 임시 표시: 이름 해시로 고른 색 원 + 이름 첫 글자
