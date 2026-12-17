@@ -8,7 +8,7 @@ const B = { id: 'B', is_anonymous: false, email: 'gem.user@gmail.com', identitie
 const SERVER_SAVE = { rev: 5, data: { bestFloor: 37 }, summary: { bestFloor: 37, diamonds: 1240, towerSum: 142 }, updatedAt: 1, platform: 'android' };
 
 function setup({ device = { bestFloor: 12, diamonds: 85, towerLevels: [8, 8, 8, 8, 8] }, link = null, signIn = [], tokens = null, save = SERVER_SAVE,
-  uploaded = true, purchasesOk = true, pick = 'device', redirect = false, intent = null, search = '', purchases = 0, startUser = A } = {}) {
+  uploaded = true, purchasesOk = true, pick = 'device', redirect = false, intent = null, search = '', purchases = 0, startUser = A, serverUser = null } = {}) {
   const log = [];
   let session = { access_token: startUser === A ? 'atA' : 'atB', refresh_token: startUser === A ? 'rtA' : 'rtB', user: startUser };
   const signInQueue = [...signIn];
@@ -62,6 +62,7 @@ function setup({ device = { bestFloor: 12, diamonds: 85, towerLevels: [8, 8, 8, 
     call: async (name, body) => (calls.push({ name, body }), handlers[name]?.(body) ?? { ok: false, reason: 'offline' }),
     sayHello: async () => log.push(['hello', net.playerId]),
     refreshUser: async () => {
+      if (serverUser) session = { ...session, user: serverUser }; // 서버 사본(getUser)이 기기 사본과 다를 때
       net.user = session.user;
       net.playerId = session.user.id;
       return session;
@@ -118,6 +119,15 @@ test('이미 연결됨(identity_already_exists) -> ticket -> B로 로그인 -> �
   assert.ok(order.indexOf('restore') < order.indexOf('forceUpload'));
   assert.ok(!order.includes('applyServer') && !order.includes('setSession'));
   assert.equal(s.cloud.held[0], true, '전환 중 업로드 멈춤');
+});
+
+test('이미 "이 계정"에 연결됨(기기 사본만 게스트) -> 서버 사본으로 맞추고 연결 완료, ticket 안 받음', async () => {
+  const me = { ...A, is_anonymous: false, email: 'me@gmail.com', identities: [{ provider: 'google' }] };
+  const s = setup({ link: { code: 'identity_already_exists', message: 'Identity is already linked' }, serverUser: me });
+  assert.deepEqual(await s.acc.link('google'), { ok: true, kind: 'linked' });
+  assert.equal(s.calls.length, 0);
+  assert.ok(!s.names().includes('signInWithIdToken'));
+  assert.equal(s.acc.state().kind, 'linked');
 });
 
 test('같은 토큰 signIn이 거절되면 Google 창을 한 번 더 받아 재시도', async () => {

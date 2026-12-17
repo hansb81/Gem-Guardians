@@ -154,8 +154,10 @@ const UPD = {
 const ABOUT_UPD = { h: 56, textX: 30, textY: 110, btn: [330, 88, 120, 42] };
 const COMP_LAUNCH = { bodyY: [102, 130, 158], whenY: 196, ok: [125, 226, 150, 46] };
 const CONFLICT_CANCEL_H = 60;
-// 웹 빌드만: 설정 맨 아래 "브라우저 데이터를 지우면 진행이 사라진다" 안내 한 줄(저장이 localStorage뿐).
-const WEB_NOTE_H = PLATFORM_ID === 'web' ? 30 : 0;
+// 웹·itch 빌드만: 설정 맨 아래 "브라우저 데이터를 지우면 진행이 사라진다" 안내 한 줄(저장이 localStorage뿐).
+// itch는 iframe이라 Safari(추적 방지)에서도 사라질 수 있어 문구가 다르다(docs/itch.md).
+const WEB_NOTE_H = PLATFORM_ID === 'web' ? 30 : PLATFORM_ID === 'itch' ? 44 : 0; // itch 문구는 두 줄(\n)
+const WEB_NOTE_KEY = PLATFORM_ID === 'itch' ? 'menu.settings.itchDataNote' : 'menu.settings.webDataNote';
 // 쿠폰(docs/coupon.md §1, 카드 왼쪽 위 기준). 버튼은 설정 카드 왼쪽 위(서버 쿠폰 기능이 켜졌을 때만).
 const COUPON_BTN = [14, 12, 120, 36];
 const COUPON = { hintY: 100, input: [40, 124, 320, 56], msgY: 206, cancel: [40, 236, 150, 46], ok: [210, 236, 150, 46], maxLength: 24 };
@@ -210,6 +212,7 @@ const HELP = {
   next: [320, 690, 130, 46],
   replay: [30, 750, 205, 46],
   story: [245, 750, 205, 46], // 이야기 다시 보기(docs/story.md) - 본 것이 없으면 흐리게
+  pageAction: [30, 630, 420, 46], // 쪽 action(예: itemPractice = 아이템 가이드 다시 보기) - 그 쪽에만
 };
 
 // 게임 정보 팝업(카드 왼쪽 위 기준, 카드 480x820). 본문은 locale menu.about.body 한 쪽을 위아래로 스크롤한다.
@@ -296,6 +299,10 @@ export class MainMenuScreen {
     this._transform = null; // 최근 draw()의 {offsetX, offsetY, k} - 포인터 판정에 그대로 쓴다.
     this._assets = null; // CanvasRenderer.assets(uiImages/uiManifest) - draw()마다 받는다.
 
+    this.helpFeatureOn = () => true; // main.js가 끼운다: 도움말 쪽 feature('rebirth') 켜짐 여부
+    // 가이드 빨간 점(docs/guide.md 4·5장) - main.js가 끼운다: compBadge = 플레이 버튼·경쟁 칸, altarBadge = 제단 이름판.
+    this.compBadge = () => false;
+    this.altarBadge = () => false;
     this.popup = null; // null | 'mode' | 'settings' | 'help' | 'about' | 'attendance' | 'event' | 'mail' | 'exit' | 'coupon' | 'saveConflict' (정비·보관함은 main.js의 정비 팝업)
     this.account = null; // main.js: { state(), cloud(), googleOn(), busy, msg, confirm } - 서버 켜짐 + caps.login 있을 때만
     this._googleG = null;
@@ -382,7 +389,16 @@ export class MainMenuScreen {
   }
 
   _layout() {
-    return { ...DEFAULT_LAYOUT, ...this.manifest?.layoutA_screenPx };
+    const L = { ...DEFAULT_LAYOUT, ...this.manifest?.layoutA_screenPx };
+    if (this.serverInBuild !== false) return L;
+    // 서버 없는 빌드(itch·스테이징): 출석·이벤트·우편 칸을 빼고 임무를 맨 위 칸으로.
+    const { attendance, event, mail, ...rest } = L;
+    return { ...rest, missions: attendance };
+  }
+
+  // 모드 팝업 높이 - 서버 없는 빌드는 경쟁 모드 줄이 없어 그만큼 낮다.
+  _modeH() {
+    return POPUP_SIZES.mode[1] - (this.serverInBuild === false ? MODE.competitive[1] - MODE.normal[1] : 0);
   }
 
   _altar() {
@@ -619,9 +635,9 @@ export class MainMenuScreen {
   _drawUi(ctx, playerState) {
     const layout = this._layout();
     this._drawCurrencyBar(ctx, playerState);
-    this._drawIconButton(ctx, 'attendance', layout.attendance, COLORS.gold, this.attendanceBadge());
-    this._drawIconButton(ctx, 'event', layout.event, COLORS.purple, this.eventBadge());
-    this._drawIconButton(ctx, 'mail', layout.mail, COLORS.bone, this.mailBadge());
+    if (layout.attendance) this._drawIconButton(ctx, 'attendance', layout.attendance, COLORS.gold, this.attendanceBadge());
+    if (layout.event) this._drawIconButton(ctx, 'event', layout.event, COLORS.purple, this.eventBadge());
+    if (layout.mail) this._drawIconButton(ctx, 'mail', layout.mail, COLORS.bone, this.mailBadge());
     if (this.missions) this._drawIconButton(ctx, 'missions', layout.missions, COLORS.gold, this.missions.badge()); // 빨간 점 = 받을 상자·업적 또는 오늘 아직 안 열어 봄
     this._drawIconButton(ctx, 'settings', layout.settings, COLORS.bg3, !!this.updateRow());
     this._drawIconButton(ctx, 'shop', layout.shop, COLORS.blue, false);
@@ -633,7 +649,7 @@ export class MainMenuScreen {
     this._drawPlayButton(ctx);
     const inv = playerState?.inventory;
     const floor = playerState?.bestFloor ?? 1;
-    this._drawPlate(ctx, this._altar().plate_screenPx, 'altar', 'menu.prep', false);
+    this._drawPlate(ctx, this._altar().plate_screenPx, 'altar', 'menu.prep', this.altarBadge());
     // 빨간 점: 새 아이템 / 빈 칸에 넣을 아이템.
     this._drawPlate(ctx, this._chest().plate_screenPx, 'chest', 'menu.inventory', !!inv && (inv.hasUnseenItems(floor) || inv.hasFillableSlot(floor)));
     this._drawPlate(ctx, RANKING_PLATE, 'crystal', 'menu.ranking', false, this._sym.get(this.manifest?.symbols?.plateIcons?.icon_crown.split(' ')[0]));
@@ -711,6 +727,7 @@ export class MainMenuScreen {
     const cy = y + h / 2 + (down ? 4 : 0); // 눌림: 글자/아이콘만 4px 아래로.
     this._sprite(ctx, 'menu/play_glyph.png', startX, cy - 12);
     this._text(ctx, label, startX + glyphW + gap, cy, { size: 22, color: COLORS.outline, align: 'left', outline: false });
+    if (this.compBadge()) this._sprite(ctx, 'menu/badge.png', x + w - 10, y - 6);
   }
 
   // ---- 팝업 ----
@@ -718,7 +735,7 @@ export class MainMenuScreen {
   // 팝업 카드(basis 540x960 가운데 정렬) - 종류별로 크기가 다르다.
   _popupCardBasis() {
     const [w, h0] = POPUP_SIZES[this.popup] ?? [400, 200];
-    let h = this.popup === 'settings' ? this._settingsLayout().h + WEB_NOTE_H : h0;
+    let h = this.popup === 'settings' ? this._settingsLayout().h + WEB_NOTE_H : this.popup === 'mode' ? this._modeH() : h0;
     if (this.popup === 'notify' && notify.perm === 'denied') h += PUSH.warnH;
     if (this.popup === 'saveConflict' && (this.conflict?.cancel || this.conflict?.later)) h += CONFLICT_CANCEL_H;
     if (this.popup === 'story') h = LANG.y + Math.max(1, this._storyButtons().length) * LANG.rowH + LANG.bottom;
@@ -1345,7 +1362,10 @@ export class MainMenuScreen {
     for (const l of labels) this._text(ctx, t(l.key), cx + SETTINGS.trackX, cy + l.y, { size: 13, color: COLORS.dim });
     for (const btn of buttons) this._drawRowButton(ctx, card, btn);
     if (this.server?.coupon) this._drawCouponButton(ctx, card);
-    if (WEB_NOTE_H) this._text(ctx, t('menu.settings.webDataNote'), cx + card[2] / 2, cy + card[3] - 24, { size: 11, align: 'center', color: COLORS.dim });
+    if (WEB_NOTE_H) {
+      const lines = t(WEB_NOTE_KEY).split('\n');
+      lines.forEach((l, i) => this._text(ctx, l, cx + card[2] / 2, cy + card[3] - 24 - (lines.length - 1 - i) * 14, { size: 11, align: 'center', color: COLORS.dim }));
+    }
   }
 
   _drawRowButton(ctx, [cx, cy], btn) {
@@ -1962,10 +1982,16 @@ export class MainMenuScreen {
     this._drawButton(ctx, [cx + r[0], cy + r[1], r[2], r[3]], 'compLaunchOk', 'btn_primary', t('menu.compLaunch.ok'));
   }
 
+  // 도움말 쪽 목록 - feature가 달린 쪽(예: 'rebirth')은 helpFeatureOn(feature)이 true일 때만(그리기·이전/다음·쪽 번호 모두 이 목록 기준).
+  _helpPages() {
+    const pages = t('menu.help.pages');
+    return Array.isArray(pages) ? pages.filter((p) => !p.feature || this.helpFeatureOn(p.feature)) : [];
+  }
+
   _drawHelpPopup(ctx, card) {
     const [cx, cy, cw] = card;
-    const pages = t('menu.help.pages');
-    if (!Array.isArray(pages) || pages.length === 0) return;
+    const pages = this._helpPages();
+    if (pages.length === 0) return;
     this._helpPage = Math.min(this._helpPage, pages.length - 1);
     const page = pages[this._helpPage];
     this._text(ctx, page.title, cx + cw / 2, cy + HELP.headY, { size: 18, color: HUD_CONFIG.text.title, align: 'center' });
@@ -2007,6 +2033,7 @@ export class MainMenuScreen {
     this._text(ctx, `${this._helpPage + 1} / ${pages.length}`, cx + cw / 2, cy + HELP.prev[1] + HELP.prev[3] / 2, { size: 15, align: 'center' });
     this._helpButton(ctx, card, 'tutorialReplay', HELP.replay, t('tutorial.replay'), true);
     this._helpButton(ctx, card, 'storyReplay', HELP.story, t('menu.story.replay'), this._storyButtons().length > 0);
+    if (page.action === 'itemPractice') this._helpButton(ctx, card, 'itemGuide', HELP.pageAction, t('menu.help.itemGuide'), true);
   }
 
   _drawAboutPopup(ctx, card) {
@@ -2168,6 +2195,7 @@ export class MainMenuScreen {
     this._text(ctx, t('menu.mode.normal'), nRect[0] + 70, nRect[1] + nRect[3] / 2 - (nFloor ? 8 : 0), { size: 22 });
     if (nFloor) this._text(ctx, t('battle.floor', { floor: nFloor }), nRect[0] + 70, nRect[1] + nRect[3] / 2 + 16, { size: 13, color: HUD_CONFIG.text.title });
 
+    if (this.serverInBuild === false) return; // 서버 없는 빌드: 경쟁 모드 줄 없음
     // 경쟁 모드(main.js compStatus): 열렸으면 일반 모드와 같은 버튼 + 오늘 남은 입장, 아니면 잠김 모양 + 눌렀을 때 이유.
     const st = this.compStatus?.() ?? { open: false, hint: t('menu.mode.locked') };
     const cRect = [cx + comp[0], cy + comp[1], comp[2], comp[3]];
@@ -2178,6 +2206,7 @@ export class MainMenuScreen {
       this._text(ctx, t('menu.mode.competitive'), cRect[0] + 70, cRect[1] + cRect[3] / 2 - 8, { size: 22 });
       const left = st.left == null ? '-' : st.left;
       this._text(ctx, t('comp.entries', { left, daily: st.daily }), cRect[0] + 70, cRect[1] + cRect[3] / 2 + 16, { size: 13, color: HUD_CONFIG.text.title });
+      if (this.compBadge()) this._sprite(ctx, 'menu/badge.png', cRect[0] + cRect[2] - 10, cRect[1] - 6);
     } else {
       if (!this._nine(ctx, 'menu/mode_locked.png', cRect)) this._panel(ctx, cRect, COLORS.bg2, COLORS.bg3);
       this._sprite(ctx, 'menu/icon_mode_competitive.png', cRect[0] + 12, cRect[1] + cRect[3] / 2 - 20, 0.45);
@@ -2230,7 +2259,7 @@ export class MainMenuScreen {
       return null;
     }
     for (const id of ['attendance', 'event', 'mail', 'settings']) {
-      if (!pressButton(x, y, this._toScreen(layout[id]))) continue;
+      if (!layout[id] || !pressButton(x, y, this._toScreen(layout[id]))) continue;
       this._pressed = id;
       this.popup = id;
       this._eventScroll = 0;
@@ -2243,6 +2272,35 @@ export class MainMenuScreen {
     else if (pointInRect(x, y, this._toScreen(this._chest().hitArea_screenPx))) this._pressed = 'chest';
     else if (pointInRect(x, y, this._toScreen(this._crystal()))) this._pressed = 'crystal';
     return null;
+  }
+
+  // 가이드 대상(docs/guide.md 2장) -> 화면 rect(여러 조각이면 감싸는 rect). draw() 뒤에만 유효, 모르는 이름은 null.
+  getGuideRect(name) {
+    if (!this._transform) return null;
+    const L = this._layout();
+    const plate = ([x, y, w, h]) => [x - PLATE_GROW_X, y - PLATE_GROW_Y, w + PLATE_GROW_X * 2, h + PLATE_GROW_Y * 2];
+    const mw = POPUP_SIZES.mode[0];
+    const mh = this._modeH();
+    const mode = ([x, y, w, h]) => [(BASIS_W - mw) / 2 + x, (BASIS_H - mh) / 2 + y, w, h];
+    const parts = {
+      currencyBar: [L.currencyBar],
+      leftColumn: [L.attendance, L.event, L.mail, ...(this.missions ? [L.missions] : [])].filter(Boolean),
+      rightColumn: [L.settings, L.shop, ...(this.mine() ? [L.mine] : [])], // 광산이 잠겨 있어도 버튼이 보이면 포함
+      settings: [L.settings],
+      altar: [this._altar().hitArea_screenPx, plate(this._altar().plate_screenPx)],
+      chest: [this._chest().hitArea_screenPx, plate(this._chest().plate_screenPx)],
+      crystal: [this._crystal(), plate(RANKING_PLATE)],
+      playButton: [L.playButton],
+      modeNormal: [mode(MODE.normal)],
+      modeComp: [mode(MODE.competitive)],
+      modeCard: [mode([0, -24, mw, mh + 24])], // 모드 팝업 카드 + 윗변에 걸친 문장(48x48 반)
+    }[name];
+    if (!parts?.length) return null;
+    const x0 = Math.min(...parts.map((r) => r[0]));
+    const y0 = Math.min(...parts.map((r) => r[1]));
+    const x1 = Math.max(...parts.map((r) => r[0] + r[2]));
+    const y1 = Math.max(...parts.map((r) => r[1] + r[3]));
+    return this._toScreen([x0, y0, x1 - x0, y1 - y0]);
   }
 
   // 뒤로가기(main.js 핸들러 스택): 열린 팝업을 X와 같은 규칙으로 닫는다. 닫았으면 true.
@@ -2277,8 +2335,7 @@ export class MainMenuScreen {
     if (this.popup === 'missions') return this.missions ? missionsPointerDown(this, x, y, this._msn) : null;
     if (this.popup === 'help') {
       const hit = (r) => this._toScreen([card[0] + r[0], card[1] + r[1], r[2], r[3]]);
-      const pages = t('menu.help.pages');
-      const count = Array.isArray(pages) ? pages.length : 1;
+      const count = Math.max(1, this._helpPages().length);
       if (this._helpPage > 0 && pressButton(x, y, hit(HELP.prev))) {
         this._pressed = 'helpPrev';
         this._helpPage--;
@@ -2297,6 +2354,10 @@ export class MainMenuScreen {
       if (pressButton(x, y, hit(HELP.replay))) {
         this.popup = null;
         return 'replayTutorial'; // main.js가 바로 튜토리얼 연습 전투로 들어간다(세이브 안 건드림).
+      }
+      if (this._helpPages()[this._helpPage]?.action === 'itemPractice' && pressButton(x, y, hit(HELP.pageAction))) {
+        this._pressed = 'itemGuide';
+        return 'replayItemPractice'; // main.js: 다음 전투 시작 때 아이템 가이드(guide.replay)
       }
     }
 
@@ -2567,6 +2628,7 @@ export class MainMenuScreen {
         return 'startNormalGame';
       }
       const cRect = [card[0] + MODE.competitive[0], card[1] + MODE.competitive[1], MODE.competitive[2], MODE.competitive[3]];
+      if (this.serverInBuild === false) cRect[3] = 0; // 경쟁 모드 줄 없음 - 그 자리는 카드 안 빈칸
       if (this.compStatus?.().open && pressButton(x, y, this._toScreen(cRect), 'none')) {
         this._pressed = 'modeComp';
         this.popup = null;
@@ -2617,6 +2679,10 @@ export class MainMenuScreen {
     this._drag = null;
     if (!altar && !chest && !crystal) return null;
     audio.play('ui_click');
+    if (crystal && this.serverInBuild === false) {
+      this.showToast(t('menu.rankingAppOnly')); // 서버 없는 빌드: 원석은 장식, 랭킹 대신 안내
+      return null;
+    }
     if (chest) this.chestOpenAt = performance.now();
     if (crystal) this.crystalTapAt = performance.now();
     if (altar) this.altarTapAt = performance.now();

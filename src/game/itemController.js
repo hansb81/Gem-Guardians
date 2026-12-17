@@ -181,6 +181,12 @@ export class ItemController {
     for (const id of Object.keys(this._lastUseAt)) if (this.cooldownLeft(id) > 0) this._lastUseAt[id] -= n;
   }
 
+  // 가이드 연습으로 쓴 1번을 없던 일로(쿨다운·층당 횟수). 개수는 호출부가 inventory.grant로 돌려준다.
+  forgetUse(id) {
+    delete this._lastUseAt[id];
+    if (this._usesThisFloor[id] > 0) this._usesThisFloor[id]--;
+  }
+
   _consume(id) {
     this.inv.spend(id, 1);
     if (this.config.items[id]?.group === 'hotbar') this.onUse?.(id); // 하단 바 아이템을 실제로 썼을 때(예약 실행 포함)

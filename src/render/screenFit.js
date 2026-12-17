@@ -57,47 +57,82 @@ export function drawImageSnapped(ctx, img, a, b, c, d, e, f, g, h) {
 }
 
 // 정적인 그림(9-slice 패널, 보드 바닥)을 기기 px 캔버스에 한 번 그려 두고 drawImage 1번으로 붙인다.
-// paint(c)는 원래 그리던 코드를 같은 논리 좌표로 c에 그대로 그린다 - 오프스크린도 원점이 정수 기기 px라 스냅 결과가 같다.
-// key가 같은 요청이 두 번째 올 때부터 만든다(크기가 매 프레임 바뀌는 등장 애니메이션이 캔버스를 쏟아내지 않게).
+// paint(g, x, y, w, h, key, p1, p2)는 원래 그리던 코드를 같은 논리 좌표로 g에 그대로 그린다 - 오프스크린도 원점이 정수 기기 px라
+// 스냅 결과가 같다. 같은 그림 = key(문자열이든 이미지 객체든 ===) + p1(=== 또는 길이 4 배열이면 값) + p2(===) + 자리·배율.
+// 매 프레임 키 문자열·클로저를 만들지 않게 이렇게 나눴다(GC 줄이기, 12-13 측정: 키 문자열만 1분에 30MB).
+// 같은 요청이 두 번째 올 때부터 만든다(크기가 매 프레임 바뀌는 등장 애니메이션이 캔버스를 쏟아내지 않게).
 // 화면 ctx가 unit 배율이 아니면(팝업 ctx.scale 등) 캐시 없이 그냥 그린다.
-const layerCache = new Map(); // key -> canvas
-const seenOnce = new Set(); // 한 번만 본 key - 애니메이션 크기는 여기서만 돌고 layerCache를 밀어내지 않는다.
+const LAYER_MAX = 64; // 만들어 둔 캔버스 수 - 넘으면 가장 오래 안 쓴 것부터 버린다
+const PER_KEY_MAX = 24; // 키 하나에 기억하는 자리(본 것 + 만든 것) - 움직이는 패널이 자리를 쏟아내도 여기서 멈춘다
+const layers = new Map(); // key -> [{ u, x, y, w, h, sm, p1, p2, c, used }]
+let made = 0;
+let tick = 0;
 // iOS가 그래픽을 재시작하면 큰 오프스크린 캔버스 내용이 깨진다(보드 바닥) - main.js refreshCanvas가 비운다.
 export function clearLayerCache() {
-  layerCache.clear();
-  seenOnce.clear();
+  layers.clear();
+  made = 0;
 }
-export function drawCached(ctx, key, x, y, w, h, paint) {
+const sameP1 = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === 4 && b.length === 4 && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3]);
+// 만든 캔버스 중 가장 오래 안 쓴 것 하나를 버린다(자리 기록은 '본 것'으로 남김).
+function evictOldest() {
+  let old = null;
+  for (const list of layers.values()) for (const e of list) if (e.c && (!old || e.used < old.used)) old = e;
+  if (old) {
+    old.c = null;
+    made--;
+  }
+}
+export function drawCached(ctx, key, x, y, w, h, paint, p1, p2) {
   const u = screen.unit;
-  const m = typeof document !== 'undefined' && ctx.getTransform ? ctx.getTransform() : null;
-  if (!m || m.a !== u || m.d !== u || m.b !== 0 || m.c !== 0 || m.e % 1 !== 0 || m.f % 1 !== 0) return paint(ctx);
-  const k = `${key}|${u}|${x}|${y}|${w}|${h}|${ctx.imageSmoothingEnabled}`;
-  let c = layerCache.get(k);
-  if (!c) {
-    if (!seenOnce.has(k)) {
-      if (seenOnce.size > 128) seenOnce.clear();
-      seenOnce.add(k);
-      return paint(ctx);
+  // 화면 ctx는 ctxState가 따라가는 변환(ctx._tf), 아니면 getTransform(DOMMatrix 하나).
+  const t = ctx._tf;
+  const m = t ? null : typeof document !== 'undefined' && ctx.getTransform ? ctx.getTransform() : null;
+  if (!t && !m) return paint(ctx, x, y, w, h, key, p1, p2);
+  const a = t ? t[0] : m.a, b = t ? t[1] : m.b, c0 = t ? t[2] : m.c, d = t ? t[3] : m.d, e = t ? t[4] : m.e, f = t ? t[5] : m.f;
+  if (a !== u || d !== u || b !== 0 || c0 !== 0 || e % 1 !== 0 || f % 1 !== 0) return paint(ctx, x, y, w, h, key, p1, p2);
+  const sm = ctx.imageSmoothingEnabled;
+  let list = layers.get(key);
+  if (!list) layers.set(key, (list = []));
+  let hit = null;
+  for (const it of list) {
+    if (it.u === u && it.x === x && it.y === y && it.w === w && it.h === h && it.sm === sm && it.p2 === p2 && sameP1(it.p1, p1)) {
+      hit = it;
+      break;
     }
-    seenOnce.delete(k);
-    if (layerCache.size >= 64) layerCache.clear(); // shortcut: 통째로 비움, 한 화면 정적 패널이 64개를 넘으면 LRU로
+  }
+  tick++;
+  if (!hit) {
+    // 처음 보는 자리 - 기록만 하고 그냥 그린다. 키당 자리가 넘치면 가장 오래 안 쓴 자리를 지운다.
+    if (list.length >= PER_KEY_MAX) {
+      let k = 0;
+      for (let i = 1; i < list.length; i++) if (list[i].used < list[k].used) k = i;
+      if (list[k].c) made--;
+      list.splice(k, 1);
+    }
+    list.push({ u, x, y, w, h, sm, p1: Array.isArray(p1) ? p1.slice() : p1, p2, c: null, used: tick });
+    return paint(ctx, x, y, w, h, key, p1, p2);
+  }
+  hit.used = tick;
+  let c = hit.c;
+  if (!c) {
+    if (made >= LAYER_MAX) evictOldest();
     const X0 = Math.floor(x * u);
     const Y0 = Math.floor(y * u);
     c = document.createElement('canvas');
     c.width = Math.max(1, Math.ceil((x + w) * u) - X0 + 1);
     c.height = Math.max(1, Math.ceil((y + h) * u) - Y0 + 1);
     const g = c.getContext('2d');
-    g.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+    g.imageSmoothingEnabled = sm;
     g.setTransform(u, 0, 0, u, -X0, -Y0);
-    paint(g);
+    paint(g, x, y, w, h, key, p1, p2);
     c.ox = X0 / u;
     c.oy = Y0 / u;
-    layerCache.set(k, c);
+    hit.c = c;
+    made++;
   }
-  const s = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // 1:1 기기 px 복사
   ctx.drawImage(c, c.ox, c.oy, c.width / u, c.height / u);
-  ctx.imageSmoothingEnabled = s;
+  ctx.imageSmoothingEnabled = sm;
 }
 
 // 잼 그림 배율: 몸통(bodyPx) 1px = m 기기 px, m = round(칸 기기 px / bodyPx), 최소 1.

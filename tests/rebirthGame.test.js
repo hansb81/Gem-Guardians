@@ -250,3 +250,27 @@ test('원격 끄기(hello.flags.rebirthOff): 끄기만, 화면만 숨김·특성
   storage.save('rebirthOff', null);
   playerState.rebirth = undefined;
 });
+
+test('해금 층 전: 입구 버튼은 잠긴 채 보이고, 누르면 "N층에 오픈" 안내만', () => {
+  const c = makeController(RB);
+  playerState.bestFloor = 120;
+  const played = [];
+  const ui = createRebirthUi({ getController: () => c, playerState, audio: { play: (k) => played.push(k) }, haptics: { heavy() {} }, onDone() {} });
+  storage.save('rebirthOff', null);
+  ui.applyRemote(null);
+  assert.equal(ui.visible(), true);
+  assert.equal(ui.locked(), true);
+  assert.deepEqual(ui.prepView(false, 0), { glow: false, calm: false, locked: true, lockedMsg: null });
+  ui.open(1000);
+  assert.equal(ui.kind, null, '팝업은 안 열림');
+  assert.deepEqual(played, ['gem_swap_fail']);
+  assert.match(ui.prepView(false, 1500).lockedMsg, new RegExp(String(playerState.rebirthConfig.unlockFloor)));
+  assert.equal(ui.prepView(false, 3500).lockedMsg, null, '2초 뒤 사라짐');
+  playerState.bestFloor = playerState.rebirthConfig.unlockFloor;
+  assert.equal(ui.locked(), false);
+  assert.equal(ui.prepView(false, 0).locked, false);
+  ui.applyRemote({ rebirthOff: true });
+  assert.equal(ui.prepView(false, 0), null, '원격 끄기면 잠긴 버튼도 없음');
+  storage.save('rebirthOff', null);
+  playerState.rebirth = undefined;
+});

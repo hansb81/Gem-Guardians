@@ -76,46 +76,62 @@ export function boltPath(sx, sy, tx, ty, seed) {
   return { core, branches };
 }
 
+// 좌표 -> 숫자 키(매 프레임 "x,y" 문자열·split을 만들지 않게 - GC). 번개 좌표는 칸 원본 px라 ±2048 안.
+const KEY_OFF = 2048;
+const KEY_W = 4096;
+const key = (x, y) => (x + KEY_OFF) * KEY_W + (y + KEY_OFF);
+const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// 재사용 버퍼(한 번에 번개 하나씩 그린다 - JS는 한 줄로 돌아서 겹치지 않는다).
+const _all = new Set();
+const _glow = new Map(); // 키 -> 키(삽입 순서 = 예전 Map 순서)
+const _br = [];
+
 // put(x,y,'#rrggbb')로 한 칸씩 찍어 번개를 그린다. t=0..1(진행도), col=manifest.box.colors[색].
 // 반환값 = 뻗는 중일 때(t<0.3) 머리 위치(box_soul을 그 자리에 그리기 위함), 다 뻗었으면 null.
 export function drawPixelBolt(put, { core, branches }, t, col) {
   const grow = Math.min(1, t / 0.3);
-  const body = core.slice(0, Math.max(1, Math.round(core.length * grow)));
-  const [cc, gc] = t < 0.5 ? [col.core, col.glow] : t < 0.75 ? [col.glow, col.glowDark] : [col.glowDark, null];
-  const K = (x, y) => x + ',' + y;
-  const all = new Set(body.map((p) => K(...p)));
-  const br = [];
+  const bodyLen = Math.min(core.length, Math.max(1, Math.round(core.length * grow)));
+  const cc = t < 0.5 ? col.core : t < 0.75 ? col.glow : col.glowDark;
+  const gc = t < 0.5 ? col.glow : t < 0.75 ? col.glowDark : null;
+  const all = _all;
+  const br = _br;
+  all.clear();
+  br.length = 0;
+  for (let i = 0; i < bodyLen; i++) all.add(key(core[i][0], core[i][1]));
   if (t < 0.75) {
     for (const [f, b] of branches) {
       if (f <= grow) {
         for (const p of b) {
           br.push(p);
-          all.add(K(...p));
+          all.add(key(p[0], p[1]));
         }
       }
     }
   }
-  const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   if (gc) {
-    const glow = new Map();
+    const glow = _glow;
+    glow.clear();
     for (const k of all) {
-      const [x, y] = k.split(',').map(Number);
+      const x = Math.floor(k / KEY_W) - KEY_OFF;
+      const y = (k % KEY_W) - KEY_OFF;
       for (const [a, b] of N4) {
-        const q = K(x + a, y + b);
-        if (!all.has(q)) glow.set(q, [x + a, y + b]);
+        const q = key(x + a, y + b);
+        if (!all.has(q)) glow.set(q, q);
       }
     }
-    for (const [x, y] of glow.values()) {
+    for (const g of glow.keys()) {
+      const x = Math.floor(g / KEY_W) - KEY_OFF;
+      const y = (g % KEY_W) - KEY_OFF;
       for (const [a, b] of N4) {
-        const q = K(x + a, y + b);
+        const q = key(x + a, y + b);
         if (!all.has(q) && !glow.has(q)) put(x + a, y + b, col.outline);
       }
     }
-    for (const [x, y] of glow.values()) put(x, y, gc);
+    for (const g of glow.keys()) put(Math.floor(g / KEY_W) - KEY_OFF, (g % KEY_W) - KEY_OFF, gc);
   }
-  body.forEach(([x, y], i) => {
-    if (!(t >= 0.75 && i % 3 === 0)) put(x, y, cc);
-  });
-  for (const [x, y] of br) put(x, y, gc || cc);
-  return grow < 1 ? body[body.length - 1] : null;
+  for (let i = 0; i < bodyLen; i++) {
+    if (!(t >= 0.75 && i % 3 === 0)) put(core[i][0], core[i][1], cc);
+  }
+  for (const p of br) put(p[0], p[1], gc || cc);
+  return grow < 1 ? core[bodyLen - 1] : null;
 }

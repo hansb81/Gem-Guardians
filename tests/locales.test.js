@@ -54,3 +54,18 @@ test('wrapText: ko/en은 공백에서만, ja는 글자 사이 + 금칙', () => {
   // 사전 전체: 줄을 이어 붙이면 원문 그대로(글자를 잃지 않는다).
   for (const s of Object.values(flat(ja))) assert.equal(wrapText(s, 10, w).join('').replaceAll(' ', ''), s.replaceAll(' ', ''));
 });
+
+// 코드가 t('...')로 부르는 키가 ko·en에 다 있는지(없으면 화면에 키 이름이 그대로 보인다). 글자 그대로인 키만 본다 -
+// t(`menu.${popup}.body`) 같은 조합 키는 아래 목록으로 따로 본다(2026-11-26 자리표시 문구를 지울 때 이 조합 키가 같이 빠졌다).
+test('코드에서 부르는 t() 키가 ko·en에 있다', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const files = readdirSync('src', { recursive: true }).filter((f) => f.endsWith('.js') && !/[\\/]locales[\\/]/.test(f));
+  const used = new Set(['menu.attendance.body', 'menu.mail.body']); // _drawPlaceholderPopup: 서버 꺼짐일 때 출석·우편 본문
+  for (const f of files) for (const m of readFileSync(join('src', f), 'utf8').matchAll(/(?<![\w.$])t\(\s*['`]([\w.]+)['`]/g)) used.add(m[1]);
+  for (const [name, dict] of [['ko', flat(ko)], ['en', flat(en)]]) {
+    const keys = Object.keys(dict);
+    const missing = [...used].filter((k) => !(k in dict) && !keys.some((d) => d.startsWith(`${k}.`)));
+    assert.deepEqual(missing, [], `${name}에 없는 키`);
+  }
+});

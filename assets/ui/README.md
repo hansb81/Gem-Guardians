@@ -71,6 +71,27 @@ function drawDamage(ctx, img, font, text, cx, y, k = 2) {   // cx = 가운데 x
 ```
 추천 움직임: 생길 때 0.1초 동안 1px 튀어 오르고, 0.6초 동안 위로 떠오르다 마지막 0.2초에 사라짐(알파는 globalAlpha로).
 
+### 연쇄 이미지 폰트 v1 (2026-12-17)
+
+"N연쇄!" 글자를 텍스트 렌더 대신 픽셀 이미지로 그린다. Galmuri11(OFL, 저장소 assets/fonts)의 12px 비트맵을 바탕으로 외곽선 #0d0a10 + 아래 그림자 1px + 팔레트 그라데이션. 생성기 art/ui/chain_font/build_chain_font.py.
+
+#### 파일 (assets/ui/font/)
+- chain_1.png / chain_2.png / chain_3.png - 숫자 0~9 스트립. 셀 10x14, 글자 폭은 chain.json widths ('1'만 6).
+- chain_word_{ko,en,ja}_{1,2,3}.png - 단어 "연쇄!" / "CHAIN!" / "連鎖!" (높이 14, 숫자와 같은 기준선).
+- chain.json - 셀·폭·파일·간격.
+
+#### 단계(tier)
+| tier | 연쇄 | 색 |
+|---|---|---|
+| 1 | 2연쇄 | 은빛 (#e8dcc0 → #655a74) |
+| 2 | 3연쇄 | 금빛 (#f2d264 → #c28a20 → #7a5212) |
+| 3 | 4연쇄 이상 | 불꽃 (#f2d264 → #c28a20 → 아래 #b82a3c) |
+
+#### 그리는 법
+- 숫자들을 왼쪽부터 이어 그리고(간격 gap = -1, 외곽선 겹침), 마지막 숫자 뒤 wordGap[lang] 띄우고 단어 이미지. 모두 아래 기준선 맞춤(높이 같음).
+- 배율은 정수만: 2연쇄~3연쇄 k=2, 4연쇄 이상 k=3 (360 폭에서 "12 CHAIN!" 3배 = 약 180px).
+- imageSmoothingEnabled = false, 좌표 정수 스냅.
+
 ## 타워 강화 팝업 (`upgrade/`)
 | 파일 | 쓰는 곳 |
 |---|---|

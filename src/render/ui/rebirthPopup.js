@@ -2,7 +2,7 @@
 // 틀·제목 색·글꼴은 정비 팝업과 같고(menu/popup_menu, HUD_CONFIG.text.title), 줄은 임무 팝업 A안처럼 큰 카드(upgrade/card).
 // 좌표는 540 폭 basis. layoutRebirth = 사각형만(순수, tests/rebirthUi.test.js), drawRebirth = 그리기, hitRebirth = 화면 좌표 -> 판정.
 // 그림이 아직 없는 것(환생석·특성 아이콘·빛 조각)은 코드로 그린 임시 모양 - 그림이 오면 rebirth/<이름>.png를 먼저 쓴다.
-import { drawFixedImage, getUi, uiReady } from '../uiKit.js';
+import { drawFixedImage, getUi, textWidth, uiReady } from '../uiKit.js';
 import { getFontString } from '../../config/fonts.js';
 import { t } from '../../config/i18n.js';
 import { HUD_CONFIG } from '../../config/hud.js';
@@ -52,6 +52,14 @@ export function layoutRebirth(screenW, screenH, kind) {
     out.rows.push({ card: r, icon: rect(r.x + 12, r.y + 22, 48, 48), btn: rect(r.x + r.width - 12 - 124, r.y + 20, 124, 52) });
   }
   return out;
+}
+
+// 가이드 대상(docs/guide.md 5장) -> 화면 rect(basis x scale). 확인 팝업: rbStones·rbReset(초기화+남는 것)·rbNext·rbOk, 특성 팝업: rbHead·rbPerk0.
+export function rebirthGuideRect(L, name) {
+  if (!L) return null;
+  const join = (a, b) => a && b && rect(a.x, a.y, a.width, b.y + b.height - a.y);
+  const r = { rbStones: L.stones, rbReset: join(L.reset, L.keep), rbNext: L.next, rbOk: L.ok, rbHead: L.head, rbPerk0: L.rows?.[0].card }[name];
+  return r ? rect(r.x * L.scale, r.y * L.scale, r.width * L.scale, r.height * L.scale) : null;
 }
 
 // x, y = 캔버스 좌표 -> { type: 'cancel'|'ok'|'check'|'close'|'buy', id? } | null. 카드 바깥 = 닫기.
@@ -142,7 +150,7 @@ function drawConfirm(ctx, assets, L, v) {
   label(ctx, t('rebirth.startGold'), rect(n.x + 16, n.y + 50, 200, 36), C.sub, 15, false, 'left');
   const gText = v.gold == null ? '…' : formatNum(v.gold);
   ctx.font = getFontString(20, true);
-  const gw = ctx.measureText(gText).width;
+  const gw = textWidth(ctx, gText);
   const gr = rect(n.x + n.width - 16 - gw, n.y + 50, gw, 36);
   label(ctx, gText, gr, v.gold == null ? C.sub : C.title, 20, true, 'right');
   if (v.gold != null) drawFixedImage(ctx, assets, 'icons/gold.png', gr.x - 20, gr.y + gr.height / 2, K);
@@ -204,7 +212,7 @@ function drawPerks(ctx, assets, L, v) {
     let x = tx;
     const part = (text, color, size, gap) => {
       ctx.font = getFontString(size, true);
-      const w = Math.min(tx + tw - x, ctx.measureText(text).width);
+      const w = Math.min(tx + tw - x, textWidth(ctx, text));
       label(ctx, text, rect(x, ey, Math.max(0, w + 1), 24), color, size, true, 'left');
       x += w + gap;
     };
@@ -221,7 +229,7 @@ function drawPerks(ctx, assets, L, v) {
     else {
       const text = String(p.cost);
       ctx.font = getFontString(18, true);
-      const w = 22 + 6 + ctx.measureText(text).width;
+      const w = 22 + 6 + textWidth(ctx, text);
       const left = Math.round(b.x + b.width / 2 - w / 2);
       ctx.globalAlpha = p.can ? 1 : 0.5;
       drawStone(ctx, assets, left + 11, b.y + b.height / 2, 16);
@@ -232,12 +240,26 @@ function drawPerks(ctx, assets, L, v) {
 }
 
 // 정비 팝업 입구 버튼(prepPopup이 부른다). glow = 지금 환생 가능 -> 금색 버튼 + 반짝이(상점 sparkle 그림, 상점과 같은 박자).
-export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm) {
+export function drawRebirthButton(ctx, assets, r, glow, nowMs, calm, locked = false, lockedMsg = null) {
+  // 해금 층 전 = 꺼진 버튼(회색 secondary, 흐린 글자). 누르면 잠깐 "N층에 오픈" 안내로 글자가 바뀐다.
+  if (locked) {
+    nine(ctx, assets, 'buttons/btn_secondary.png', r, HUD_CONFIG.popup.ghost);
+    ctx.save();
+    ctx.globalAlpha = lockedMsg ? 1 : 0.5;
+    ctx.font = getFontString(lockedMsg ? 15 : 17, true);
+    const text = lockedMsg ?? t('rebirth.btn');
+    const w = (lockedMsg ? 0 : 30) + textWidth(ctx, text);
+    const left = Math.round(r.x + r.width / 2 - w / 2);
+    if (!lockedMsg) drawStone(ctx, assets, left + 11, r.y + r.height / 2, 16);
+    label(ctx, text, rect(lockedMsg ? left : left + 30, r.y, lockedMsg ? w : w - 30, r.height), C.text, lockedMsg ? 15 : 17, true, lockedMsg ? 'center' : 'left');
+    ctx.restore();
+    return;
+  }
   // 지금 환생 못 함 = 특성 팝업을 여는 버튼 - 꺼진 것처럼 보이지 않게 회색(secondary) 대신 primary + "환생 특성".
   const meta = nine(ctx, assets, glow ? 'buttons/btn_gold.png' : 'buttons/btn_primary.png', r, glow ? C.title : HUD_CONFIG.popup.ghost);
   ctx.font = getFontString(17, true);
   const text = t(glow ? 'rebirth.btn' : 'rebirth.perksTitle');
-  const w = 22 + 8 + ctx.measureText(text).width;
+  const w = 22 + 8 + textWidth(ctx, text);
   const left = Math.round(r.x + r.width / 2 - w / 2);
   drawStone(ctx, assets, left + 11, r.y + r.height / 2, 16);
   label(ctx, text, rect(left + 30, r.y, w - 30, r.height), meta?.textColor ?? (glow ? C.outline : C.text), 17, true, 'left', glow ? { outline: false } : undefined);
