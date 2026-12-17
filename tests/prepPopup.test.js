@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { layoutPrepPopup, hitPrepPopup, statueRowInfo, openPrepState, rememberTab, PREP_TABS, prepTabs, stageFxOnUpgrade } from '../src/render/ui/prepPopup.js';
+import { layoutPrepPopup, hitPrepPopup, statueRowInfo, openPrepState, rememberTab, PREP_TABS, prepTabs, stageFxOnUpgrade, prepGuideRect } from '../src/render/ui/prepPopup.js';
 import { towerLevelCost } from '../src/core/economy/economy.js';
 
 const BALANCE = JSON.parse(readFileSync(new URL('../config/balance.json', import.meta.url), 'utf8'));
@@ -95,7 +95,11 @@ test('마을·상자에선 아래 버튼 없음(X 있음), 층 클리어/패배�
   assert.ok(v.close);
   const fc = layoutPrepPopup(540, 960, 'floorClear', 'vault');
   assert.equal(fc.close, null);
-  assert.deepEqual(fc.actions.map((a) => a.kind), ['next']);
+  assert.deepEqual(fc.actions.map((a) => a.kind), ['village', 'next']);
+  const [fv, fn] = fc.actions.map((a) => a.rect);
+  assert.equal(fv.height, layoutPrepPopup(540, 960, 'defeat', 'statue').actions[0].rect.height); // 패배 팝업과 같은 높이·줄
+  assert.ok(fn.width > fv.width * 1.8 && fn.x === fv.x + fv.width + 8);
+  assert.deepEqual(prepGuideRect(fc, 'prepNext'), fn); // growth 가이드 마지막 단계 = 오른쪽 [다음 층]
   const df = layoutPrepPopup(540, 960, 'defeat', 'statue');
   assert.equal(df.close, null);
   assert.deepEqual(df.actions.map((a) => a.kind), ['village', 'retry']);

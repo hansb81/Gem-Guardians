@@ -19,11 +19,19 @@ export const platform = defaultPlatform();
 // 빌드 타임 상수 비교라 번들러가 다른 마켓 분기(SDK import)를 통째로 버린다.
 function loadAdapter() {
   if (PLATFORM_ID === 'toss') return import('./toss/index.js');
+  if (PLATFORM_ID === 'itch') return import('./itch/index.js');
   if (PLATFORM_ID === 'onestore-web') return import('./onestore-web/index.js'); // 가짜 결제·광고는 어댑터 안에서(vite dev만)
   // onestore = Android Capacitor 어댑터 그대로, 결제 provider만 원스토어(capacitor/iap/onestore.js).
   if (PLATFORM_ID === 'desktop') return import('./desktop/index.js'); // Electron(desktop/) - docs/desktop.md
   if (PLATFORM_ID === 'android' || PLATFORM_ID === 'onestore' || PLATFORM_ID === 'ios') return import('./capacitor/index.js');
   return import('./web/index.js');
+}
+
+// 이미지 주소. itch 빌드만 에셋이 묶음 파일 안에 있어(itch/packs.js) Image.src가 직접 못 받는다 - blob URL로 바꾼다.
+// Image는 fetch를 안 타서 필요하다(fetch는 packs.js가 감싼다). 다른 빌드는 path 그대로.
+export function resolveAssetUrl(path) {
+  if (PLATFORM_ID === 'itch') return import('./itch/packs.js').then((m) => m.assetUrl(path));
+  return Promise.resolve(path);
 }
 
 let ready = null;

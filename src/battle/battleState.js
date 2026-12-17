@@ -924,14 +924,17 @@ export class BattleState {
 
   _advanceEvents(dtMs) {
     if (this.events.length === 0) return;
-    const diedIds = [];
-    this.events = this.events.filter((event) => {
+    // 제자리에서 걷어낸다(매 틱 새 배열을 만들지 않게). 죽은 적 id 목록은 누가 죽었을 때만 만든다.
+    const events = this.events;
+    let diedIds = null;
+    let n = 0;
+    for (const event of events) {
       event.elapsedMs += dtMs;
-      if (event.elapsedMs < event.durationMs) return true;
-      if (event.type === 'enemyDie') diedIds.push(event.enemyId);
-      return false;
-    });
-    if (diedIds.length > 0) {
+      if (event.elapsedMs < event.durationMs) events[n++] = event;
+      else if (event.type === 'enemyDie') (diedIds ??= []).push(event.enemyId);
+    }
+    events.length = n;
+    if (diedIds) {
       this.enemies = this.enemies.filter((e) => !diedIds.includes(e.id));
     }
   }

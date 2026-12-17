@@ -487,3 +487,15 @@ test('광고 이어하기: 깃털 없이 같은 효과, 층당 1회를 깃털과
   controller.retryFloor();
   assert.equal(controller.adContinueLeft(), 1, '층이 바뀌면 리셋');
 });
+
+test('forgetUse: 가이드 연습으로 쓴 1번의 쿨다운·층당 횟수를 없던 일로', async () => {
+  const { ItemController } = await import('../src/game/itemController.js');
+  const config = { reserveSec: 1, items: { scythe_h: { group: 'hotbar', kind: 'board', target: 'line', action: 'destroy', cooldownMoves: 4, perFloor: 3 } } };
+  const c = new ItemController({ config, player: { items: { scythe_h: 2 }, equipped: ['scythe_h'] }, gameState: { validSwapCount: 0 } });
+  c._consume('scythe_h');
+  assert.equal(c.cooldownLeft('scythe_h'), 4);
+  assert.equal(c.perFloorLeft('scythe_h'), 2);
+  c.forgetUse('scythe_h');
+  assert.equal(c.cooldownLeft('scythe_h'), 0);
+  assert.equal(c.perFloorLeft('scythe_h'), 3);
+});

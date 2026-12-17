@@ -27,6 +27,10 @@ export async function loadServerConfig() {
   }
 }
 
+// 빌드에 서버가 아예 없음(itch·스테이징: server.json enabled:false + url 없음) -> false. 메뉴가 출석·이벤트·우편·경쟁·랭킹을 숨긴다.
+// 서버가 있는 빌드의 일시 오프라인·서버 오류는 true 그대로(지금 동작 유지). 설정을 못 읽었으면(null)도 true.
+export const serverAvailableInBuild = (config) => !(config && config.enabled === false && !config.url);
+
 // 하루 첫 메뉴 진입 때 출석 팝업 자동 1회: 서버 상태를 받았고, 오늘 안 받았고, 튜토리얼이 끝났고, 다른 메뉴 팝업이 없을 때.
 // 그 밖의 겹침(정비·랭킹·획득 팝업·전환 중)은 부르는 쪽(main.js)이 거른다. 열었으면 true.
 export function autoOpenAttendance(att, menu, tutorialDone) {
@@ -76,6 +80,7 @@ export function autoPopupsDone(ui) {
 // beforeStart = hello 뒤, 미지급 복구·출석·우편 전에 한 번(main.js: 웹 Google 리다이렉트 처리). { skipStart:true }면 그 셋을 건너뛴다
 // (다른 계정으로 전환 중 - 그 계정 보상을 이 기기 save에 주지 않게). ui.started는 그 결과로 resolve.
 export function setupServer(config, { menu, rewardPopup, player, dev = false, beforeStart = null }) {
+  menu.serverInBuild = serverAvailableInBuild(config);
   const override = dev ? storage.load('devServer') : null;
   const ready = initNet(config, { override, legacyId: player.ranking.profile.playerId, appVersion: GAME_INFO.version });
   const ui = {

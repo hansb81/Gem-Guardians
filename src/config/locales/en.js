@@ -15,10 +15,10 @@ export const en = {
     play: 'Play',
     inventory: 'Vault',
     prep: 'Altar',
-    ranking: 'Ranking',
+    ranking: 'Ranking', rankingAppOnly: 'Rankings are available in the app and web versions',
     icon: { attendance: 'Attend', event: 'Event', mail: 'Mail', settings: 'Settings', shop: 'Shop', mine: 'Mine', missions: 'Missions' },
     mode: { title: 'Select Mode', normal: 'Normal Mode', competitive: 'Competitive Mode', locked: 'Unlocks at F20' },
-    settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language', rate: 'Rate the game', notify: 'Notifications', groupGame: 'Game', groupInfo: 'Info', webDataNote: 'Clearing browser data will erase your progress' },
+    settings: { title: 'Settings', sfx: 'SFX', bgm: 'BGM', mute: 'Mute', unmute: 'Unmute', help: 'Help', about: 'Game Info', account: 'Account', hapticsOn: 'Vibration: On', hapticsOff: 'Vibration: Off', guardianFxOn: 'Guardian FX: On', guardianFxOff: 'Guardian FX: Off', language: 'Language', rate: 'Rate the game', notify: 'Notifications', groupGame: 'Game', groupInfo: 'Info', webDataNote: 'Clearing browser data will erase your progress', itchDataNote: 'Progress may be lost if you clear browser data\nor play in Safari (iPhone/iPad).' },
     coupon: {
       title: 'Enter Coupon', button: 'Coupon', hint: 'Enter your coupon code', ok: 'Redeem', busy: 'Checking…', cancel: 'Cancel',
       err: {
@@ -134,7 +134,7 @@ export const en = {
       loaded: 'Loaded your progress from another device',
       line: 'Cloud save · {time}', pending: 'Cloud save · waiting to sync',
     },
-    attendance: { title: 'Daily Attendance' },
+    attendance: { title: 'Daily Attendance', body: 'Available when connected to the server.' },
     event: { title: 'Events & Notices', notice: 'Notice', body: 'New events are coming soon', ad: 'Ad', hint: 'Tap a banner for details' },
     eventDetail: {
       title: 'Events & Notices', reward: 'Rewards', period: 'Period  {range} (KST)', once: 'One claim per account',
@@ -144,12 +144,14 @@ export const en = {
         platform: 'This event is not available on this store', banned: 'This account cannot claim rewards', error: 'Please try again later',
       },
     },
-    mail: { title: 'Mailbox' },
+    mail: { title: 'Mailbox', body: 'Available when connected to the server.' },
     story: { title: 'Story', replay: 'Replay story', opening: 'Opening', ending: 'Ending', floor: 'F{floor} · {name}' },
     help: {
       title: "Help",
       prev: "Prev",
       next: "Next",
+      itemGuide: 'Replay guide',
+      itemGuideSet: 'The item guide will play in your next battle',
       pages: [
         { title: "About the Game", body: [
           "Gem Guardians combines match-3 puzzles with tower defense.",
@@ -246,6 +248,12 @@ export const en = {
           "Wall and time items: Repair Hammer, Hourglass, Barrier Scroll, War Drum.",
           "Next floor reserves: Line/Bomb Boosters and the Gold Coin apply when a floor starts. The Phoenix Feather revives the wall once. You can also use it right from the defeat popup.",
         ] },
+        { title: "Using Items", action: "itemPractice", body: [
+          "Hammer: breaks 1 gem or 1 obstacle.",
+          "Scythe: clears one row. Tap the scythe again while aiming to switch to a column.",
+          "Repair Hammer: restores wall HP. Use it when the wall is in danger.",
+          "Hold an item slot to read about it without using it.",
+        ] },
         { title: "Growth and Currency", body: [
           "Gold: earned by defeating enemies and clearing floors. First clears give an extra reward.",
           "Guardian upgrades: tap a guardian in battle or use the Altar of Guardians to level up with gold. Each level raises attack.",
@@ -270,6 +278,16 @@ export const en = {
           "Everyone gets the same board and waves for the whole week. There is no revive or ad continue.",
           "Score = waves reached x 1000 + kill points + a bonus for wall HP left when each wave passes. Your best run of the week goes on the ranking.",
           "You get 3 entries a day, refilled at midnight (KST). Starting a run uses one; leaving mid-run records your score so far. The ranking resets every Monday at 00:00 (KST).",
+        ] },
+        // Rebirth numbers mirror config/rebirth.json - update together (checked by tests/guide.test.js).
+        { title: "Rebirth", feature: "rebirth", body: [
+          "Reach floor 500 or deeper in a run to Rebirth. Hold the [Rebirth] button above the Guardians tab at the village Altar. You can't Rebirth during battle.",
+          "Rebirth resets gold, guardian levels and gem skill levels. Diamonds, items, spirits, spirit stones, achievements and your best-floor record stay.",
+          "In return you get Rebirth Stones. They grow faster the deeper you go (10 at floor 500, 70 at 700, 219 at 999). If the run doesn't beat your record, you get only 30%.",
+          "Your next run starts about 70 floors below your best, not at floor 1, with the gold for those floors given up front. You can also choose to start from floor 1.",
+          "Spend stones on 5 permanent perks: Guardian's Oath (attack x1.1 per level, no cap), Golden Memory (gold), Path of Return (fewer floors to re-climb), Wall Blessing (wall HP) and Spirit Resonance (spirit effects).",
+          "Perks are never lost on Rebirth. They don't apply in Competitive mode, and the ranking keeps your all-time best floor.",
+          "From your second Rebirth on, you must reach your previous record in the run first.",
         ] },
         { title: "Missions and Achievements", body: [
           "Tap the Missions button on the left of the main menu to see the Daily, Weekly and Achievements tabs.",
@@ -353,6 +371,7 @@ export const en = {
     flag: { slot4: '4th item slot unlocked', adFree: 'Free item without ads' },
   },
   combo: {
+    cascade: '{n} Chain!',
     tier: {
       good: 'Good!',
       great: 'Great!',
@@ -367,6 +386,7 @@ export const en = {
     color: { red: 'Blaze', blue: 'Frost', yellow: 'Thunder', green: 'Thorns', purple: 'Curse' },
   },
   battle: {
+    bossIntro: 'BOSS',
     floor: 'Floor {floor}',
     immune: 'IMMUNE',
   },
@@ -397,7 +417,7 @@ export const en = {
       adContinue: 'Watch ad to continue',
       freeContinue: 'Continue for free',
       adLoading: 'Loading…',
-      exit: 'Exit',
+      exit: 'Village',
       next: 'Next Floor',
       revive: 'Revive',
     },
@@ -558,6 +578,7 @@ export const en = {
     loseDesc: 'Score {score}',
     resultButton: 'See result',
     giveUp: 'Give up & leave',
+    aimNoSlow: 'In ranked, time keeps running while aiming',
     resultTitle: 'Competitive Result',
     resultScore: 'Score {score}',
     resultWave: 'Reached wave {wave}',
@@ -702,6 +723,70 @@ export const en = {
       ['The black shard does not fall. The curse is reshaping the floors.', 'Seer, how deep can you hold?'],
     ],
   },
+  // Guides (docs/guide.md ch.2, config/guide.json textKey). Bubble title + body.
+  guide: {
+    itemPractice: {
+      intro: { title: 'Items', body: 'Items help in a pinch. Want to try one?' },
+      slotHammer: { title: 'Hammer', body: 'Tap the hammer.' },
+      slotScythe: { title: 'Scythe', body: 'Tap the scythe.' },
+      cell: { title: 'Use it', body: 'Tap the glowing spot!' },
+      doneHammer: { title: 'Nice!', body: 'The hammer breaks 1 gem or 1 obstacle.' },
+      doneScythe: { title: 'Nice!', body: 'The scythe clears a whole row. Tap it again while aiming to switch to a column.' },
+      scythe: { title: 'Scythe', body: 'The scythe clears a whole row. Tap it again while aiming to switch to a column.' },
+      repair: { title: 'Repair Hammer', body: 'Wall in danger? Repair it!' },
+      hintRepair: 'Wall in danger! Repair!',
+      hintHammer: 'Break obstacles with the hammer',
+    },
+    menuTour: {
+      welcome: { title: 'Seal Spirit', body: "This is the guardians' village. Let me show you the important spots." },
+      currency: { title: 'Currency', body: 'Gold upgrades guardians. Diamonds are spent in the shop.' },
+      daily: { title: 'Daily Rewards', body: 'Attendance, events, mail and missions live here. A red dot means a reward is waiting!' },
+      settings: { title: 'Settings & Shop', body: 'Settings has sound, language, account and Help. Items and packs are in the shop.' },
+      altar: { title: 'Guardian Altar', body: 'The Guardian Altar: level up guardians and equip spirits here.' },
+      chest: { title: 'Vault', body: 'The Vault: check your items and equip them to battle slots.' },
+      ranking: { title: 'Ranking', body: 'Rankings: see who has gone the deepest.' },
+      play: { title: "Let's Go!", body: 'Ready? Tap Play to start your first battle.' },
+      normal: { title: 'Normal Mode', body: 'Start with Normal mode. Competitive mode opens at floor 20.' },
+      normalLocal: { title: 'Normal Mode', body: 'Start with Normal mode.' },
+    },
+    // Clear-popup choice buttons (docs/guide.md ch.4-5)
+    goVillage: 'Go to village',
+    later: 'Later',
+    keepClimbing: 'Keep climbing',
+    comp: {
+      unlocked: { title: 'Competitive Unlocked!', body: 'Everyone plays under the same rules for weekly rewards. Enter it from the village.' },
+      play: { title: 'Competitive Mode', body: 'Tap Play.' },
+      rules: { title: 'Rules', body: 'Guardians are fixed at Lv20 and skills at Lv1, with only 2 hammers and 1 scythe. Survive endless waves as long as you can.' },
+      tries: { title: 'Tries', body: '3 tries a day. Your best run this week goes on the ranking (tap the crystal in the village).' },
+      go: { title: 'Go!', body: 'Want to try a run now?' },
+      closed: { title: 'Competitive Mode', body: "You can't start a run right now: {hint}" },
+    },
+    rebirth: {
+      ready: { title: 'You Can Rebirth!', body: 'Gold and guardian levels reset, but Rebirth Stones make you permanently stronger. Going deeper gives more stones, so no rush. Do it at the Altar in the village.' },
+      altar: { title: 'Guardian Altar', body: 'Tap the Altar.' },
+      button: { title: 'Rebirth Button', body: 'Tap the glowing Rebirth button.' },
+      stones: { title: 'Rebirth Stones', body: "Stones you'd get now, and how many more a few floors deeper would give." },
+      reset: { title: 'Reset / Kept', body: 'Only gold, guardian levels and skill levels reset. Diamonds, items and spirits stay.' },
+      next: { title: 'Fresh Start', body: 'You restart near your record, with gold up front, not from floor 1.' },
+      hold: { title: 'Your Call', body: 'Hold to Rebirth. Want to climb more? Cancel is fine.' },
+    },
+    rebirthPerks: {
+      button: { title: 'Permanent Perks', body: 'Tap Rebirth Perks to buy perks.' },
+      stones: { title: 'Rebirth Stones', body: "Spend Rebirth Stones on permanent perks. They're never lost." },
+      oath: { title: "Guardian's Oath", body: "Guardian's Oath gives x1.1 attack per level with no cap. Start here!" },
+    },
+    growth: {
+      cleared: { title: 'Floor 1 Cleared!', body: 'Floor 1 cleared! But enemies get tougher on every floor.' },
+      levels: { title: 'Guardian Levels', body: "Each level makes a guardian hit harder. Puzzle skill alone won't take you deep." },
+      upgrade: { title: 'Try an Upgrade', body: 'Spend the gold you just earned. Tap Upgrade!' },
+      stronger: { title: 'Stronger!', body: 'See the attack go up? Guardians change looks at Lv20, 35 and 50.' },
+      all: { title: 'Upgrade All', body: 'Upgrade All spreads your gold evenly over all five.' },
+      spiritTab: { title: 'Spirits', body: 'Now tap the Spirits tab.' },
+      spirits: { title: 'Spirits', body: 'Spirits help your guardians. Beat a boss for the first time every 10 floors to get one. Equip and level them for bigger effects. Same color as the guardian = 1.25x!' },
+      spiritLocked: { title: 'Spirits', body: 'Beat the floor 10 boss for the first time to open Spirits. Spirits help your guardians.' },
+      next: { title: 'Keep Going', body: 'Stuck? You can also upgrade from the defeat screen or the Altar. On to the next floor!' },
+    },
+  },
   tutorial: {
     speaker: 'Seal Spirit',
     greet: { title: 'Seal Spirit', body: "Seer, you're awake. Defend the wall with the gem guardians." },
@@ -752,6 +837,7 @@ export const en = {
   // Rebirth (docs/rebirth.md ch.9). Names are placeholders.
   rebirth: {
     btn: 'Rebirth',
+    lockedMsg: 'Opens at floor {n}', // 해금 층 전 입구 버튼을 눌렀을 때
     title: 'Rebirth',
     perksTitle: 'Rebirth Perks',
     get: 'Rebirth Stones',

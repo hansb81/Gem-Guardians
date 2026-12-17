@@ -118,7 +118,7 @@ function fakeAudio(state) {
     createBuffer() { return {}; }
     createBufferSource() {
       const ctx = this;
-      return { ...node(), start() { if (this.loop) ctx.loops.push(this); }, stop() { this.stopped = true; } };
+      return { ...node(), playbackRate: { value: 1 }, start() { if (this.loop) ctx.loops.push(this); }, stop() { this.stopped = true; } };
     }
     async decodeAudioData() { return { duration: 99 }; }
     async resume() { this.state = 'running'; }

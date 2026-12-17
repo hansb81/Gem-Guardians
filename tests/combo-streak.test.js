@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { Board } from '../src/core/board.js';
 import { GameState, getComboTier } from '../src/core/gameState.js';
 import { COMBO_CONFIG } from '../src/config/combo.js';
+import { findMatches } from '../src/core/match.js';
 
 function boardFromGrid(rows, cols, values, seed = 1) {
   const board = new Board({ rows, cols, typeCount: 5, seed });
@@ -147,4 +148,53 @@ test('getComboTier가 tiers 경계값에서 올바른 tier를 반환한다', () 
   assert.equal(getComboTier(29).min, 20);
   assert.equal(getComboTier(30).min, 30);
   assert.equal(getComboTier(1000).min, 30, '최고 tier를 넘어서도 최고 tier를 유지한다');
+});
+
+// 연쇄 단계(2+)도 콤보 +1(2026-12-15). seed를 돌며 스왑 1번에 정확히 3연쇄가 나는 판을 찾는다(seed 고정이라 결정적).
+function findThreeCascade() {
+  for (let seed = 1; seed < 400; seed++) {
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 6; c++) {
+        const state = new GameState({ board: new Board({ rows: 7, cols: 7, typeCount: 5, seed }) });
+        const g = state.board.grid;
+        const i = r * 7 + c;
+        [g[i], g[i + 1]] = [g[i + 1], g[i]];
+        const ok = findMatches(state.board).length > 0;
+        [g[i], g[i + 1]] = [g[i + 1], g[i]];
+        if (!ok) continue;
+        let maxStep = 0;
+        state.trySwap(r, c, r, c + 1);
+        for (let t = 0; t < 2000 && (state.resolutions.length || state.board.cellStates.some((cs) => cs !== null)); t++) {
+          state.update(0.05);
+          maxStep = Math.max(maxStep, state.cascadeCount);
+        }
+        if (maxStep === 3) return { seed, r, c };
+      }
+    }
+  }
+  throw new Error('3연쇄 판을 못 찾음');
+}
+
+test('스왑 1번 + 3연쇄 -> comboStreak 3, 단계마다 타이머 리셋·comboChange, 튜토리얼(comboEnabled false)에선 0', () => {
+  const { seed, r, c } = findThreeCascade();
+  const run = (enabled) => {
+    const state = new GameState({ board: new Board({ rows: 7, cols: 7, typeCount: 5, seed }) });
+    state.comboEnabled = enabled;
+    const changes = [];
+    state.trySwap(r, c, r, c + 1);
+    changes.push(...state.effects.filter((e) => e.type === 'comboChange'));
+    for (let t = 0; t < 2000 && (state.resolutions.length || state.board.cellStates.some((cs) => cs !== null)); t++) {
+      state.update(0.05);
+      for (const e of state.effects) if (e.type === 'comboChange' && !changes.includes(e)) changes.push(e);
+    }
+    return { state, changes };
+  };
+  const on = run(true);
+  assert.equal(on.state.comboStreak, 3);
+  assert.equal(on.state.maxComboStreak, 3);
+  assert.deepEqual(on.changes.map((e) => e.comboStreak), [1, 2, 3]);
+  assert.ok(on.changes.every((e) => e.remainingMs === COMBO_CONFIG.timerMs));
+  const off = run(false);
+  assert.equal(off.state.comboStreak, 0);
+  assert.equal(off.changes.length, 0);
 });

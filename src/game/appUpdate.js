@@ -19,7 +19,7 @@ export function judgeUpdate(update, { build, saved = null, platformId = 'web' })
   let level = 'none';
   if (min != null) level = build < min ? 'force' : latest != null && build < latest ? 'recommend' : 'none';
   else if (saved != null && build < saved) level = 'force';
-  if (level === 'recommend' && platformId === 'web') level = 'none';
+  if (level === 'recommend' && (platformId === 'web' || platformId === 'itch')) level = 'none';
   const latestVersion = min != null && typeof update.latestVersion === 'string' ? update.latestVersion : null;
   return { level, minBuild: min ?? saved, latestBuild: latest, latestVersion };
 }

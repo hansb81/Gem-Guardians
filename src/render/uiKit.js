@@ -51,9 +51,12 @@ export function drawFixedImage(ctx, assets, path, cx, cy, k = 2) {
 
 // s = manifest slice [l, t, r, b], (x, y, w, h) = 화면 좌표, k = 배율(기본 2).
 export function drawNine(ctx, img, s, x, y, w, h, k = 2) {
-  if (img.src) drawCached(ctx, `9|${img.src}|${s}|${k}`, x, y, w, h, (g) => paintNine(g, img, s, x, y, w, h, k));
+  if (img.src) drawCached(ctx, img, x, y, w, h, paintNineLayer, s, k);
   else paintNine(ctx, img, s, x, y, w, h, k);
 }
+
+// drawCached용(키 = 이미지, p1 = slice, p2 = k) - 호출마다 클로저를 만들지 않게 모듈 함수로.
+const paintNineLayer = (g, x, y, w, h, img, s, k) => paintNine(g, img, s, x, y, w, h, k);
 
 function paintNine(ctx, img, s, x, y, w, h, k) {
   const [l, t, r, b] = s;
@@ -85,13 +88,20 @@ export function drawText(ctx, text, x, y, { outline = true, outlineColor = 'rgba
   const px = Math.round(x);
   const py = Math.round(y);
   if (outline) {
-    ctx.save();
+    // save/restore 대신 바꾼 4개만 되돌린다(글자마다 그리기 상태 전체를 복사하지 않게 - GC).
+    const join = ctx.lineJoin;
+    const miter = ctx.miterLimit;
+    const stroke = ctx.strokeStyle;
+    const lw = ctx.lineWidth;
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
     ctx.strokeStyle = outlineColor;
     ctx.lineWidth = outlineWidth;
     drawChars(ctx, text, px, py, true);
-    ctx.restore();
+    ctx.lineJoin = join;
+    ctx.miterLimit = miter;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
   }
   drawChars(ctx, text, px, py, false);
 }
@@ -110,8 +120,34 @@ function charWidth(ctx, ch) {
 }
 
 // ctx.measureText(text).width 대신 쓴다(iOS는 낱글자 폭 합 - drawText와 같은 배치).
+const textWidths = new Map(); // font -> Map(문자열 -> 폭). measureText는 부를 때마다 TextMetrics를 새로 만든다(GC)
+let textWidthCount = 0;
+const TEXT_WIDTH_MAX = 2000; // 숫자(골드·데미지)는 값마다 새 문자열이라 상한을 넘으면 통째로 비운다
+// 웹폰트가 늦게 오면 그 전에 잰 폭(대체 글꼴)이 남는다 - 글꼴 로드가 끝날 때마다 비운다.
+if (typeof document !== 'undefined') document.fonts?.addEventListener?.('loadingdone', () => {
+  textWidths.clear();
+  charWidths.clear();
+  textWidthCount = 0;
+});
+
 export function textWidth(ctx, text) {
-  if (!IOS_WEBKIT) return ctx.measureText(text).width;
+  if (!IOS_WEBKIT) {
+    const font = ctx.font;
+    let byText = textWidths.get(font);
+    if (!byText) textWidths.set(font, (byText = new Map()));
+    let w = byText.get(text);
+    if (w === undefined) {
+      if (textWidthCount >= TEXT_WIDTH_MAX) {
+        textWidths.clear();
+        textWidths.set(font, byText);
+        byText.clear();
+        textWidthCount = 0;
+      }
+      byText.set(text, (w = ctx.measureText(text).width));
+      textWidthCount++;
+    }
+    return w;
+  }
   let w = 0;
   for (const ch of String(text)) w += charWidth(ctx, ch);
   return w;
@@ -149,6 +185,40 @@ export function drawDamage(ctx, img, font, text, cx, y, k = 2) {
     drawImageSnapped(ctx, img, i * font.cellW, 0, gw, font.cellH, x, y, gw * k, font.cellH * k);
     x += (gw - 1) * k;
   }
+}
+
+// "N연쇄!" 이미지 폰트(assets/ui/README.md 연쇄 이미지 폰트) - 원본 px 폭(k 곱하기 전). 그림이 다 안 불러와졌으면 0.
+export function chainWidth(assets, n, lang, tier) {
+  const font = assets?.chainFont;
+  const strip = font?.tiers?.[tier];
+  const word = (font?.words?.[lang] ?? font?.words?.en)?.[tier];
+  if (!strip || !word || !uiReady(getUi(assets, strip.file)) || !uiReady(getUi(assets, word.file))) return 0;
+  let w = 0;
+  for (let m = n; m > 0 || w === 0; m = Math.floor(m / 10)) w += strip.widths[m % 10] + font.gap; // 자릿수 순서와 무관한 합
+  return w - font.gap + (font.wordGap[lang] ?? font.wordGap.en) + word.w;
+}
+
+// 숫자(chain_{tier} 스트립을 widths만큼 잘라 gap 겹쳐 이음) + wordGap + 단어 그림. (cx, cy) 가운데, 정수 배율 k. 못 그리면 false(호출부가 텍스트 폴백).
+export function drawChain(ctx, assets, n, lang, tier, cx, cy, k) {
+  const w = chainWidth(assets, n, lang, tier);
+  if (!w) return false;
+  const font = assets.chainFont;
+  const strip = font.tiers[tier];
+  const word = (font.words[lang] ?? font.words.en)[tier];
+  const img = getUi(assets, strip.file).img;
+  let x = Math.round(cx - (w * k) / 2);
+  const y = Math.round(cy - (strip.cellH * k) / 2);
+  let div = 1;
+  while (div * 10 <= n) div *= 10;
+  for (; div >= 1; div /= 10) {
+    const d = Math.floor(n / div) % 10;
+    const gw = strip.widths[d];
+    drawImageSnapped(ctx, img, d * strip.cellW, 0, gw, strip.cellH, x, y, gw * k, strip.cellH * k);
+    x += (gw + font.gap) * k;
+  }
+  x += (font.wordGap[lang] ?? font.wordGap.en) * k - font.gap * k;
+  drawImageSnapped(ctx, getUi(assets, word.file).img, x, Math.round(cy - (word.h * k) / 2), word.w * k, word.h * k);
+  return true;
 }
 
 // Google 브랜드 버튼(라이트 테마): 흰 바탕·#747775 테두리·G 로고(공식 PNG, assets/ui/auth/CREDITS.md)·#1F1F1F 글자, 시스템 글꼴(Roboto 계열).
