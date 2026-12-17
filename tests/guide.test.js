@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Guide } from '../src/tutorial/guide.js';
-import { migrateGuideSave, menuTourDue, growthDue, compDue, rebirthDue, rebirthPerksDue, pendingVillageGuide, compBadge, altarBadge, prepTabAfterGuide } from '../src/game/guideTriggers.js';
+import { migrateGuideSave, menuTourDue, growthDue, compDue, rebirthDue, rebirthPerksDue, pendingVillageGuide, compBadge, altarBadge, prepTabAfterGuide, itemPracticeDue, practiceItemOf, migrateItemPractice, practiceCell, hintRepairDue, hintHammerDue } from '../src/game/guideTriggers.js';
 import { layoutRebirth, rebirthGuideRect } from '../src/render/ui/rebirthPopup.js';
 import { layoutPrepPopup, prepGuideRect } from '../src/render/ui/prepPopup.js';
 import { stonesFor } from '../src/core/rebirth/rebirth.js';
@@ -293,4 +293,70 @@ test('rebirthGuideRect: 확인·특성 팝업 줄이 화면 rect, growth 1번은
   const gold = L.goldChip;
   assert.deepEqual(prepGuideRect(L, 'prepStatus'), { x: gold.x * L.scale, y: gold.y * L.scale, width: gold.width * L.scale, height: gold.height * L.scale });
   assert.ok(prepGuideRect(L, 'prepRebirth'));
+});
+
+// ---- 아이템 가이드(docs/playtest-2026-12.md C) ----
+const invOf = (bar, items, used = {}) => ({ hotbar: () => bar, has: (id) => (items[id] ?? 0) > 0, usedCount: (id) => used[id] ?? 0 });
+const ps = (o = {}) => ({ tutorial: { done: true }, guide: { seen: ['menuTour', 'growth'], pending: [] }, inventory: invOf(['scythe_h', 'hammer', 'repair'], { scythe_h: 3, hammer: 3, repair: 3 }), ...o });
+
+test('itemPracticeDue: 2층 + growth 본 뒤 + 안 봄 + 튜토리얼 끝 + 망치(없으면 낫), 연습·경쟁·다른 층은 아님, 다시 보기는 아무 층', () => {
+  assert.equal(itemPracticeDue(ps(), { floor: 2 }), true);
+  assert.equal(itemPracticeDue(ps(), { floor: 3 }), false);
+  assert.equal(itemPracticeDue(ps(), { floor: 2, practice: true }), false);
+  assert.equal(itemPracticeDue(ps(), { floor: 2, comp: {} }), false);
+  assert.equal(itemPracticeDue(ps({ tutorial: { done: false } }), { floor: 2 }), false);
+  assert.equal(itemPracticeDue(ps({ guide: { seen: ['menuTour'], pending: [] } }), { floor: 2 }), false, 'growth 전');
+  assert.equal(itemPracticeDue(ps({ guide: { seen: ['growth', 'itemPractice'], pending: [] } }), { floor: 2 }), false);
+  assert.equal(itemPracticeDue(ps({ inventory: invOf(['repair'], { repair: 3 }) }), { floor: 2 }), false, '망치·낫 없음');
+  assert.equal(itemPracticeDue(ps({ guide: { seen: ['growth', 'itemPractice'], pending: [], replay: 'itemPractice' } }), { floor: 40 }), true);
+  assert.equal(practiceItemOf(invOf(['scythe_h', 'hammer'], { scythe_h: 1, hammer: 1 })), 'hammer');
+  assert.equal(practiceItemOf(invOf(['scythe_h', 'hammer'], { scythe_h: 1, hammer: 0 })), 'scythe_h');
+});
+
+test('migrateItemPractice: 최고 3층 이상 기존 세이브 = 본 것으로(1번만), 2층 이하는 그대로', () => {
+  const g = { seen: ['growth'], pending: [] };
+  assert.equal(migrateItemPractice(g, 2), false);
+  assert.equal(migrateItemPractice(g, 3), true);
+  assert.equal(migrateItemPractice(g, 30), false);
+  assert.deepEqual(g.seen, ['growth', 'itemPractice']);
+});
+
+test('practiceCell: 방해물 칸(가운데 가까운 것) 우선, 없으면 가운데 일반 잼(특수·빈 칸 제외)', () => {
+  const n = 7 * 7;
+  const board = { rows: 7, cols: 7, grid: Array(n).fill(0), specials: Array(n).fill(null), occupants: Array(n).fill(null) };
+  board.specials[24] = { kind: 'line' };
+  const c = practiceCell(board);
+  assert.equal(Math.abs(c.row - 3) + Math.abs(c.col - 3), 1, '가운데(특수)는 건너뛰고 옆 칸');
+  board.occupants[0] = { type: 'crate' };
+  assert.deepEqual(practiceCell(board), { row: 0, col: 0 });
+});
+
+test('상황 힌트: 수리 = 성벽 50% 미만 + 핫바 + 안 써 봄 + 안 봄, 망치 = 방해물 있음, 연습·경쟁은 없음', () => {
+  assert.equal(hintRepairDue(ps(), {}, 0.49), true);
+  assert.equal(hintRepairDue(ps(), {}, 0.5), false);
+  assert.equal(hintRepairDue(ps({ inventory: invOf(['repair'], { repair: 1 }, { repair: 1 }) }), {}, 0.1), false, '써 봄');
+  assert.equal(hintRepairDue(ps({ guide: { seen: ['hintRepair'], pending: [] } }), {}, 0.1), false);
+  assert.equal(hintRepairDue(ps(), { comp: {} }, 0.1), false);
+  assert.equal(hintHammerDue(ps(), {}, true), true);
+  assert.equal(hintHammerDue(ps(), {}, false), false);
+  assert.equal(hintHammerDue(ps({ inventory: invOf(['repair'], { repair: 1 }) }), {}, true), false);
+});
+
+test('itemPractice 스텝: 망치 = 슬롯 탭(itemAim) -> 칸 탭(itemUsed) -> 망치 설명 -> 낫 -> 수리, 낫 연습이면 낫 설명 한 장', () => {
+  const run = (conds) => {
+    const g = new Guide(CFG, 'itemPractice', conds);
+    const ids = [];
+    while (!g.finished) {
+      ids.push(g.step.id);
+      g.update(DELAY);
+      if (g.step.type === 'tap') g.onEvent(g.step.event);
+      else g.tapAt(false);
+    }
+    return ids;
+  };
+  const hammer = { practiceHammer: () => true, practiceScythe: () => false, noScytheTip: () => false, noRepair: () => false };
+  assert.deepEqual(run(hammer), ['intro', 'slotHammer', 'cell', 'doneHammer', 'scythe', 'repair']);
+  const scythe = { practiceHammer: () => false, practiceScythe: () => true, noScytheTip: () => true, noRepair: () => true };
+  assert.deepEqual(run(scythe), ['intro', 'slotScythe', 'cell', 'doneScythe']);
+  for (const L of [ko, en, ja]) for (const s of CFG.guides.itemPractice.steps) assert.ok(L.guide[s.textKey.split('.')[0]][s.textKey.split('.')[1]].body, s.textKey);
 });

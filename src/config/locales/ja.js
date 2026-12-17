@@ -147,6 +147,8 @@ export const ja = {
       title: "ヘルプ",
       prev: "前へ",
       next: "次へ",
+      itemGuide: 'ガイドをもう一度',
+      itemGuideSet: '次の戦闘でアイテムの使い方をもう一度案内します',
       pages: [
         { title: "ゲーム紹介", body: [
           "Gem Guardiansはマッチ3パズルとディフェンスが合わさったゲームです。",
@@ -242,6 +244,12 @@ export const ja = {
           "ボードアイテム: ハンマー、鎌、虹の結晶、交換グローブ、染料、シャッフル符。アイテムで消したジェムでも守護者は撃ちます。",
           "城壁・時間アイテム: 修理ハンマー、砂時計、結界の巻物、怒りの太鼓。",
           "次の階の予約: ライン強化・ボム強化と黄金のコインは階の開始時に使われます。不死鳥の羽根は城壁が崩れた時に一度復活させます。敗北画面で使うこともできます。",
+        ] },
+        { title: "アイテムの使い方", action: "itemPractice", body: [
+          "ハンマー：ジェム1個か妨害1マスを壊します。",
+          "鎌：横1列を消します。照準中にもう一度鎌を押すと縦の列になります。",
+          "修理ハンマー：城壁のHPを回復します。城壁が危ないときに使いましょう。",
+          "アイテム枠を長押しすると、使わずに説明だけ見られます。",
         ] },
         { title: "成長と通貨", body: [
           "ゴールド: 敵を倒し、階をクリアすると手に入ります。初クリアの階は報酬が多くもらえます。",
@@ -360,6 +368,7 @@ export const ja = {
     flag: { slot4: '4番目の枠を解放', adFree: '広告なしで無料アイテム' },
   },
   combo: {
+    cascade: '{n}連鎖!',
     tier: {
       good: 'Good!',
       great: 'Great!',
@@ -374,6 +383,7 @@ export const ja = {
     color: { red: '業火', blue: '氷結', yellow: '雷鳴', green: '茨', purple: '呪い' },
   },
   battle: {
+    bossIntro: '☠ ボス出現',
     floor: '{floor}階',
     immune: '免疫',
   },
@@ -404,7 +414,7 @@ export const ja = {
       adContinue: '広告を見て続ける',
       freeContinue: '無料で続ける',
       adLoading: '読み込み中…',
-      exit: '退出',
+      exit: '村へ',
       next: '次の階',
       revive: '復活',
     },
@@ -564,6 +574,7 @@ export const ja = {
     loseDesc: 'スコア{score}',
     resultButton: '結果を見る',
     giveUp: 'あきらめて退出',
+    aimNoSlow: '競争モードでは照準中も時間が止まりません',
     resultTitle: '競争モード結果',
     resultScore: 'スコア{score}',
     resultWave: 'ウェーブ{wave}到達',
@@ -709,6 +720,18 @@ export const ja = {
   },
   // TODO(ja): 가이드 문구 번역 - 지금은 en 복사(일본어 숨김 중, docs/guide.md).
   guide: {
+    itemPractice: {
+      intro: { title: 'アイテム', body: 'ピンチのときに使うアイテムです。使ってみましょう！' },
+      slotHammer: { title: 'ハンマー', body: 'ハンマーを押してみて。' },
+      slotScythe: { title: '鎌', body: '鎌を押してみて。' },
+      cell: { title: '使ってみよう', body: '光っているところを押してね！' },
+      doneHammer: { title: 'よくできました！', body: 'ハンマーはジェム1個か妨害1マスを壊します。' },
+      doneScythe: { title: 'よくできました！', body: '鎌は1列を消します。照準中にもう一度押すと縦になります。' },
+      scythe: { title: '鎌', body: '鎌は1列を消します。照準中にもう一度押すと縦になります。' },
+      repair: { title: '修理ハンマー', body: '城壁が危ないときは修理！' },
+      hintRepair: '城壁が危ない！修理！',
+      hintHammer: '妨害はハンマーで壊そう',
+    },
     menuTour: {
       welcome: { title: 'Seal Spirit', body: "This is the guardians' village. Let me show you the important spots." },
       currency: { title: 'Currency', body: 'Gold upgrades guardians. Diamonds are spent in the shop.' },

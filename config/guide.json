@@ -59,6 +59,20 @@
         { "id": "hold", "type": "info", "target": "rbOk", "textKey": "rebirth.hold" }
       ]
     },
+    "itemPractice": {
+      "_doc": "아이템 연습(docs/playtest-2026-12.md C-1). battle = 전투 화면에서 돈다(전투 멈춤, 스왑 막음, 구멍 안 탭만 원래 입력). 2층 첫 진입 또는 도움말 [가이드 다시 보기] 뒤 다음 전투. 연습 아이템 = 핫바의 망치(없으면 낫), 대상 practiceSlot/practiceCell. 끝·건너뛰기 때 연습으로 쓴 1개와 쿨다운을 돌려준다(main.js).",
+      "battle": true,
+      "steps": [
+        { "id": "intro", "type": "info", "target": "itemBar", "textKey": "itemPractice.intro" },
+        { "id": "slotHammer", "type": "tap", "target": "practiceSlot", "hand": true, "event": "itemAim", "skipIf": "practiceScythe", "textKey": "itemPractice.slotHammer" },
+        { "id": "slotScythe", "type": "tap", "target": "practiceSlot", "hand": true, "event": "itemAim", "skipIf": "practiceHammer", "textKey": "itemPractice.slotScythe" },
+        { "id": "cell", "type": "tap", "target": "practiceCell", "hand": true, "event": "itemUsed", "textKey": "itemPractice.cell" },
+        { "id": "doneHammer", "type": "info", "target": null, "skipIf": "practiceScythe", "textKey": "itemPractice.doneHammer" },
+        { "id": "doneScythe", "type": "info", "target": null, "skipIf": "practiceHammer", "textKey": "itemPractice.doneScythe" },
+        { "id": "scythe", "type": "info", "target": "slotScythe", "arrow": true, "skipIf": "noScytheTip", "textKey": "itemPractice.scythe" },
+        { "id": "repair", "type": "info", "target": "slotRepair", "arrow": true, "skipIf": "noRepair", "textKey": "itemPractice.repair" }
+      ]
+    },
     "rebirthPerks": {
       "_doc": "첫 환생 뒤 특성(docs/guide.md 5장 후속). 특성 팝업은 자동으로 안 열린다 - 환생 뒤 [환생] 버튼이 특성 팝업을 연다. 제단 정비 팝업이 이미 열려 있으면(환생 직후) altar 건너뜀.",
       "steps": [

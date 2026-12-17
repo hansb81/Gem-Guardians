@@ -150,6 +150,8 @@ export const en = {
       title: "Help",
       prev: "Prev",
       next: "Next",
+      itemGuide: 'Replay guide',
+      itemGuideSet: 'The item guide will play in your next battle',
       pages: [
         { title: "About the Game", body: [
           "Gem Guardians combines match-3 puzzles with tower defense.",
@@ -245,6 +247,12 @@ export const en = {
           "Board items: Hammer, Scythe, Rainbow Crystal, Swap Glove, Dye, Shuffle Charm. Gems cleared by items still make guardians fire.",
           "Wall and time items: Repair Hammer, Hourglass, Barrier Scroll, War Drum.",
           "Next floor reserves: Line/Bomb Boosters and the Gold Coin apply when a floor starts. The Phoenix Feather revives the wall once. You can also use it right from the defeat popup.",
+        ] },
+        { title: "Using Items", action: "itemPractice", body: [
+          "Hammer: breaks 1 gem or 1 obstacle.",
+          "Scythe: clears one row. Tap the scythe again while aiming to switch to a column.",
+          "Repair Hammer: restores wall HP. Use it when the wall is in danger.",
+          "Hold an item slot to read about it without using it.",
         ] },
         { title: "Growth and Currency", body: [
           "Gold: earned by defeating enemies and clearing floors. First clears give an extra reward.",
@@ -363,6 +371,7 @@ export const en = {
     flag: { slot4: '4th item slot unlocked', adFree: 'Free item without ads' },
   },
   combo: {
+    cascade: '{n} Chain!',
     tier: {
       good: 'Good!',
       great: 'Great!',
@@ -377,6 +386,7 @@ export const en = {
     color: { red: 'Blaze', blue: 'Frost', yellow: 'Thunder', green: 'Thorns', purple: 'Curse' },
   },
   battle: {
+    bossIntro: 'BOSS',
     floor: 'Floor {floor}',
     immune: 'IMMUNE',
   },
@@ -407,7 +417,7 @@ export const en = {
       adContinue: 'Watch ad to continue',
       freeContinue: 'Continue for free',
       adLoading: 'Loading…',
-      exit: 'Exit',
+      exit: 'Village',
       next: 'Next Floor',
       revive: 'Revive',
     },
@@ -568,6 +578,7 @@ export const en = {
     loseDesc: 'Score {score}',
     resultButton: 'See result',
     giveUp: 'Give up & leave',
+    aimNoSlow: 'In ranked, time keeps running while aiming',
     resultTitle: 'Competitive Result',
     resultScore: 'Score {score}',
     resultWave: 'Reached wave {wave}',
@@ -714,6 +725,18 @@ export const en = {
   },
   // Guides (docs/guide.md ch.2, config/guide.json textKey). Bubble title + body.
   guide: {
+    itemPractice: {
+      intro: { title: 'Items', body: 'Items help in a pinch. Want to try one?' },
+      slotHammer: { title: 'Hammer', body: 'Tap the hammer.' },
+      slotScythe: { title: 'Scythe', body: 'Tap the scythe.' },
+      cell: { title: 'Use it', body: 'Tap the glowing spot!' },
+      doneHammer: { title: 'Nice!', body: 'The hammer breaks 1 gem or 1 obstacle.' },
+      doneScythe: { title: 'Nice!', body: 'The scythe clears a whole row. Tap it again while aiming to switch to a column.' },
+      scythe: { title: 'Scythe', body: 'The scythe clears a whole row. Tap it again while aiming to switch to a column.' },
+      repair: { title: 'Repair Hammer', body: 'Wall in danger? Repair it!' },
+      hintRepair: 'Wall in danger! Repair!',
+      hintHammer: 'Break obstacles with the hammer',
+    },
     menuTour: {
       welcome: { title: 'Seal Spirit', body: "This is the guardians' village. Let me show you the important spots." },
       currency: { title: 'Currency', body: 'Gold upgrades guardians. Diamonds are spent in the shop.' },

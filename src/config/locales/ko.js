@@ -153,6 +153,8 @@ export const ko = {
       title: "도움말",
       prev: "이전",
       next: "다음",
+      itemGuide: '가이드 다시 보기',
+      itemGuideSet: '다음 전투에서 아이템 사용법을 다시 알려 드려요',
       pages: [
         { title: "게임 소개", body: [
           "젬 가디언즈는 매치3 퍼즐과 디펜스가 합쳐진 게임이에요.",
@@ -248,6 +250,12 @@ export const ko = {
           "보드 아이템: 망치, 낫, 무지개 결정, 교환 장갑, 염료, 섞기 부적. 아이템으로 지운 젬도 수호자가 쏴요.",
           "성벽·시간 아이템: 수리 망치, 모래시계, 결계 두루마리, 분노의 북.",
           "다음 층 예약: 라인·폭탄 부스터와 황금 주화는 층이 시작될 때 쓰여요. 불사조 깃털은 성벽이 무너지면 한 번 되살려 줘요. 패배 팝업에서 바로 써도 돼요.",
+        ] },
+        { title: "아이템 사용법", action: "itemPractice", body: [
+          "망치: 잼 1개나 방해물 1칸을 부숴요.",
+          "낫: 가로줄 하나를 지워요. 조준 중에 낫을 한 번 더 누르면 세로줄로 바뀌어요.",
+          "수리 망치: 성벽 HP를 회복해요. 성벽이 위험할 때 눌러요.",
+          "아이템 칸을 길게 누르면 쓰지 않고 설명만 봐요.",
         ] },
         { title: "성장과 재화", body: [
           "골드: 적을 쓰러뜨리고 층을 깨면 얻어요. 처음 깬 층은 클리어 보상을 더 줘요.",
@@ -366,6 +374,7 @@ export const ko = {
     flag: { slot4: '하단 4번째 칸 해금', adFree: '무료 아이템 광고 없이' },
   },
   combo: {
+    cascade: '{n}연쇄!',
     tier: {
       good: 'Good!',
       great: 'Great!',
@@ -380,6 +389,7 @@ export const ko = {
     color: { red: '화염', blue: '빙결', yellow: '번개', green: '가시덩굴', purple: '저주' },
   },
   battle: {
+    bossIntro: '☠ 보스 등장',
     floor: '{floor}층',
     immune: '면역',
   },
@@ -410,7 +420,7 @@ export const ko = {
       adContinue: '광고 보고 이어하기',
       freeContinue: '무료 이어하기',
       adLoading: '불러오는 중…',
-      exit: '나가기',
+      exit: '마을로',
       next: '다음 층',
       revive: '부활',
     },
@@ -577,6 +587,7 @@ export const ko = {
     loseDesc: '점수 {score}',
     resultButton: '결과 보기',
     giveUp: '포기하고 나가기',
+    aimNoSlow: '경쟁 모드에서는 조준 중에도 시간이 멈추지 않아요',
     resultTitle: '경쟁 모드 결과',
     resultScore: '점수 {score}',
     resultWave: '웨이브 {wave} 도달',
@@ -723,6 +734,18 @@ export const ko = {
   },
   // 가이드(docs/guide.md 2장, config/guide.json textKey). 말풍선 제목 + 본문.
   guide: {
+    itemPractice: {
+      intro: { title: '아이템', body: '위급할 때 쓰는 아이템이에요. 써 볼까요?' },
+      slotHammer: { title: '망치', body: '망치를 눌러 보세요.' },
+      slotScythe: { title: '낫', body: '낫을 눌러 보세요.' },
+      cell: { title: '사용하기', body: '빛나는 곳을 눌러 써 보세요!' },
+      doneHammer: { title: '잘했어요!', body: '망치는 잼 1개나 방해물 1칸을 부숴요.' },
+      doneScythe: { title: '잘했어요!', body: '낫은 한 줄을 지워요. 조준 중에 한 번 더 누르면 세로로 바뀌어요.' },
+      scythe: { title: '낫', body: '낫은 한 줄을 지워요. 조준 중에 한 번 더 누르면 세로로 바뀌어요.' },
+      repair: { title: '수리 망치', body: '성벽이 위험하면 수리!' },
+      hintRepair: '성벽이 위험해요! 수리!',
+      hintHammer: '방해물은 망치로 부숴요',
+    },
     menuTour: {
       welcome: { title: '봉인의 정령', body: '여기는 수호자들의 마을이에요. 중요한 곳만 빠르게 알려 드릴게요.' },
       currency: { title: '재화', body: '골드는 수호자 강화에, 다이아는 상점에서 써요.' },
