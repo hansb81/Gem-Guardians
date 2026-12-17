@@ -363,6 +363,39 @@
       "volume": 0.9,
       "maxInstances": 1,
       "minGapMs": 200
+    },
+    "enemy_hit": {
+      "event": "탑 공격이 몬스터에 맞음(enemyHit). step = 1~3 랜덤, 재생 속도 0.95~1.05 랜덤",
+      "files": [
+        "enemy_hit_1",
+        "enemy_hit_2",
+        "enemy_hit_3"
+      ],
+      "durationMs": 130,
+      "volume": 0.5,
+      "maxInstances": 3,
+      "minGapMs": 45
+    },
+    "enemy_die": {
+      "event": "몬스터 처치(enemyDie). step = 1~2 랜덤, 보스는 재생 속도 0.85",
+      "files": [
+        "enemy_die_1",
+        "enemy_die_2"
+      ],
+      "durationMs": 728,
+      "volume": 0.7,
+      "maxInstances": 3,
+      "minGapMs": 60
+    },
+    "boss_intro": {
+      "event": "보스가 처음 트랙에 들어옴(보스 등장 배너 시작 순간). 층마다 1번",
+      "files": [
+        "boss_intro"
+      ],
+      "durationMs": 2090,
+      "volume": 0.9,
+      "maxInstances": 1,
+      "minGapMs": 0
     }
   }
 }

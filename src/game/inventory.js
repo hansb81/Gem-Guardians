@@ -81,6 +81,10 @@ export class Inventory {
     return this.data.items[id] ?? 0;
   }
 
+  usedCount(id) {
+    return this.data.used?.[id] ?? 0;
+  }
+
   has(id, n = 1) {
     return this.count(id) >= n;
   }
@@ -216,6 +220,7 @@ export class Inventory {
   spend(id, n = 1) {
     if (!(n > 0) || !this.has(id, n)) return fail('noStock');
     this.data.items[id] -= n;
+    this.data.used[id] = (this.data.used[id] ?? 0) + n;
     this._commit(null, null);
     return OK;
   }

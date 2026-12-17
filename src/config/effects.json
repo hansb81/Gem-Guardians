@@ -15,6 +15,39 @@
   "_note_shakePresets": "이름 붙은 화면 흔들림 - config/items.json revive.shake 같은 곳에서 키로 고른다(부활 충격파 = strong, 폭탄 4·무지개 10보다 강하게).",
   "shakePresets": { "strong": { "amount": 12, "life": 520 } },
   "cascade": { "scalePerStep": 0.1, "maxScale": 1.6 },
+  "battleTime": {
+    "killStop": { "normal": 0, "elite": 40, "boss": 90 },
+    "lastKill": { "mul": 0.3, "ms": 600, "bossMs": 900, "flashMs": 120 },
+    "bossIntro": { "mul": 0.5, "ms": 800, "bannerMs": 1200 },
+    "bigHitRatio": 0.15,
+    "bigHitExtraScale": 0,
+    "wallSignal": {
+      "danger": 0.2,
+      "color": "#741426",
+      "peakColor": "#b82a3c",
+      "peakAt": 0.85,
+      "width": 3,
+      "pulseMin": 0.35,
+      "pulseMax": 0.75,
+      "periodMs": 1000,
+      "calmAlpha": 0.55,
+      "flashAlpha": 0.8,
+      "flashMs": 150
+    }
+  },
+  "cascadeFx": {
+    "minStep": 2,
+    "textMs": 700,
+    "imageTiers": { "2": 1, "3": 2, "4": 3 },
+    "scalePerStep": 0.1,
+    "maxScale": 1.6,
+    "colors": ["#e8dcc0", "#f2d264", "#c28a20"],
+    "steps": {
+      "3": { "shake": [2, 120] },
+      "4": { "shake": [3, 140], "hitstopMs": 40, "haptics": "light" },
+      "5": { "shake": [4, 180], "edgeFlash": "#f2d264" }
+    }
+  },
   "events": {
     "clear": { "particles": { "count": 5, "life": 350, "speed": 140, "size": 4 } },
     "specialCreate": {

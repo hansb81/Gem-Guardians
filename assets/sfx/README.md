@@ -41,6 +41,9 @@
 | ui_purchase_fail | 재화 부족 등으로 구매 실패 |
 | guardian_upgrade | 수호자 강화 성공 1회. 같은 수호자를 1.2초 안에 또 강화하면 다음 단계(1~8, 8에서 멈춤). MAX는 8 한 번, 일괄 강화는 오른 줄마다 1, 2, 3 … (src/audio/upgradeSfx.js) |
 | guardian_tier_up | 강화로 수호자 모습 등급이 바뀜(towerLookTiers). guardian_upgrade 대신 한 번 |
+| enemy_hit | 탑 공격이 몬스터에 맞음. 1~3 랜덤 + 재생 속도 0.95~1.05 |
+| enemy_die | 몬스터 처치. 1~2 랜덤, 보스는 재생 속도 0.85 |
+| boss_intro | 보스 등장 배너 시작 순간, 층마다 1번 |
 
 ## 타이밍 (이펙트 manifest와 맞춤)
 - line: `line_fire`는 발동 순간, 각 칸 pop 소리는 그 칸 pop 이펙트와 같은 지연(stepMs × 거리)에 `gem_pop_n`.

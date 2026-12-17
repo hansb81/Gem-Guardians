@@ -19,6 +19,7 @@ export function defaultInv() {
     grantedTx: [],
     log: [],
     seenItems: [], // 보관함을 열었을 때 갖고 있던 아이템 id - 메뉴 빨간 점(docs/inventory.md 5-3).
+    used: {}, // 아이템별 실제 사용 횟수(가이드 상황 힌트 "쓴 적 없음" - docs/playtest-2026-12.md C-2)
     pendingSpiritNotice: [], // 소급 지급한 보스 정령 [{ floor, id, kind, stones, stoneReward }] - 화면이 한 번 보여 주고 비운다(docs/spirits.md 10장).
   };
 }
@@ -71,6 +72,7 @@ export function normalizeInv(inv) {
     log: Array.isArray(inv.log) ? inv.log.slice(-LOG_MAX) : [],
     seenItems: Array.isArray(inv.seenItems) ? [...inv.seenItems] : [],
     pendingSpiritNotice: Array.isArray(inv.pendingSpiritNotice) ? [...inv.pendingSpiritNotice] : [],
+    used: inv.used && typeof inv.used === 'object' ? { ...inv.used } : {},
   };
 }
 

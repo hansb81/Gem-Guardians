@@ -114,7 +114,7 @@ export function tintSheet(img, maskColors, ramp) {
 // onProgress(loadedCount, totalCount)를 받아 로드 진행률을 알려준다.
 // 반환값: CanvasRenderer.setAssets()에 그대로 꽂아 쓸 수 있는 형태.
 export async function loadAssets(onProgress) {
-  const [manifest, gemManifest, effectsConfig, sfxManifest, towerManifest, statueManifest, uiManifest, menuUiManifest, uiFont, obstacleManifest, effectFxManifest, bgManifest, enemiesConfig, summonManifest, skillManifest, shopUiManifest, rankingUiManifest, missionsUiManifest, monsterFxManifest, guardianFxManifest, guardianAtkManifest, spiritManifest, castManifest] = await Promise.all([
+  const [manifest, gemManifest, effectsConfig, sfxManifest, towerManifest, statueManifest, uiManifest, menuUiManifest, uiFont, obstacleManifest, effectFxManifest, bgManifest, enemiesConfig, summonManifest, skillManifest, shopUiManifest, rankingUiManifest, missionsUiManifest, monsterFxManifest, guardianFxManifest, guardianAtkManifest, spiritManifest, castManifest, chainFont] = await Promise.all([
     fetchJson('assets/manifest.json'),
     fetchJson('assets/gems/manifest.json'),
     fetchJson('src/config/effects.json'),
@@ -138,6 +138,7 @@ export async function loadAssets(onProgress) {
     fetchJson('assets/guardians/fx/attack_manifest.json'),
     fetchJson('assets/spirits/manifest.json'),
     fetchJson('assets/guardians/cast/cast_manifest.json'),
+    fetchJson('assets/ui/font/chain.json'), // "N연쇄!" 이미지 폰트 - 그림은 ui 버킷에 "font/chain_*.png" 키로
   ]);
 
   const jobs = [];
@@ -235,6 +236,9 @@ export async function loadAssets(onProgress) {
   }
   for (const [variant, relPath] of Object.entries(uiFont.variants ?? {})) {
     jobs.push({ bucket: 'uiFont', key: variant, src: `assets/ui/${relPath}` });
+  }
+  for (const t of [...Object.values(chainFont.tiers ?? {}), ...Object.values(chainFont.words ?? {}).flatMap(Object.values)]) {
+    jobs.push({ bucket: 'ui', key: t.file, src: `assets/ui/${t.file}` });
   }
 
   // 퍼즐 방해요소(assets/obstacles) - manifest.obstacles의 각 종류별 정지 이미지(image) +
@@ -474,6 +478,7 @@ export async function loadAssets(onProgress) {
     uiManifest,
     uiFont,
     uiFontImages,
+    chainFont,
     obstacleImages,
     obstacleAnims,
     obstacleManifest,

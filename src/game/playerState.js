@@ -10,7 +10,7 @@ import { Inventory } from './inventory.js';
 import { normalizeRanking } from '../ranking/rankingSave.js';
 import { createRng } from '../core/rng.js';
 import { migrateTutorialSave } from '../tutorial/tutorial.js';
-import { migrateGuideSave } from './guideTriggers.js';
+import { migrateGuideSave, migrateItemPractice } from './guideTriggers.js';
 import { normalizeMine, syncUnlocks } from '../core/mine/mine.js';
 import { normalizeStory } from '../core/story.js';
 import { normalizeMissions, normalizeAch } from '../core/missions/missions.js';
@@ -207,9 +207,13 @@ class PlayerState {
   // config/rebirth.json(스위치가 켜졌을 때만 넘긴다). 블록이 없던 저장 = 기본값(runBest = bestFloor).
   // 가이드(docs/guide.md 1-3) - 필드가 없던 저장만 랭킹·환생 설정의 해금 층으로 마이그레이션. floors = migrateGuideSave 인자.
   initGuide(floors) {
-    if (this.guide && Array.isArray(this.guide.seen) && Array.isArray(this.guide.pending)) return;
-    this.guide = migrateGuideSave(this, floors);
-    this.save();
+    let changed = false;
+    if (!(this.guide && Array.isArray(this.guide.seen) && Array.isArray(this.guide.pending))) {
+      this.guide = migrateGuideSave(this, floors);
+      changed = true;
+    }
+    if (migrateItemPractice(this.guide, this.bestFloor ?? 1)) changed = true; // itemPractice 이전 세이브(3층 이상 = 본 것으로)
+    if (changed) this.save();
   }
 
   initRebirth(cfg) {
