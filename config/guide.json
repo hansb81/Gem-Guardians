@@ -1,5 +1,5 @@
 {
-  "_doc": "가이드(docs/guide.md). 스텝 type: info = 아무 곳 탭으로 다음, tap = 구멍 안 탭만 원래 화면으로 넘기고 event가 오면 다음, wait = 그리지 않고 event를 기다림, choice = 말풍선 아래 버튼 2개(choices[0] = 다음, [1] = 나중에). target = 화면의 getGuideRect 이름(배열이면 한 구멍으로 감쌈), above = 이 대상 위에 말풍선(없으면 구멍 위/아래 자동), textKey = locales guide.<textKey>.title/.body. 이벤트 이름: modePopupOpen, gameStart, compStart, statueUpgraded, prepTab:<탭>, prepNext, prepOpen:<context>, rebirthConfirmOpen, rebirthPerksOpen, menuArrived. skipIf = 들어갈 때 main.js 조건이 true면 skipN(기본 1)개 건너뜀. 시간 단위 ms.",
+  "_doc": "가이드(docs/guide.md). 스텝 type: info = 아무 곳 탭으로 다음, tap = 구멍 안 탭만 원래 화면으로 넘기고 event가 오면 다음, wait = 그리지 않고 event를 기다림, choice = 말풍선 아래 버튼 2개(choices[0] = 다음, [1] = 나중에). target = 화면의 getGuideRect 이름(배열이면 한 구멍으로 감쌈), above = 이 대상 위에 말풍선(없으면 구멍 위/아래 자동), textKey = locales guide.<textKey>.title/.body. 이벤트 이름: modePopupOpen, gameStart, compStart, statueUpgraded, prepTab:<탭>, prepNext, prepOpen:<context>, rebirthConfirmOpen, rebirthPerksOpen, menuArrived. skipIf = 들어갈 때 main.js 조건이 true면 skipN(기본 1)개 건너뜀. requiresServer = 서버 기능 안내(출석·이벤트·우편·랭킹·경쟁) - 서버 없는 빌드(serverAvailableInBuild false)면 스텝은 건너뛰고 가이드(guides[id])는 시작 안 함. 서버 없는 빌드 전용 스텝은 skipIf hasServer(예: menuTour normalLocal = normal에서 경쟁 문구만 뺀 것). 시간 단위 ms.",
   "version": 1,
   "typeMsPerChar": 30,
   "inputDelayMs": 400,
@@ -8,13 +8,14 @@
       "steps": [
         { "id": "welcome", "type": "info", "target": null, "textKey": "menuTour.welcome" },
         { "id": "currency", "type": "info", "target": "currencyBar", "arrow": true, "textKey": "menuTour.currency" },
-        { "id": "daily", "type": "info", "target": "leftColumn", "textKey": "menuTour.daily" },
+        { "id": "daily", "type": "info", "target": "leftColumn", "textKey": "menuTour.daily", "requiresServer": true },
         { "id": "settings", "type": "info", "target": "rightColumn", "textKey": "menuTour.settings" },
         { "id": "altar", "type": "info", "target": "altar", "textKey": "menuTour.altar" },
         { "id": "chest", "type": "info", "target": "chest", "textKey": "menuTour.chest" },
-        { "id": "ranking", "type": "info", "target": "crystal", "textKey": "menuTour.ranking" },
+        { "id": "ranking", "type": "info", "target": "crystal", "textKey": "menuTour.ranking", "requiresServer": true },
         { "id": "play", "type": "tap", "target": "playButton", "hand": true, "event": "modePopupOpen", "textKey": "menuTour.play" },
-        { "id": "normal", "type": "tap", "target": "modeNormal", "above": "modeCard", "hand": true, "event": "gameStart", "textKey": "menuTour.normal" }
+        { "id": "normal", "type": "tap", "target": "modeNormal", "above": "modeCard", "hand": true, "event": "gameStart", "textKey": "menuTour.normal", "requiresServer": true },
+        { "id": "normalLocal", "type": "tap", "target": "modeNormal", "above": "modeCard", "hand": true, "event": "gameStart", "textKey": "menuTour.normalLocal", "skipIf": "hasServer" }
       ]
     },
     "growth": {
@@ -33,7 +34,8 @@
       ]
     },
     "comp": {
-      "_doc": "경쟁 모드 열림(docs/guide.md 4장). 클리어 팝업 위 choice: [마을로 가기] = 다음 층 진행 + 마을로(menuArrived에서 마을 파트), [나중에] = pending. villageFrom = 미뤄 둔 뒤 마을 진입 때 여기부터. 도전 불가(compClosed)면 go 대신 closed({hint}).",
+      "requiresServer": true,
+      "_doc": "경쟁 모드 열림(docs/guide.md 4장). requiresServer = 서버 없는 빌드(itch·스테이징)에선 아예 시작 안 함. 클리어 팝업 위 choice: [마을로 가기] = 다음 층 진행 + 마을로(menuArrived에서 마을 파트), [나중에] = pending. villageFrom = 미뤄 둔 뒤 마을 진입 때 여기부터. 도전 불가(compClosed)면 go 대신 closed({hint}).",
       "villageFrom": "play",
       "steps": [
         { "id": "unlocked", "type": "choice", "target": null, "textKey": "comp.unlocked", "choices": ["goVillage", "later"] },

@@ -3,6 +3,7 @@
 // 끝나면 finished = true, result = 'done' | 'skip' | 'later' - 저장·지표는 main.js가 한다.
 export class Guide {
   // conds = { 이름: () => bool } - 스텝 skipIf가 이 이름이면 들어갈 때 물어 true면 건너뛴다(skipN개, 기본 1).
+  // conds.noServer가 true면 requiresServer 스텝도 건너뛴다(itch·스테이징).
   // from = 시작 스텝 id(미뤄 둔 가이드의 마을 파트 = guides[id].villageFrom). vars = 문구 {자리} 값(main.js가 채운다).
   constructor(cfg, id, conds = {}, from = null) {
     this.cfg = cfg;
@@ -21,7 +22,12 @@ export class Guide {
   }
 
   _enter(i) {
-    for (let s = this.steps[i]; s?.skipIf && this.conds[s.skipIf]?.(); s = this.steps[i]) i += s.skipN ?? 1;
+    // requiresServer = 서버 기능 안내 스텝 - 서버 없는 빌드(conds.noServer)면 그 스텝 하나를 건너뛴다.
+    for (let s = this.steps[i]; s; s = this.steps[i]) {
+      if (s.requiresServer && this.conds.noServer?.()) i += 1;
+      else if (s.skipIf && this.conds[s.skipIf]?.()) i += s.skipN ?? 1;
+      else break;
+    }
     this.index = i;
     this.stepMs = 0;
     this.textMs = 0;

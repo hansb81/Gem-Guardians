@@ -15,10 +15,10 @@ export const ja = {
     play: 'プレイ',
     inventory: '保管庫',
     prep: '祭壇',
-    ranking: 'ランキング',
+    ranking: 'ランキング', rankingAppOnly: 'ランキングはアプリ・Web版で見られます',
     icon: { attendance: 'ログボ', event: 'イベント', mail: 'プレゼント', settings: '設定', shop: 'ショップ', mine: '鉱山', missions: 'Missions' },
     mode: { title: 'モード選択', normal: '通常モード', competitive: '競争モード', locked: '20階到達で解放' },
-    settings: { title: '設定', sfx: '効果音', bgm: 'BGM', mute: 'ミュート', unmute: 'ミュート解除', help: 'ヘルプ', about: 'ゲーム情報', account: 'アカウント', hapticsOn: '振動: オン', hapticsOff: '振動: オフ', guardianFxOn: '演出: オン', guardianFxOff: '演出: オフ', language: '言語', rate: 'レビューを書く', notify: '通知', groupGame: 'ゲーム', groupInfo: '情報', webDataNote: 'ブラウザのデータを消すと進行も消えます' },
+    settings: { title: '設定', sfx: '効果音', bgm: 'BGM', mute: 'ミュート', unmute: 'ミュート解除', help: 'ヘルプ', about: 'ゲーム情報', account: 'アカウント', hapticsOn: '振動: オン', hapticsOff: '振動: オフ', guardianFxOn: '演出: オン', guardianFxOff: '演出: オフ', language: '言語', rate: 'レビューを書く', notify: '通知', groupGame: 'ゲーム', groupInfo: '情報', webDataNote: 'ブラウザのデータを消すと進行も消えます', itchDataNote: 'ブラウザのデータを消したり、Safari(iPhone・iPad)で\n遊ぶと進行が消えることがあります' },
     coupon: {
       title: 'クーポン入力', button: 'クーポン', hint: 'クーポンコードを入力してください', ok: '受け取る', busy: '確認中…', cancel: 'キャンセル',
       err: {
@@ -131,7 +131,7 @@ export const ja = {
       loaded: '他の端末の進行を読み込みました',
       line: 'クラウド保存 · {time}', pending: 'クラウド保存 · 保存待ち',
     },
-    attendance: { title: 'ログインボーナス' },
+    attendance: { title: 'ログインボーナス', body: 'サーバーに接続すると確認できます' },
     event: { title: 'イベント・お知らせ', notice: 'お知らせ', body: '新しいイベントを準備中です', ad: '広告', hint: 'バナーをタップすると詳細が見られます' },
     eventDetail: {
       title: 'イベント・お知らせ', reward: '報酬', period: '期間  {range} (日本時間)', once: 'アカウントごとに1回',
@@ -141,7 +141,7 @@ export const ja = {
         platform: 'このストアでは受け取れません', banned: '受け取れないアカウントです', error: 'しばらくしてからお試しください',
       },
     },
-    mail: { title: 'プレゼントボックス' },
+    mail: { title: 'プレゼントボックス', body: 'サーバーに接続すると確認できます' },
     story: { title: 'ストーリー', replay: 'ストーリーをもう一度見る', opening: 'オープニング', ending: 'エンディング', floor: '{floor}階 · {name}' },
     help: {
       title: "ヘルプ",
@@ -742,6 +742,7 @@ export const ja = {
       ranking: { title: 'Ranking', body: 'Rankings: see who has gone the deepest.' },
       play: { title: "Let's Go!", body: 'Ready? Tap Play to start your first battle.' },
       normal: { title: 'Normal Mode', body: 'Start with Normal mode. Competitive mode opens at floor 20.' },
+      normalLocal: { title: 'Normal Mode', body: 'Start with Normal mode.' },
     },
     // Clear-popup choice buttons (docs/guide.md ch.4-5)
     goVillage: 'Go to village',

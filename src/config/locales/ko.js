@@ -17,10 +17,10 @@ export const ko = {
     play: '플레이',
     inventory: '보관함',
     prep: '제단',
-    ranking: '랭킹',
+    ranking: '랭킹', rankingAppOnly: '랭킹은 앱·웹 버전에서 열려요',
     icon: { attendance: '출석', event: '이벤트', mail: '우편', settings: '설정', shop: '상점', mine: '광산', missions: '임무' },
     mode: { title: '모드 선택', normal: '일반 모드', competitive: '경쟁 모드', locked: '20층 도달 시 해금' },
-    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요' },
+    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요', itchDataNote: '브라우저 데이터를 지우거나 Safari(iPhone·iPad)에서는\n진행이 사라질 수 있어요' },
     coupon: {
       title: '쿠폰 입력', button: '쿠폰', hint: '받은 쿠폰 코드를 입력하세요', ok: '받기', busy: '확인 중…', cancel: '취소',
       err: {
@@ -137,7 +137,7 @@ export const ko = {
       loaded: '다른 기기의 진행을 불러왔어요',
       line: '클라우드 저장 · {time}', pending: '클라우드 저장 · 저장 대기 중',
     },
-    attendance: { title: '출석 체크' },
+    attendance: { title: '출석 체크', body: '서버에 연결되면 확인할 수 있어요' },
     event: { title: '이벤트 & 공지', notice: '공지', body: '새 이벤트를 준비하고 있어요', ad: '광고', hint: '배너를 누르면 자세히 볼 수 있어요' },
     eventDetail: {
       title: '이벤트 & 공지', reward: '보상', period: '기간  {range} (한국 시간)', once: '계정당 1번 받을 수 있어요',
@@ -147,7 +147,7 @@ export const ko = {
         platform: '이 마켓에서는 받을 수 없는 이벤트예요', banned: '받을 수 없는 계정이에요', error: '잠시 후 다시 시도해 주세요',
       },
     },
-    mail: { title: '우편함' },
+    mail: { title: '우편함', body: '서버에 연결되면 확인할 수 있어요' },
     story: { title: '이야기', replay: '이야기 다시 보기', opening: '오프닝', ending: '엔딩', floor: '{floor}층 · {name}' },
     help: {
       title: "도움말",
@@ -756,6 +756,7 @@ export const ko = {
       ranking: { title: '랭킹', body: '가장 깊이 내려간 순위를 볼 수 있어요.' },
       play: { title: '출발!', body: '준비됐다면 플레이를 눌러 첫 전투를 시작해요.' },
       normal: { title: '일반 모드', body: '처음엔 일반 모드로! 경쟁 모드는 20층에 도달하면 열려요.' },
+      normalLocal: { title: '일반 모드', body: '처음엔 일반 모드로!' }, // 서버 없는 빌드(itch·스테이징) - 경쟁 모드 문구 없음
     },
     // 클리어 팝업 choice 버튼(docs/guide.md 4·5장)
     goVillage: '마을로 가기',

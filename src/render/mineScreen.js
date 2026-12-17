@@ -361,7 +361,7 @@ export class MineScreen {
       } finally {
         this._adBusy = false;
       }
-      if (!r?.shown) return void this._showToast(t('battle.lose.adFail'));
+      if (!r?.shown) return void this._showToast(t('popup.lose.adFail'));
       if (!r.rewarded) return; // 중간에 닫음 - 지급도 횟수 차감도 없음
     }
     const res = boost(cfg, player.mine, kind, this._lctx());

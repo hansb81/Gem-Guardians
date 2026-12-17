@@ -39,3 +39,10 @@ docs/platforms.md
 art/
 dist-onestore-web/
 dist-staging/
+dist-itch/
+dist-itch.zip
+dist-itch-smoke.png
+dist-itch-fullscreen.png
+dist-itch-mode*.png
+dist-itch-title-en.png
+dist-itch-guide-normal.png
