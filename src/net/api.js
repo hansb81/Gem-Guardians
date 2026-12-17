@@ -31,7 +31,9 @@ export const authClient = () => client;
 // 세션이 바뀐 뒤(연결·계정 전환·되돌리기) net.playerId·user를 다시 맞춘다.
 export async function refreshSessionUser() {
   const { data } = (await client?.auth.getSession().catch(() => null)) ?? {};
-  net.user = data?.session?.user ?? null;
+  // 저장된 user는 오래됐을 수 있다(연결은 서버에서 됐는데 응답을 못 받은 경우) - 서버 사본을 우선.
+  const fresh = data?.session ? (await client.auth.getUser().catch(() => null))?.data?.user : null;
+  net.user = fresh ?? data?.session?.user ?? null;
   net.playerId = net.user?.id ?? null;
   return data?.session ?? null;
 }

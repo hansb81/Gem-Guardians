@@ -197,6 +197,11 @@ export class BattleController {
     this.comp?.input.add('s', this.comp.t, [r1, c1, r2, c2]);
   }
 
+  // 조준 중 전투 dt - 경쟁 판은 감속 없음: 판 시간·입력 기록(comp.t)이 전투 dt로 쌓여 퍼즐 시계와 어긋나면 서버 재계산이 어렵다(모두 같은 조건이라 공정).
+  battleDt(dtSec, aiming) {
+    return aiming && !this.comp ? dtSec * this.itemsConfig.targetingBattleTimeScale : dtSec;
+  }
+
   update(dtSec) {
     if (this.comp && this.battleState.status === 'active') this.comp.t += dtSec;
     this.beginFloor();

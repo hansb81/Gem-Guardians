@@ -7,7 +7,20 @@ import { drawImageSnapped } from './screenFit.js';
 // 작업용 캔버스는 CPU 쪽(willReadFrequently) - 보통 캔버스에서 getImageData를 하면 GPU 되읽기로 1번에 30ms 넘게 멈춘다.
 const CPU = { willReadFrequently: true };
 
-// ---------- README 코드 그대로(작업 캔버스 옵션만 CPU) ----------
+// flashMap({ 'rrggbb': 'rrggbb' })을 숫자 Map으로 한 번만 - 픽셀마다 toString·parseInt를 하지 않게.
+const flashNum = new WeakMap();
+function flashMapNum(flashMap) {
+  let m = flashNum.get(flashMap);
+  if (!m) {
+    m = new Map();
+    for (const [from, to] of Object.entries(flashMap)) m.set(parseInt(from, 16), parseInt(to, 16));
+    flashNum.set(flashMap, m);
+  }
+  return m;
+}
+const FLASH_DEFAULT = 0xe8dcc0;
+
+// ---------- README 코드(작업 캔버스 옵션만 CPU, 색 바꾸기는 숫자로) ----------
 function makeFlash(img, flashMap) {
   const c = document.createElement('canvas');
   c.width = img.width;
@@ -16,13 +29,13 @@ function makeFlash(img, flashMap) {
   x.drawImage(img, 0, 0);
   const d = x.getImageData(0, 0, c.width, c.height);
   const p = d.data;
+  const map = flashMapNum(flashMap);
   for (let i = 0; i < p.length; i += 4) {
     if (!p[i + 3]) continue;
-    const h = ((p[i] << 16) | (p[i + 1] << 8) | p[i + 2]).toString(16).padStart(6, '0');
-    const n = flashMap[h] || 'e8dcc0';
-    p[i] = parseInt(n.slice(0, 2), 16);
-    p[i + 1] = parseInt(n.slice(2, 4), 16);
-    p[i + 2] = parseInt(n.slice(4, 6), 16);
+    const n = map.get((p[i] << 16) | (p[i + 1] << 8) | p[i + 2]) ?? FLASH_DEFAULT; // 표에 없는 색 = 기본 번쩍 색
+    p[i] = n >> 16;
+    p[i + 1] = (n >> 8) & 255;
+    p[i + 2] = n & 255;
   }
   x.putImageData(d, 0, 0);
   return c;
@@ -159,6 +172,33 @@ export class MonsterFx {
     this._sprites = []; // { anim, x, y, startMs } - x,y = 기준점(anim.anchor) 화면 좌표
     this._dying = []; // 사망 연출 중인 그림
     this._started = new WeakSet(); // 사망 연출을 시작한 적(객체)
+    // 미리 만들기: 처음 보는 프레임 그림의 번쩍·반전·사망 픽셀을 한 프레임에 한 단계씩(첫 피격·첫 사망 순간에 몰아서 만들면 프레임이 튄다).
+    this._warmSeen = new WeakSet();
+    this._warmQ = []; // [img, flip, img, flip, ...]
+    this._warmStep = 0;
+  }
+
+  // 그리는 적의 지금 프레임 그림(battleRenderer._drawEnemies) - 처음 본 그림만 줄에 넣는다.
+  warm(img, flip) {
+    if (!img || this._warmSeen.has(img)) return;
+    this._warmSeen.add(img);
+    this._warmQ.push(img, flip);
+  }
+
+  // 프레임마다 1번 - 한 단계만(번쩍 / 반전 / 사망 픽셀 / 반전 번쩍).
+  tickWarm(assets) {
+    if (this._warmQ.length === 0) return;
+    const img = this._warmQ[0];
+    const flip = this._warmQ[1];
+    const step = this._warmStep++;
+    if (step === 0) this.flashImage(img, assets);
+    else if (step === 1 && flip) flipped(img);
+    else if (step === 2) pixelsOf(flip ? flipped(img) : img);
+    else if (step === 3 && flip) this.flashImage(flipped(img), assets);
+    if (this._warmStep >= 4) {
+      this._warmQ.splice(0, 2);
+      this._warmStep = 0;
+    }
   }
 
   reset() {

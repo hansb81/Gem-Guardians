@@ -17,10 +17,10 @@ export const ko = {
     play: '플레이',
     inventory: '보관함',
     prep: '제단',
-    ranking: '랭킹',
+    ranking: '랭킹', rankingAppOnly: '랭킹은 앱·웹 버전에서 열려요',
     icon: { attendance: '출석', event: '이벤트', mail: '우편', settings: '설정', shop: '상점', mine: '광산', missions: '임무' },
     mode: { title: '모드 선택', normal: '일반 모드', competitive: '경쟁 모드', locked: '20층 도달 시 해금' },
-    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요' },
+    settings: { title: '설정', sfx: '효과음', bgm: '배경음', mute: '음소거', unmute: '음소거 해제', help: '도움말', about: '게임 정보', account: '계정', hapticsOn: '진동: 켜짐', hapticsOff: '진동: 꺼짐', guardianFxOn: '이펙트: 켜짐', guardianFxOff: '이펙트: 꺼짐', language: '언어', rate: '리뷰 남기기', notify: '알림', groupGame: '게임', groupInfo: '정보', webDataNote: '브라우저 데이터를 지우면 진행 상황이 사라져요', itchDataNote: '브라우저 데이터를 지우거나 Safari(iPhone·iPad)에서는\n진행이 사라질 수 있어요' },
     coupon: {
       title: '쿠폰 입력', button: '쿠폰', hint: '받은 쿠폰 코드를 입력하세요', ok: '받기', busy: '확인 중…', cancel: '취소',
       err: {
@@ -137,7 +137,7 @@ export const ko = {
       loaded: '다른 기기의 진행을 불러왔어요',
       line: '클라우드 저장 · {time}', pending: '클라우드 저장 · 저장 대기 중',
     },
-    attendance: { title: '출석 체크' },
+    attendance: { title: '출석 체크', body: '서버에 연결되면 확인할 수 있어요' },
     event: { title: '이벤트 & 공지', notice: '공지', body: '새 이벤트를 준비하고 있어요', ad: '광고', hint: '배너를 누르면 자세히 볼 수 있어요' },
     eventDetail: {
       title: '이벤트 & 공지', reward: '보상', period: '기간  {range} (한국 시간)', once: '계정당 1번 받을 수 있어요',
@@ -147,12 +147,14 @@ export const ko = {
         platform: '이 마켓에서는 받을 수 없는 이벤트예요', banned: '받을 수 없는 계정이에요', error: '잠시 후 다시 시도해 주세요',
       },
     },
-    mail: { title: '우편함' },
+    mail: { title: '우편함', body: '서버에 연결되면 확인할 수 있어요' },
     story: { title: '이야기', replay: '이야기 다시 보기', opening: '오프닝', ending: '엔딩', floor: '{floor}층 · {name}' },
     help: {
       title: "도움말",
       prev: "이전",
       next: "다음",
+      itemGuide: '가이드 다시 보기',
+      itemGuideSet: '다음 전투에서 아이템 사용법을 다시 알려 드려요',
       pages: [
         { title: "게임 소개", body: [
           "젬 가디언즈는 매치3 퍼즐과 디펜스가 합쳐진 게임이에요.",
@@ -249,6 +251,12 @@ export const ko = {
           "성벽·시간 아이템: 수리 망치, 모래시계, 결계 두루마리, 분노의 북.",
           "다음 층 예약: 라인·폭탄 부스터와 황금 주화는 층이 시작될 때 쓰여요. 불사조 깃털은 성벽이 무너지면 한 번 되살려 줘요. 패배 팝업에서 바로 써도 돼요.",
         ] },
+        { title: "아이템 사용법", action: "itemPractice", body: [
+          "망치: 잼 1개나 방해물 1칸을 부숴요.",
+          "낫: 가로줄 하나를 지워요. 조준 중에 낫을 한 번 더 누르면 세로줄로 바뀌어요.",
+          "수리 망치: 성벽 HP를 회복해요. 성벽이 위험할 때 눌러요.",
+          "아이템 칸을 길게 누르면 쓰지 않고 설명만 봐요.",
+        ] },
         { title: "성장과 재화", body: [
           "골드: 적을 쓰러뜨리고 층을 깨면 얻어요. 처음 깬 층은 클리어 보상을 더 줘요.",
           "수호자 강화: 전투 중 수호자를 누르거나 수호의 제단에서 골드로 레벨을 올려요. 레벨이 오를 때마다 공격력이 세져요.",
@@ -273,6 +281,16 @@ export const ko = {
           "같은 주에는 모두 같은 보드와 같은 웨이브로 겨뤄요. 부활과 광고 이어하기는 없어요.",
           "점수 = 도달 웨이브 x 1000 + 처치 점수 + 웨이브를 넘길 때 남은 성벽 보너스. 이번 주 가장 높은 한 판이 랭킹에 올라가요.",
           "하루 3번 도전할 수 있고 자정에 다시 채워져요. 시작하면 1번을 쓰고, 중간에 나가면 그때 점수로 기록돼요. 랭킹은 매주 월요일 0시에 새로 시작해요.",
+        ] },
+        // 환생 숫자(500·10/70/219개·30%·70층)는 config/rebirth.json 값 - 바꾸면 같이 고친다(tests/guide.test.js가 검산).
+        { title: "환생", feature: "rebirth", body: [
+          "이번 판에서 500층 이상 가면 환생할 수 있어요. 마을의 수호의 제단 > 수호자 탭 위 [환생] 버튼을 길게 눌러요. 전투 중에는 할 수 없어요.",
+          "환생하면 골드, 수호자 레벨, 젬 기술 레벨이 처음으로 돌아가요. 다이아, 아이템, 정령, 정령석, 업적, 최고 층 기록은 그대로 남아요.",
+          "대신 환생석을 받아요. 깊이 갈수록 빠르게 늘어나요(500층 10개, 700층 70개, 999층 219개). 이번 판에서 최고 기록을 넘지 못하면 30%만 받아요.",
+          "다음 판은 1층이 아니라 최고 층보다 70층쯤 아래에서, 그 층까지의 골드를 미리 받고 시작해요. 원하면 1층부터 시작할 수도 있어요.",
+          "환생석으로 영구 특성 5가지를 올려요. 수호의 맹세(공격력 ×1.1씩, 상한 없음), 황금의 기억(골드), 귀환의 길(다시 오르는 층 줄이기), 성벽 축복(성벽 HP), 정령 공명(정령 효과).",
+          "특성은 환생해도 사라지지 않아요. 경쟁 모드에는 적용되지 않고, 랭킹에는 역대 최고 층이 그대로 올라가요.",
+          "두 번째 환생부터는 이번 판에서 이전 기록 층까지 가야 할 수 있어요.",
         ] },
         { title: "임무와 업적", body: [
           "메인 메뉴 왼쪽 임무 버튼을 누르면 일일, 주간, 업적 탭이 나와요.",
@@ -356,6 +374,7 @@ export const ko = {
     flag: { slot4: '하단 4번째 칸 해금', adFree: '무료 아이템 광고 없이' },
   },
   combo: {
+    cascade: '{n}연쇄!',
     tier: {
       good: 'Good!',
       great: 'Great!',
@@ -370,6 +389,7 @@ export const ko = {
     color: { red: '화염', blue: '빙결', yellow: '번개', green: '가시덩굴', purple: '저주' },
   },
   battle: {
+    bossIntro: '☠ 보스 등장',
     floor: '{floor}층',
     immune: '면역',
   },
@@ -400,7 +420,7 @@ export const ko = {
       adContinue: '광고 보고 이어하기',
       freeContinue: '무료 이어하기',
       adLoading: '불러오는 중…',
-      exit: '나가기',
+      exit: '마을로',
       next: '다음 층',
       revive: '부활',
     },
@@ -567,6 +587,7 @@ export const ko = {
     loseDesc: '점수 {score}',
     resultButton: '결과 보기',
     giveUp: '포기하고 나가기',
+    aimNoSlow: '경쟁 모드에서는 조준 중에도 시간이 멈추지 않아요',
     resultTitle: '경쟁 모드 결과',
     resultScore: '점수 {score}',
     resultWave: '웨이브 {wave} 도달',
@@ -711,6 +732,70 @@ export const ko = {
       ['검은 조각은 쓰러지지 않아요. 저주가 층을 다시 빚고 있어요.', '예언자여, 얼마나 깊이 버틸 수 있나요?'],
     ],
   },
+  // 가이드(docs/guide.md 2장, config/guide.json textKey). 말풍선 제목 + 본문.
+  guide: {
+    itemPractice: {
+      intro: { title: '아이템', body: '위급할 때 쓰는 아이템이에요. 써 볼까요?' },
+      slotHammer: { title: '망치', body: '망치를 눌러 보세요.' },
+      slotScythe: { title: '낫', body: '낫을 눌러 보세요.' },
+      cell: { title: '사용하기', body: '빛나는 곳을 눌러 써 보세요!' },
+      doneHammer: { title: '잘했어요!', body: '망치는 잼 1개나 방해물 1칸을 부숴요.' },
+      doneScythe: { title: '잘했어요!', body: '낫은 한 줄을 지워요. 조준 중에 한 번 더 누르면 세로로 바뀌어요.' },
+      scythe: { title: '낫', body: '낫은 한 줄을 지워요. 조준 중에 한 번 더 누르면 세로로 바뀌어요.' },
+      repair: { title: '수리 망치', body: '성벽이 위험하면 수리!' },
+      hintRepair: '성벽이 위험해요! 수리!',
+      hintHammer: '방해물은 망치로 부숴요',
+    },
+    menuTour: {
+      welcome: { title: '봉인의 정령', body: '여기는 수호자들의 마을이에요. 중요한 곳만 빠르게 알려 드릴게요.' },
+      currency: { title: '재화', body: '골드는 수호자 강화에, 다이아는 상점에서 써요.' },
+      daily: { title: '매일 받는 보상', body: '출석, 이벤트, 우편, 임무 보상은 여기서 받아요. 빨간 점이 보이면 받을 게 있어요!' },
+      settings: { title: '설정과 상점', body: '소리·언어·계정·도움말은 설정에, 아이템과 패키지는 상점에 있어요.' },
+      altar: { title: '수호의 제단', body: '수호자 레벨을 올리고 정령을 장착하는 곳이에요.' },
+      chest: { title: '보관함', body: '가진 아이템을 보고 전투 아이템 칸에 장착해요.' },
+      ranking: { title: '랭킹', body: '가장 깊이 내려간 순위를 볼 수 있어요.' },
+      play: { title: '출발!', body: '준비됐다면 플레이를 눌러 첫 전투를 시작해요.' },
+      normal: { title: '일반 모드', body: '처음엔 일반 모드로! 경쟁 모드는 20층에 도달하면 열려요.' },
+      normalLocal: { title: '일반 모드', body: '처음엔 일반 모드로!' }, // 서버 없는 빌드(itch·스테이징) - 경쟁 모드 문구 없음
+    },
+    // 클리어 팝업 choice 버튼(docs/guide.md 4·5장)
+    goVillage: '마을로 가기',
+    later: '나중에',
+    keepClimbing: '계속 오르기',
+    comp: {
+      unlocked: { title: '경쟁 모드가 열렸어요!', body: '모두 같은 조건으로 겨루고 매주 순위 보상을 받아요. 마을에서 들어갈 수 있어요.' },
+      play: { title: '경쟁 모드', body: '플레이를 눌러 보세요.' },
+      rules: { title: '규칙', body: '수호자는 모두 Lv20, 젬 기술은 Lv1로 고정. 아이템은 망치 2개·낫 1개만. 끝없이 오는 웨이브를 얼마나 버티는지 겨뤄요.' },
+      tries: { title: '도전 횟수', body: '하루 3번 도전할 수 있고, 이번 주 가장 좋은 한 판이 랭킹에 올라가요. 순위는 마을 가운데 원석에서 볼 수 있어요.' },
+      go: { title: '도전!', body: '지금 한 번 도전해 볼까요?' },
+      closed: { title: '경쟁 모드', body: '지금은 도전할 수 없어요: {hint}' },
+    },
+    rebirth: {
+      ready: { title: '환생할 수 있어요!', body: '환생하면 골드와 수호자 레벨이 처음으로 돌아가는 대신, 환생석으로 영구히 강해져요. 더 깊이 갈수록 환생석이 많아지니 서두르지 않아도 돼요. 마을의 수호의 제단에서 할 수 있어요.' },
+      altar: { title: '수호의 제단', body: '제단을 눌러요.' },
+      button: { title: '환생 버튼', body: '빛나는 환생 버튼을 눌러요.' },
+      stones: { title: '환생석', body: '지금 환생하면 받는 환생석이에요. 몇 층 더 가면 얼마나 늘어나는지도 보여 줘요.' },
+      reset: { title: '사라지는 것 / 남는 것', body: '골드·탑 레벨·젬 기술 레벨만 처음으로. 다이아·아이템·정령은 그대로예요.' },
+      next: { title: '다시 시작', body: '1층이 아니라 최고 기록 근처에서, 골드를 미리 받고 시작해요.' },
+      hold: { title: '결정은 당신 몫', body: '길게 누르면 환생해요. 더 오르고 싶다면 취소해도 괜찮아요.' },
+    },
+    rebirthPerks: {
+      button: { title: '영구 특성', body: '환생 특성 버튼을 누르면 특성을 살 수 있어요.' },
+      stones: { title: '환생석', body: '환생석으로 영구 특성을 사요. 환생해도 사라지지 않아요.' },
+      oath: { title: '수호의 맹세', body: '수호의 맹세는 공격력 ×1.1씩, 상한이 없어요. 가장 먼저 추천!' },
+    },
+    growth: {
+      cleared: { title: '1층 클리어!', body: '잘했어요! 하지만 층을 내려갈수록 적의 HP가 점점 늘어나요.' },
+      levels: { title: '수호자 레벨', body: '수호자는 레벨이 오를 때마다 공격력이 세져요. 퍼즐 실력만으로는 깊이 못 가요.' },
+      upgrade: { title: '강화해 보기', body: '방금 번 골드로 레벨을 올려 보세요!' },
+      stronger: { title: '세졌어요!', body: '공격력이 올랐죠? Lv20·35·50이 되면 수호자 모습도 바뀌어요.' },
+      all: { title: '일괄 강화', body: '골드를 다섯 수호자에게 고르게 나눠 써요. 바쁠 땐 이 버튼!' },
+      spiritTab: { title: '정령', body: '이번엔 정령 탭을 눌러 보세요.' },
+      spirits: { title: '정령', body: '정령은 수호자를 돕는 동료예요. 10층마다 보스를 처음 쓰러뜨리면 정령을 받아요. 장착하고 레벨을 올리면 공격·골드·성벽 효과가 커져요. 수호자와 같은 색이면 효과 1.25배!' },
+      spiritLocked: { title: '정령', body: '10층 보스를 처음 쓰러뜨리면 정령 탭이 열려요. 정령은 수호자를 돕는 동료예요.' },
+      next: { title: '계속 내려가요', body: '막히면 패배 화면이나 마을의 수호의 제단에서도 강화할 수 있어요. 다음 층으로!' },
+    },
+  },
   tutorial: {
     speaker: '봉인의 정령',
     greet: { title: '봉인의 정령', body: '예언자여, 깨어났군요. 보석 수호자와 함께 성벽을 지켜 주세요.' },
@@ -739,6 +824,7 @@ export const ko = {
   // 환생(docs/rebirth.md 9장, src/render/ui/rebirthPopup.js). 이름은 임시(10장).
   rebirth: {
     btn: '환생',
+    lockedMsg: '{n}층에 오픈됩니다', // 해금 층 전 입구 버튼을 눌렀을 때
     title: '환생',
     perksTitle: '환생 특성',
     get: '받을 환생석',

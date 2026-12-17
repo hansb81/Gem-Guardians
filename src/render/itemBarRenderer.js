@@ -4,6 +4,7 @@ import { drawDamage, drawNine, drawText, getUi, getUiFont, getUiMeta, snap, uiRe
 import { getFontString } from '../config/fonts.js';
 import { t } from '../config/i18n.js';
 import { drawImageSnapped } from './screenFit.js';
+import { wrapText } from './wrapText.js';
 
 const SLOT_K = 2; // slot_*.png(22x22) 2배
 const DIM_DARK = '#0d0a10';
@@ -11,6 +12,7 @@ const AIM_DIM = 'rgba(13, 10, 16, 0.6)'; // 조준 중 보드 어둡게(고정 �
 const HILITE = '#f2d264';
 const SHAKE_MS = 300;
 const TOAST_MS = 1400;
+const HINT_MS = 4000; // 상황 힌트 말풍선(docs/playtest-2026-12.md C-2)
 
 // "row,col" 목록 - 조준 대상 칸. 낫(line)은 target 모양으로 방향을 안다: 가로 {row} / 세로 {col}.
 export function itemTargetCells(cfgTarget, target, rows, cols) {
@@ -63,12 +65,26 @@ function silhouetteOf(img) {
   return c;
 }
 
+// 길게 누르기 셋째 줄: "쿨다운 N회 · 층당 최대 M"(값 없으면 그 칸 생략). 문구는 보관함 키(inv.cooldown/perFloor) 재사용.
+function limitText(cfg) {
+  const parts = [];
+  if (cfg?.cooldownMoves > 0) parts.push(t('inv.cooldown', { n: cfg.cooldownMoves }));
+  if (cfg?.perFloor != null) parts.push(t('inv.perFloor', { n: cfg.perFloor }));
+  return parts.join(' · ');
+}
+
 export class ItemBarRenderer {
   constructor() {
     this._slotShakeUntil = []; // slot -> ms
     this._cellShake = null; // { cells, untilMs }
     this._toast = null; // { text, untilMs }
     this._tip = null; // { slot, untilMs } - 즉시 사용(전투) 아이템 탭 후 잠깐 보이는 설명
+    this._hint = null; // { slot, text, untilMs } - 상황 힌트(멈추지 않음)
+    this.holdSlot = null; // 길게 누르는 중인 슬롯(main.js) - 설명 + 쿨다운·층당 횟수
+  }
+
+  hint(slot, text, nowMs) {
+    if (slot >= 0) this._hint = { slot, text, untilMs: nowMs + HINT_MS };
   }
 
   showTip(slot, nowMs) {
@@ -135,11 +151,16 @@ export class ItemBarRenderer {
       this.drawSlot(ctx, assets, icons, id, x, y, k, { selected, count, center, centerVariant: buffed ? 'yellow' : 'white', dim: center != null && !buffed });
     }
 
-    // 설명 툴팁: 조준 중인 슬롯, 또는 방금 쓴 전투 아이템 슬롯 위.
-    const tipSlot = ui.aim ? ui.aim.slot : this._tip && this._tip.untilMs > nowMs ? this._tip.slot : -1;
+    // 설명 툴팁: 길게 누르는 슬롯(+ 쿨다운·층당 횟수, 아이콘), 조준 중인 슬롯, 또는 방금 쓴 전투 아이템 슬롯 위.
+    const held = this.holdSlot;
+    const tipSlot = held != null ? held : ui.aim ? ui.aim.slot : this._tip && this._tip.untilMs > nowMs ? this._tip.slot : -1;
     let toastBottom = y - 2;
     if (equipped[tipSlot] != null && slots[tipSlot]) {
-      toastBottom = this._drawTip(ctx, rect, assets, equipped[tipSlot], slots[tipSlot]) - 2;
+      const id = equipped[tipSlot];
+      toastBottom = this._drawTip(ctx, rect, assets, id, slots[tipSlot], held != null ? { stats: limitText(ui.config?.items[id]), icons } : null) - 2;
+    }
+    if (this._hint && this._hint.untilMs > nowMs && slots[this._hint.slot]) {
+      toastBottom = this._drawHint(ctx, rect, assets, this._hint, slots[this._hint.slot], toastBottom, nowMs) - 2;
     }
     if (this._toast && this._toast.untilMs > nowMs) {
       ctx.font = getFontString(Math.max(11, Math.round(rect.height * 0.22)), true);
@@ -235,15 +256,34 @@ export class ItemBarRenderer {
   }
 
   // 슬롯 위 이름 + 한 줄 설명 상자(panel_inset 9-slice). 상자 윗변 y를 돌려준다.
-  _drawTip(ctx, rect, assets, id, slotRect) {
+  // more = 길게 누르기 { stats: 쿨다운·층당 줄('' = 생략), icons } - 이름 왼쪽 아이콘 + 셋째 줄.
+  _drawTip(ctx, rect, assets, id, slotRect, more = null) {
     const fontPx = Math.max(11, Math.round(rect.height * 0.22));
     const name = t(`item.name.${id}`);
     const desc = t(`item.desc.${id}`);
-    ctx.font = getFontString(fontPx, true);
-    const textW = Math.max(textWidth(ctx, name), textWidth(ctx, desc));
+    const stats = more?.stats ?? '';
+    const smallFont = getFontString(Math.max(10, fontPx - 2), true);
+    const iconPx = more ? 14 * 2 : 0;
+    const maxW = snap(rect.width - 8);
+    // 설명·수치는 작은 글꼴로 재고 상자 폭을 넘으면 줄바꿈 - 같은 입력이면 지난 결과 재사용(누르는 동안 매 프레임 그림)
+    const key = `${name}|${desc}|${stats}|${fontPx}|${maxW}|${iconPx}`;
+    if (this._tipKey !== key) {
+      ctx.font = getFontString(fontPx, true);
+      const nameW = textWidth(ctx, name) + (iconPx ? iconPx + 6 : 0);
+      ctx.font = smallFont;
+      const measure = (s) => textWidth(ctx, s);
+      const descL = wrapText(desc, maxW - 20, measure);
+      const body = [...descL, ...(stats ? wrapText(stats, maxW - 20, measure) : [])];
+      this._tipKey = key;
+      this._tipDescLines = descL.length;
+      this._tipBody = body;
+      this._tipTextW = Math.max(nameW, ...body.map(measure));
+    }
+    const body = this._tipBody;
     const lineH = Math.round(fontPx * 1.3);
-    const w = Math.min(snap(textW + 20), snap(rect.width - 8));
-    const h = snap(lineH * 2 + 12);
+    const nameH = Math.max(lineH, iconPx + 4); // 아이콘(28px)이 첫 줄보다 크면 첫 줄을 늘린다
+    const w = Math.min(snap(this._tipTextW + 20), maxW);
+    const h = snap(nameH + lineH * body.length + 12);
     const x = Math.round(Math.min(Math.max(slotRect.x + slotRect.width / 2 - w / 2, rect.x + 4), rect.x + rect.width - w - 4));
     const y = Math.round(slotRect.y - h - 6);
 
@@ -262,12 +302,59 @@ export class ItemBarRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const cx = x + w / 2;
-    const midY = y + h / 2;
+    const top = y + 6 + nameH / 2; // 첫 줄 가운데
+    ctx.font = getFontString(fontPx, true);
     ctx.fillStyle = HILITE;
-    drawText(ctx, name, cx, midY - lineH / 2);
-    ctx.font = getFontString(Math.max(10, fontPx - 2), true);
-    ctx.fillStyle = '#ffffff';
-    drawText(ctx, desc, cx, midY + lineH / 2);
+    const nameW = textWidth(ctx, name);
+    const nameX = Math.round(cx + (iconPx ? (iconPx + 6) / 2 : 0));
+    if (iconPx) {
+      const ix = Math.round(nameX - nameW / 2 - 6 - iconPx);
+      const iy = Math.round(top - iconPx / 2);
+      const icon = more.icons?.get(id);
+      if (uiReady(icon)) drawImageSnapped(ctx, icon.img, ix, iy, iconPx, iconPx);
+      else drawItemIconFallback(ctx, id, ix, iy, iconPx);
+    }
+    drawText(ctx, name, nameX, top);
+    ctx.font = smallFont;
+    const descLines = this._tipDescLines;
+    const bodyTop = y + 6 + nameH + lineH / 2;
+    for (let i = 0; i < body.length; i++) {
+      ctx.fillStyle = i < descLines ? '#ffffff' : '#b8b0c8';
+      drawText(ctx, body[i], cx, bodyTop + lineH * i);
+    }
+    return y;
+  }
+
+  // 상황 힌트 말풍선 - 슬롯 쪽을 가리키는 아래 화살표. bottom = 말풍선 아랫변(다른 툴팁 위로 쌓임). 윗변 y를 돌려준다.
+  _drawHint(ctx, rect, assets, hint, slotRect, bottom, nowMs) {
+    const fontPx = Math.max(11, Math.round(rect.height * 0.22));
+    ctx.font = getFontString(fontPx, true);
+    const w = Math.min(snap(textWidth(ctx, hint.text) + 20), snap(rect.width - 8));
+    const h = snap(Math.round(fontPx * 1.3) + 12);
+    const arrow = 6;
+    const cx = Math.round(slotRect.x + slotRect.width / 2);
+    const x = Math.round(Math.min(Math.max(cx - w / 2, rect.x + 4), rect.x + rect.width - w - 4));
+    const y = Math.round(Math.min(bottom, slotRect.y - 2) - arrow - h);
+    const fade = Math.min(1, (hint.untilMs - nowMs) / 300);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    const path = 'panels/panel_inset.png';
+    const state = getUi(assets, path);
+    const meta = getUiMeta(assets, path);
+    if (uiReady(state) && meta?.slice) drawNine(ctx, state.img, meta.slice, x, y, w, h);
+    else {
+      ctx.fillStyle = DIM_DARK;
+      ctx.fillRect(x, y, w, h);
+    }
+    // 화살표(정수 픽셀 줄 6개, 아래로 좁아짐) - 2초 주기로 2px 흔들기.
+    const bob = Math.round(Math.sin((nowMs / 1000) * Math.PI * 2)) * 2;
+    ctx.fillStyle = HILITE;
+    for (let i = 0; i < arrow; i++) ctx.fillRect(cx - (arrow - i), y + h + i + bob, (arrow - i) * 2, 1);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe7a8';
+    drawText(ctx, hint.text, x + w / 2, y + h / 2);
+    ctx.restore();
     return y;
   }
 

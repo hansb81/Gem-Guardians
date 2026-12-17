@@ -79,6 +79,15 @@ test('층 클리어 -> 다음 층: 웨이브를 모두 전멸시키면 status가
   assert.equal(controller.battleState.status, 'active');
 });
 
+test('클리어 정비 팝업 [마을로] = advanceFloor -> retryFloor(startExitToMenu): 다음 전투는 n+1층부터', () => {
+  const startFloor = playerState.floor;
+  const controller = makeController();
+  controller.advanceFloor();
+  controller.retryFloor(); // startExitToMenu가 페이드 끝에 부른다
+  assert.equal(playerState.floor, startFloor + 1);
+  assert.equal(makeController().currentFloor.floor, startFloor + 1); // 마을에서 다시 들어감
+});
+
 test('경쟁 모드 startComp: 무한 웨이브, 석상 comp.towerLevel 고정·강화 불가, 키트 아이템, 골드 안 늘고 점수만, retryFloor로 본편 복귀', async () => {
   const { towerAttack } = await import('../src/core/economy/economy.js');
   const comp = JSON.parse(readFileSync(join(CFG, 'ranking.json'), 'utf8')).comp;
@@ -116,4 +125,20 @@ test('경쟁 모드 startComp: 무한 웨이브, 석상 comp.towerLevel 고정·
   assert.equal(controller.comp, null);
   assert.equal(controller.items, mainItems);
   assert.equal(controller.battleState.nextWave, null);
+});
+
+test('경쟁 판에서 조준 1초 -> comp.t는 실제 시간만큼(감속 없음), 본편은 targetingBattleTimeScale', () => {
+  const comp = JSON.parse(readFileSync(join(CFG, 'ranking.json'), 'utf8')).comp;
+  const items = load('items.json');
+  const controller = new BattleController({
+    balance, enemies, obstacles, floorsData, towersBaseData: balance.tower.towers, itemsConfig: items,
+    battleConfig: { cascadeBonusPerStep: 0.5, minDamage: 1, attackIntervalSec: 1, effectDurationsMs: JSON.parse(readFileSync(join(__dirname, '..', 'src', 'config', 'battle.json'), 'utf8')).effectDurationsMs },
+  });
+  assert.equal(controller.battleDt(1, true), items.targetingBattleTimeScale);
+  const run = { runId: 'r', seasonId: '2026-W48', seed: 1234, cfg: comp };
+  controller.startComp(run);
+  const t0 = run.t;
+  for (let i = 0; i < 60; i++) controller.update(controller.battleDt(1 / 60, true));
+  assert.ok(Math.abs(run.t - t0 - 1) < 1e-9);
+  controller.retryFloor();
 });

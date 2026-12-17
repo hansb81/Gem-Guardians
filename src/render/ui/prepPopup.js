@@ -126,8 +126,11 @@ export function layoutPrepPopup(screenW, screenH, context, tab, rebirth = false)
   out.content = rect(ix + 10, bodyY + 10, iw - 20, out.body.height - 20);
 
   out.actions = [];
-  if (context === 'floorClear') out.actions.push({ kind: 'next', rect: rect(ix, actionY, iw, ACTION_H) });
-  else if (context === 'defeat') {
+  if (context === 'floorClear') {
+    const vw = Math.round((iw - 8) / 3); // [마을로] 1/3, [{n+1}층으로] 나머지
+    out.actions.push({ kind: 'village', rect: rect(ix, actionY, vw, ACTION_H) });
+    out.actions.push({ kind: 'next', rect: rect(ix + vw + 8, actionY, iw - vw - 8, ACTION_H) });
+  } else if (context === 'defeat') {
     const hw = (iw - 8) / 2;
     out.actions.push({ kind: 'village', rect: rect(ix, actionY, hw, ACTION_H) });
     out.actions.push({ kind: 'retry', rect: rect(ix + hw + 8, actionY, hw, ACTION_H) });
@@ -170,6 +173,26 @@ function layoutStatueTab(c) {
   return { rows, hint: rect(c.x, fy, half, FOOTER_H), total: rect(c.x + half, fy, c.width - half, FOOTER_H), all: rect(c.x, fy + FOOTER_H + gap, c.width, ALL_H) };
 }
 
+// 가이드 대상(docs/guide.md 3장) -> 화면 rect(basis x layout.scale). 지금 탭·상황에 없는 대상은 null.
+export function prepGuideRect(layout, name) {
+  if (!layout) return null;
+  const st = layout.statue;
+  const wrap = (a, b) => a && b && rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x + a.width, b.x + b.width) - Math.min(a.x, b.x), Math.max(a.y + a.height, b.y + b.height) - Math.min(a.y, b.y));
+  const r = {
+    prepStatus: layout.status ? wrap(layout.status, layout.goldChip) : layout.goldChip, // 상황 줄 + 골드(잠긴 환생 버튼 자리면 골드만 - 신규 유저에게 '환생'이 강조되지 않게)
+    prepRebirth: layout.rebirth,
+    prepStatues: st && wrap(st.rows[0].card, st.rows[4].card),
+    prepUpgrade0: st?.rows[0].upgrade,
+    prepAtk0: st?.rows[0].attack,
+    prepAll: st?.all,
+    prepTabSpirit: layout.tabs.spirit,
+    prepSpiritBody: layout.spirit ? layout.body : null,
+    prepNext: layout.actions.find((a) => a.kind === 'next')?.rect,
+  }[name];
+  const k = layout.scale;
+  return r ? rect(r.x * k, r.y * k, r.width * k, r.height * k) : null;
+}
+
 const inside = (x, y, r) => r && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
 
 // x, y = 캔버스 화면 좌표. 보관함 본문은 drawPrepPopup이 채운 layout.vaultHits(basis)로 판정한다.
@@ -209,7 +232,7 @@ export function hitPrepPopup(layout, x, y) {
 }
 
 // state = openPrepState + fx[줄] = stageFxOnUpgrade 결과 + view(그릴 값):
-// view = { floor, best, gold, totalAttack, rebirth: { glow, calm } | null(입구 버튼 없음), towers: [{ color, name, level, look, fxTier(레벨 구간 이펙트 tier, 설정에서 끄면 0), atk, nextAtk, info: statueRowInfo }],
+// view = { floor, best, gold, totalAttack, rebirth: { glow, calm, locked(해금 층 전), lockedMsg(누른 뒤 안내) } | null(입구 버튼 없음), towers: [{ color, name, level, look, fxTier(레벨 구간 이펙트 tier, 설정에서 끄면 0), atk, nextAtk, info: statueRowInfo }],
 //          nowMs, drawStatue(ctx, color, cx, cy, size, grade), drawStageGuardian(ctx, color, look, x, y, now, anim),
 //          drawVault(rect) -> 터치 사각형,
 //          spirit: { cfg, owned, slots, pending, stones, gold, floorReward } (spiritTab.js, 정령 설정이 없으면 null) }
@@ -235,7 +258,7 @@ export function drawPrepPopup(ctx, assets, state, layout) {
     label(ctx, statusText, layout.status, C.sub, 13, false, 'left');
   }
   if (layout.goldChip) drawGoldChip(ctx, assets, layout.goldChip, view.gold);
-  if (layout.rebirth) drawRebirthButton(ctx, assets, layout.rebirth, view.rebirth.glow, view.nowMs, view.rebirth.calm);
+  if (layout.rebirth) drawRebirthButton(ctx, assets, layout.rebirth, view.rebirth.glow, view.nowMs, view.rebirth.calm, view.rebirth.locked, view.rebirth.lockedMsg);
 
   // 탭: 꺼진 탭 → 본문 → 켜진 탭(본문 윗변을 덮게).
   const body = layout.body;

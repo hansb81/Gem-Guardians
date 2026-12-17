@@ -632,6 +632,7 @@ export class GameState {
     return {
       id: this._nextResolutionId++,
       cascadeIndex: 0,
+      lastCountedIndex: 1, // 콤보에 센 마지막 연쇄 단계(_markCascadeIndex)
       columns: new Set(), // 지금까지 이 Resolution이 건드린 열 - 낙하를 커밋할 열(_settleAfterClear).
       done: false,
       phase: 'swap', // 'swap' | 'clearing' | 'settleWait' | 'settling' | 'blocked'
@@ -876,6 +877,16 @@ export class GameState {
   _markCascadeIndex(resolution) {
     if (resolution.id === this._latestResolutionId) {
       this.cascadeCount = resolution.cascadeIndex;
+    }
+    // 연쇄 단계(2+)도 콤보 +1(2026-12-15, docs/playtest-2026-12.md 3장) - 최신 여부와 무관하게 Resolution마다, 같은 단계는 한 번만.
+    if (resolution.cascadeIndex >= 2 && resolution.cascadeIndex > resolution.lastCountedIndex) {
+      resolution.lastCountedIndex = resolution.cascadeIndex;
+      if (this.comboEnabled) {
+        this.comboStreak += 1;
+        this.comboStreakTimerMs = COMBO_CONFIG.timerMs;
+        if (this.comboStreak > this.maxComboStreak) this.maxComboStreak = this.comboStreak;
+        this._pushEffect({ type: 'comboChange', comboStreak: this.comboStreak, remainingMs: this.comboStreakTimerMs, durationMs: 1 });
+      }
     }
   }
 

@@ -10,10 +10,12 @@ import { FRAME_LOGICAL_W, FRAME_LOGICAL_H, screen, snapPx, drawImageSnapped, dra
 import { ParticlePool } from './effects/particlePool.js';
 import { BattleRenderer } from './battleRenderer.js';
 import { StripBattleRenderer, U as STRIP_U } from './stripBattleRenderer.js';
+import { trackCtxState, resetCtxState } from './ctxState.js';
 import { haptics } from '../platform/haptics.js';
+import { createRng } from '../core/rng.js';
 import { audio } from '../audio/AudioManager.js';
-import { drawDamage, drawNine, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, textWidth } from './uiKit.js';
-import { t } from '../config/i18n.js';
+import { drawDamage, drawNine, drawFixedImage, drawText, getUi, getUiFont, getUiMeta, snap, uiReady, textWidth, chainWidth, drawChain } from './uiKit.js';
+import { t, getLocale } from '../config/i18n.js';
 import { getFontString } from '../config/fonts.js';
 import { boltPath, drawPixelBolt } from './effects/pixelBolt.js';
 import { ItemBarRenderer, drawItemIconFallback } from './itemBarRenderer.js';
@@ -24,6 +26,7 @@ import { drawStageGuardian } from './ui/stageGuardian.js';
 import { layoutRankingPopup, drawRankingPopup } from './ui/rankingPopup.js';
 import { DETONATION_CONFIG } from '../config/detonation.js';
 import { TutorialRenderer } from './tutorialRenderer.js';
+import { GuideRenderer } from './guideRenderer.js';
 import { fmt } from './shopText.js';
 import { formatNum } from './formatNum.js';
 import { MissionBand } from './missionsPopup.js';
@@ -36,6 +39,18 @@ const BLEED_FILL = '#0d0a10'; // frame 밖 기본 블리드(배경 manifest에 b
 const COMBO_SFX = { line: 'line_fire', bomb: 'bomb_explode', box: 'box_open', color: 'color_burst' };
 // 연쇄 몇 단계에서 combo_great를 들려줄지(README "연쇄 5단계 이상 도달 시 1번").
 const COMBO_GREAT_CASCADE = 5;
+const CASCADE_FONT_PX = 24; // "N연쇄!" 기본 글자(Galmuri 12 x2), 단계 배율은 effects.json cascadeFx
+const CASCADE_RISE_PX = 8;
+const CASCADE_WAIT_MS = 300;
+const EDGE_FLASH_MS = 150;
+const COMBO_PUNCH_MS = 150;
+// 사각형 테두리(안쪽 t px)를 fillRect 4개로 - 정수 픽셀.
+function fillFrame(ctx, x, y, w, h, t) {
+  ctx.fillRect(x, y, w, t);
+  ctx.fillRect(x, y + h - t, w, t);
+  ctx.fillRect(x, y + t, t, h - 2 * t);
+  ctx.fillRect(x + w - t, y + t, t, h - 2 * t);
+}
 const STAMP_AT = 700; // 클리어 팝업에서 첫 클리어 도장이 나타나는 ms
 const STAMP_FALL_MS = 130; // 도장이 내려꽂히는 시간(이후 = 닿음)
 
@@ -47,6 +62,17 @@ const STAMP_FALL_MS = 130; // 도장이 내려꽂히는 시간(이후 = 닿음)
 // 색마다 한 번 구운 둥근 빛(가운데 45%는 진하고 바깥으로 투명) - shadowBlur 대신 drawImage 한 번(모바일 GPU에서 blur는 매 프레임 비쌈).
 // 흰 그라디언트를 그린 뒤 source-in으로 색을 입혀, 어떤 색이든 가장자리가 검게 끼지 않는다.
 const GLOW_PX = 64;
+// 잼 그림 키("bomb_red" 애니 / "red_normal" 정지) - 잼마다 매 프레임 문자열을 만들지 않게 한 번만 만든다.
+const gemKeys = [new Map(), new Map()]; // [정지, 애니] - 종류 -> Map(색 -> 키)
+function gemKey(variant, colorId, anim) {
+  const byVariant = gemKeys[anim ? 1 : 0];
+  let byColor = byVariant.get(variant);
+  if (!byColor) byVariant.set(variant, (byColor = new Map()));
+  let key = byColor.get(colorId);
+  if (key === undefined) byColor.set(colorId, (key = anim ? `${variant}_${colorId}` : `${colorId}_${variant}`));
+  return key;
+}
+
 const glowCache = new Map();
 function glowSprite(color) {
   let c = glowCache.get(color);
@@ -98,6 +124,7 @@ export class CanvasRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    trackCtxState(this.ctx); // 변환·글꼴을 JS에서 따라가 getTransform·같은 글꼴 재설정을 없앤다(ctxState.js)
     this.cssWidth = 0;
     this.cssHeight = 0;
     this.lastLayout = null;
@@ -145,6 +172,17 @@ export class CanvasRenderer {
     // combo_great / timebomb_tick 판정용 - core에 전용 effect가 없는 소리들이라 렌더에서
     // 직전 값과 비교해 "변한 순간"을 찾는다(퍼즐 로직은 건드리지 않는다).
     this._prevCascadeCount = 0;
+    // "N연쇄!" 연출(effects.json cascadeFx) - 객체 하나씩 재사용(매 프레임 생성 없음).
+    // pending = 막 오른 단계, 그 단계에서 터지기 시작한 칸이 보이면 그 중심에 글자를 띄운다.
+    this._cascadePending = { n: 0, ageMs: 0 };
+    this._cascadeSum = { x: 0, y: 0, count: 0 }; // 이번 프레임에 터지기 시작한 칸 중심 합
+    this._cascadeText = { label: '', ageMs: 0, x: 0, y: 0, scale: 1, color: '', active: false, n: 0, tier: 0, k: 2, imgW: 0 };
+    this._edgeFlash = { color: '', ageMs: 0, active: false };
+    this._comboPunchMs = 0; // 콤보 HUD 숫자 펀치 남은 시간
+    this._sfxRng = createRng(0xb7e1); // 전투 효과음 파일·속도 고르기(Math.random 금지)
+    this.battleTime = null; // main.js의 BattleTime(전투 그리기 시계 지연·마지막 처치 연출)
+    this._bossBannerAt = -Infinity;
+    this._wallFlashAt = -Infinity; // 성벽 피해 -> 보드 테두리 붉은 번쩍
     this._bombTimers = new Map(); // 보드 인덱스 -> 지난 프레임의 timeBomb timer
     this._bombBoard = null;
 
@@ -188,6 +226,7 @@ export class CanvasRenderer {
     this.itemAssets = null;
     this._itemFx = []; // 망치 번쩍 / 낫 세그먼트 - { kind, cells, ageMs }
     this.tutorial = new TutorialRenderer(); // 에셋은 main.js가 load()
+    this.guide = new GuideRenderer(this.tutorial); // 가이드(docs/guide.md) - 튜토리얼 그림·그리기를 같이 쓴다
   }
 
   // 튜토리얼 대상 이름 -> 지금 레이아웃의 화면 rect(docs/tutorial.md 2장). render() 뒤에만 유효.
@@ -213,6 +252,11 @@ export class CanvasRenderer {
     if (!this.lastLayout) return;
     this.lastLayout.skipButton = this.tutorial.layoutSkip(this.ctx, this.lastLayout.pauseButton);
     this.tutorial.draw(this.ctx, this, tut, now);
+  }
+
+  // 가이드 오버레이(src/tutorial/guide.js). rectOf(name) = 대상 화면 rect, skipAnchor = 건너뛰기 버튼 자리(마을 = 설정 버튼, 전투 = 일시정지 버튼).
+  drawGuide(guide, rectOf, skipAnchor, now) {
+    this.guide.draw(this.ctx, this.cssWidth, this.cssHeight, guide, rectOf, skipAnchor, this.assets, now);
   }
 
   // 스토리 대화(src/render/storyDialog.js) - 어떤 scene 위에든. gradeOf(color) = 그 석상 지금 모습 등급.
@@ -250,6 +294,7 @@ export class CanvasRenderer {
     Object.assign(screen.full, { x: -x / unit, y: -y / unit, width: fit.full.w / unit, height: fit.full.h / unit });
     if (this.canvas.width !== fit.full.w) this.canvas.width = fit.full.w;
     if (this.canvas.height !== fit.full.h) this.canvas.height = fit.full.h;
+    resetCtxState(this.ctx); // 크기 변경·컨텍스트 복원으로 브라우저 상태가 초기화됐을 수 있다
     this.ctx.setTransform(unit, 0, 0, unit, x, y);
   }
 
@@ -381,7 +426,7 @@ export class CanvasRenderer {
 
     const battleLayout = battleState ? this._battleRenderer.getLayout(layout.battle) : null;
 
-    this._collectNewEffects(gameState, animator, layout.board);
+    this._collectNewEffects(gameState, animator, layout.board, dtMs);
     this._advanceShuffleAudio(gameState);
     this._collectNewBattleEffects(battleState, battleLayout);
     this._particles.update(dtMs);
@@ -407,7 +452,9 @@ export class CanvasRenderer {
     this._drawCurrencyBar(layout.currencyBar, playerState, itemUi?.goldMul ?? 1, battleState);
     this._drawBattlePanel(layout.battle);
     if (battleState) {
-      this._battleRenderer.draw(ctx, layout.battle, battleState, now, this.assets, battleHud, paused, this.itemAssets?.icons);
+      // 전투 그리기는 battleTime 시계로(처치 히트스톱·슬로모션 동안 사망 연출 등도 같이 느려진다).
+      this._battleRenderer.draw(ctx, layout.battle, battleState, now - (this.battleTime?.lagMs ?? 0), this.assets, battleHud, paused, this.itemAssets?.icons);
+      this._drawBattleTimeFx(layout.battle, now);
       // 같은 풀을 전투 영역으로 잘라 한 번 더 그린다(보드 쪽은 _drawBoard가 보드로 잘라 그림).
       // settings.boardParticlesOverBattle=false면 퍼즐 파편은 빼고 전투 파티클만.
       ctx.save();
@@ -442,6 +489,8 @@ export class CanvasRenderer {
     // 시한폭탄 폭발 후 성벽으로 날아가는 볼트/벽 히트 - 보드 클립 밖(전투 영역)까지 이동하므로
     // _drawBoard 밖(퍼즐->탑 빔과 같은 레이어)에서 그린다.
     this._advanceAndDrawObstacleBombFlights(ctx, layout.board, battleLayout, dtMs);
+    this._drawCascadeFx(layout.board, dtMs);
+    if (battleState) this._drawWallSignal(layout.board, battleState, now);
     if (itemUi?.items) {
       this._drawPanelIron(layout.actionBar);
       this.lastLayout.itemSlots = this.itemBar.drawBar(ctx, layout.actionBar, this.assets, this.itemAssets?.icons, itemUi, now);
@@ -453,7 +502,7 @@ export class CanvasRenderer {
     ctx.restore();
 
     // 임무 완료 띠 - 지역 이름 배너·스토리 대사가 떠 있는 동안은 다음 띠를 시작하지 않는다(겹치지 않게 차례로).
-    if (battleState) this.missionBand.draw(ctx, layout.battle, now, this.missionBand.hold || this._battleRenderer.floorBannerActive(now), this.assets);
+    if (battleState) this.missionBand.draw(ctx, layout.battle, now, this.missionBand.hold || this._battleRenderer.floorBannerActive(now - (this.battleTime?.lagMs ?? 0)), this.assets);
 
     // 팝업(일시정지/승리/패배/탑 강화)은 화면 흔들림 영향을 받지 않도록 shake translate 밖에서 그린다.
     this._drawPopup(width, height, battleState, paused, clearReward, prepOpen, itemUi);
@@ -656,7 +705,7 @@ export class CanvasRenderer {
   }
 
   triggerTowerTapFx(towerId, success, newLevel) {
-    this._battleRenderer.triggerTowerTapFx(towerId, success, performance.now(), newLevel);
+    this._battleRenderer.triggerTowerTapFx(towerId, success, performance.now() - (this.battleTime?.lagMs ?? 0), newLevel);
   }
 
   // 하단 스킬/아이템 바 공간. 실제 스킬/아이템 시스템은 아직 기획에 없어 빈 슬롯만 그린다.
@@ -759,7 +808,7 @@ export class CanvasRenderer {
       }
     };
     // 바닥 체크무늬는 정적 - 타일이 준비된 뒤에만 캐시(폴백 색은 로드되면 바뀐다).
-    if (tilesReady) drawCached(ctx, `tiles|${tileA.img.src}|${tileB.img.src}|${rows}x${cols}|${cellSize}`, rect.x, rect.y, rect.width, rect.height, paintTiles);
+    if (tilesReady) drawCached(ctx, tileA.img, rect.x, rect.y, rect.width, rect.height, paintTiles, tileB.img, rows * 1000 + cols);
     else paintTiles(ctx);
     if (tilesReady) ctx.restore();
 
@@ -1211,7 +1260,7 @@ export class CanvasRenderer {
     // Animator.getNewlySettledCells()에서 다시 유도한 현재 상태만 읽는다.
     let squashX = 1;
     let squashY = 1;
-    const squashEntry = this._landingSquashes.get(`${item.row},${item.col}`);
+    const squashEntry = this._landingSquashes.size ? this._landingSquashes.get(`${item.row},${item.col}`) : undefined; // 비었으면 키 문자열을 안 만든다
     if (squashEntry) {
       // 셔플 착지(§셔플 애니메이션)는 entry에 자기 durationMs/amount를 직접 실어 보낸다(일반
       // 낙하 착지보다 더 약하고 짧은 바운스) - 없으면 평소처럼 전역 landingSquash 설정을 쓴다.
@@ -1239,11 +1288,12 @@ export class CanvasRenderer {
     const x = snapPx(cx - sizeX / 2);
     const y = snapPx(cy - sizeY / 2);
 
-    ctx.save();
-    ctx.globalAlpha = opacity * idleAlpha;
-    // 잼 에셋은 픽셀아트(assets/gems) - 어떤 칸 크기로 그려도 뭉개지지 않도록 스무딩을
-    // 끈다(manifest.imageSmoothing, 기본 false). ctx.save()로 묶여 있어 이 _drawGem
-    // 호출이 끝나면(ctx.restore()) 자동으로 원복된다.
+    // 잼마다 save/restore를 하면 브라우저가 그리기 상태 전체를 복사한다(프레임당 45번 - GC). 여기서 바꾸는 건
+    // 투명도·스무딩 둘뿐이라 직접 되돌린다(이미지 없는 폴백 도형만 _drawGemImage에서 save/restore).
+    const prevAlpha = ctx.globalAlpha;
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.globalAlpha = opacity * idleAlpha; // 예전처럼 덮어쓴다(바깥 투명도와 곱하지 않음)
+    // 잼 에셋은 픽셀아트(assets/gems) - 어떤 칸 크기로 그려도 뭉개지지 않도록 스무딩을 끈다(manifest.imageSmoothing, 기본 false).
     ctx.imageSmoothingEnabled = this.assets?.gemImageSmoothing ?? false;
 
     // 발동 대기·힌트 빛: shadowBlur(모바일에서 매 프레임 비쌈) 대신 색마다 구워 둔 둥근 빛을 잼 뒤에 깐다.
@@ -1266,7 +1316,7 @@ export class CanvasRenderer {
       ctx.imageSmoothingEnabled = true; // 빛은 부드럽게(잼 픽셀아트만 스무딩 끔)
       ctx.drawImage(glowSprite(glowColor), cx - r, cy - r, r * 2, r * 2);
       ctx.imageSmoothingEnabled = this.assets?.gemImageSmoothing ?? false;
-      ctx.globalAlpha = opacity * idleAlpha;
+      ctx.globalAlpha = opacity * idleAlpha; // 예전처럼 덮어쓴다(바깥 투명도와 곱하지 않음)
     }
 
     if (special?.kind === 'color') {
@@ -1277,7 +1327,8 @@ export class CanvasRenderer {
     } else {
       const gem = GEM_TYPES[value];
       if (!gem) {
-        ctx.restore();
+        ctx.globalAlpha = prevAlpha;
+        ctx.imageSmoothingEnabled = prevSmooth;
         return;
       }
       let variant = 'normal';
@@ -1288,7 +1339,8 @@ export class CanvasRenderer {
       this._drawGemImage(gem, variant, x, y, sizeX, sizeY, nowMs, item.row, item.col, bodyRatio);
     }
 
-    ctx.restore();
+    ctx.globalAlpha = prevAlpha;
+    ctx.imageSmoothingEnabled = prevSmooth;
   }
 
   // 잼 한 장을 그린다. variant===null이면 컬러(무지개) 잼. 특수 잼은 "기본 잼 + 오버레이"가
@@ -1299,10 +1351,7 @@ export class CanvasRenderer {
     const colorId = gem?.id ?? null;
 
     let animKey = null;
-    if (variant === 'bomb') animKey = `bomb_${colorId}`;
-    else if (variant === 'box') animKey = `box_${colorId}`;
-    else if (variant === 'line_h') animKey = `line_h_${colorId}`;
-    else if (variant === 'line_v') animKey = `line_v_${colorId}`;
+    if (variant === 'bomb' || variant === 'box' || variant === 'line_h' || variant === 'line_v') animKey = gemKey(variant, colorId, true);
     else if (variant === null) animKey = 'color';
 
     const anim = animKey ? this.assets?.gemAnims?.get(animKey) : null;
@@ -1315,13 +1364,15 @@ export class CanvasRenderer {
       return;
     }
 
-    const staticState = variant === null ? this.assets?.gemColorImage : this.assets?.gemImages?.get(`${colorId}_${variant}`);
+    const staticState = variant === null ? this.assets?.gemColorImage : this.assets?.gemImages?.get(gemKey(variant, colorId, false));
     if (staticState && staticState.loaded && !staticState.failed) {
       drawImageSnapped(ctx, staticState.img, x, y, w, h);
       return;
     }
 
+    ctx.save(); // 폴백 도형은 채우기·선 색 등을 바꾼다(드묾 - 이미지 로드 실패 때만)
     this._drawGemFallback(gem, variant, x, y, w, h, bodyRatio);
+    ctx.restore();
   }
 
   // 칸 위치 -> 고정 애니메이션 시작 오프셋(ms). Math.random 금지 - 결정적 해시만 사용.
@@ -2234,12 +2285,14 @@ export class CanvasRenderer {
   // "새로" 나타난 항목과 방금 clearing이 시작된 칸들에 대해 파티클을 스폰하고, shake를 건다.
   // ------------------------------------------------------------
 
-  _collectNewEffects(gameState, animator, boardRect) {
+  _collectNewEffects(gameState, animator, boardRect, dtMs = 16) {
     const cfg = this.assets?.effectsConfig ?? {};
     const events = cfg.events ?? {};
     const settings = cfg.settings ?? {};
     const cascadeCfg = cfg.cascade ?? {};
     const intensity = settings.intensity ?? 1;
+    const sum = this._cascadeSum;
+    sum.x = sum.y = sum.count = 0;
 
     for (const effect of gameState.effects) {
       if (this._seenEffects.has(effect)) continue;
@@ -2253,7 +2306,9 @@ export class CanvasRenderer {
       if (effect.type === 'comboChange') {
         const tier = COMBO_CONFIG.tiers.find((t) => t.min === effect.comboStreak);
         if (tier) this._comboMilestone = { label: t(tier.labelKey), elapsedMs: 0 };
+        if (!settings.reduceMotion) this._comboPunchMs = COMBO_PUNCH_MS;
       }
+      if (effect.type === 'specialActivate') this._addCascadeCell(boardRect, effect.position);
 
       // 방해요소 부서짐/폭발 스프라이트 애니메이션(파티클/흔들림과 별개 - effects.json
       // 설정 유무와 무관하게 항상 재생 시도한다).
@@ -2329,10 +2384,12 @@ export class CanvasRenderer {
       this._simplePops.push({ row: cell.row, col: cell.col, colorId, ageMs: 0 });
       audio.play('gem_pop', { step: popStep });
     }
+    for (const cell of newlyClearing) this._addCascadeCell(boardRect, cell);
 
     // 한 이동에서 연쇄 5단계 처음 도달(cascadeCount는 유효 스왑마다 0으로 리셋된다).
     const cascade = gameState.cascadeCount ?? 0;
     if (cascade >= COMBO_GREAT_CASCADE && this._prevCascadeCount < COMBO_GREAT_CASCADE) audio.play('combo_great');
+    this._updateCascadeFx(cascade, gameState.comboEnabled, boardRect, cfg.cascadeFx, settings, dtMs);
     this._prevCascadeCount = cascade;
 
     this._advanceTimeBombAudio(gameState.board);
@@ -2589,6 +2646,11 @@ export class CanvasRenderer {
     for (const event of battleState.events) {
       if (this._seenEffects.has(event)) continue;
       this._seenEffects.add(event);
+
+      // 피격·처치 소리(assets/sfx/README.md) - 파일·음 높이 흔들기는 seed RNG(wall_hit과 같은 방식).
+      if (event.type === 'enemyHit') audio.play('enemy_hit', { step: 1 + Math.floor(this._sfxRng() * 3), rate: 0.95 + this._sfxRng() * 0.1 });
+      else if (event.type === 'wallDamaged') this._wallFlashAt = performance.now();
+      else if (event.type === 'enemyDie') audio.play('enemy_die', { step: 1 + Math.floor(this._sfxRng() * 2), rate: event.rank === 'boss' ? 0.85 : 1 });
 
       // 수리 망치: 성벽(전투 길 왼쪽 경계)을 따라 금색 작은 사각 파티클이 위로.
       if (event.type === 'wallHealed') {
@@ -2919,7 +2981,8 @@ export class CanvasRenderer {
     if (gameState.comboStreak > 0) {
       ctx.textAlign = 'right';
       ctx.fillStyle = '#f2d264';
-      ctx.font = getFontString(scoreFont * 0.78, true);
+      const q = 1 - this._comboPunchMs / COMBO_PUNCH_MS; // 1.3 -> 1.0 easeOut
+      ctx.font = getFontString(scoreFont * 0.78 * (1.3 - 0.3 * (1 - (1 - q) * (1 - q))), true);
       drawText(ctx, t('hud.combo', { count: gameState.comboStreak }), rect.x + rect.width - 10, rect.y + rect.height * 0.32);
 
       const barWidth = Math.min(80, rect.width * 0.22);
@@ -2989,7 +3052,7 @@ export class CanvasRenderer {
     let kind = null;
     if (paused) kind = 'pause';
     else if (prepOpen) kind = null; // 정비 팝업(drawPrepPopup)이 main.js에서 따로 위에 그려진다.
-    else if (battleState?.status === 'cleared') kind = 'win';
+    else if (battleState?.status === 'cleared' && !this.battleTime?.busy) kind = 'win'; // 마지막 처치 슬로모션 뒤
     else if (battleState?.status === 'failed') kind = 'lose';
 
     if (!kind) {
@@ -3404,6 +3467,202 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  // 보스 등장(main.js가 BattleTime.observe로 판정, 층마다 1번) - 배너 + boss_intro.
+  showBossBanner() {
+    this._bossBannerAt = performance.now();
+    audio.play('boss_intro');
+  }
+
+  // 전투 영역 위: 보스 등장 띠(0.2초 슬라이드 인, 마지막 0.3초 페이드) + 보스층 마지막 처치 흰 번쩍.
+  _drawBattleTimeFx(r, now) {
+    const { ctx } = this;
+    const cfg = this.assets?.effectsConfig?.battleTime;
+    const flash = this.battleTime?.flashMs ?? 0;
+    if (flash > 0 && cfg) {
+      ctx.save();
+      ctx.globalAlpha = 0.5 * (flash / cfg.lastKill.flashMs);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(r.x, r.y, r.width, r.height);
+      ctx.restore();
+    }
+    const total = cfg?.bossIntro.bannerMs ?? 1200;
+    const age = now - this._bossBannerAt;
+    if (age < 0 || age >= total) return;
+    const calm = !!this.assets?.effectsConfig?.settings?.reduceMotion;
+    const slide = calm ? 1 : Math.min(1, age / 200);
+    const ease = 1 - (1 - slide) * (1 - slide);
+    const barH = snapPx(Math.max(24, r.height * 0.2));
+    const y = snapPx(r.y + r.height / 2 - barH / 2);
+    const x = snapPx(r.x - r.width * (1 - ease));
+    ctx.save();
+    ctx.globalAlpha = age > total - 300 ? (total - age) / 300 : 1;
+    ctx.fillStyle = 'rgba(13, 10, 16, 0.7)';
+    ctx.fillRect(x, y, r.width, barH);
+    ctx.fillStyle = '#c28a20';
+    ctx.fillRect(x, y, r.width, 2);
+    ctx.fillRect(x, y + barH - 2, r.width, 2);
+    ctx.fillStyle = '#f2d264';
+    ctx.font = getFontString(Math.round(barH * 0.55), true);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    drawText(ctx, t('battle.bossIntro'), x + r.width / 2, y + barH / 2);
+    ctx.restore();
+  }
+
+  // 전투를 안 봐도 아는 신호(docs/playtest-2026-12.md B-6, 값은 effects.json battleTime.wallSignal):
+  // 성벽 피해 = 보드 테두리 안쪽 붉은 번쩍, 맨 앞 적이 성벽까지 danger(20%) 안 = 맥박(최고점엔 안쪽 1px 밝은 빨강),
+  // reduceMotion이면 고정 테두리.
+  _drawWallSignal(b, battleState, now) {
+    const c = this.assets?.effectsConfig?.battleTime?.wallSignal;
+    if (!c) return;
+    let danger = false;
+    if (battleState.status === 'active') {
+      for (const e of battleState.enemies) {
+        if (e.state === 'alive' && !e.tutorial && e.progress >= 1 - c.danger) {
+          danger = true;
+          break;
+        }
+      }
+    }
+    const flashAge = now - this._wallFlashAt;
+    const flash = flashAge < c.flashMs ? c.flashAlpha * (1 - flashAge / c.flashMs) : 0;
+    if (!danger && !flash) return;
+    const calm = !!this.assets?.effectsConfig?.settings?.reduceMotion;
+    const u = calm ? 0 : 0.5 - 0.5 * Math.cos((2 * Math.PI * now) / c.periodMs); // 0~1 맥박 세기
+    const pulse = !danger ? 0 : calm ? c.calmAlpha : c.pulseMin + (c.pulseMax - c.pulseMin) * u;
+    const { ctx } = this;
+    const x = snapPx(b.x);
+    const y = snapPx(b.y);
+    const w = snapPx(b.x + b.width) - x;
+    const h = snapPx(b.y + b.height) - y;
+    ctx.save();
+    ctx.globalAlpha = Math.max(pulse, flash);
+    ctx.fillStyle = c.color;
+    fillFrame(ctx, x, y, w, h, c.width);
+    if (danger && !calm && u >= c.peakAt) {
+      ctx.fillStyle = c.peakColor;
+      fillFrame(ctx, x + c.width, y + c.width, w - 2 * c.width, h - 2 * c.width, 1);
+    }
+    ctx.restore();
+  }
+
+  _addCascadeCell(boardRect, pos) {
+    if (!pos) return;
+    const sum = this._cascadeSum;
+    sum.x += boardRect.x + (pos.col + 0.5) * boardRect.cellSize;
+    sum.y += boardRect.y + (pos.row + 0.5) * boardRect.cellSize;
+    sum.count++;
+  }
+
+  // "N연쇄!"(docs/playtest-2026-12.md A-2) - 단계가 오르면 대기, 그 단계 칸이 터지기 시작하는 프레임에 글자 + 단계 효과.
+  _updateCascadeFx(cascade, comboEnabled, b, fx, settings, dtMs) {
+    if (!fx || !comboEnabled) {
+      this._cascadePending.n = 0;
+      return;
+    }
+    const pend = this._cascadePending;
+    if (cascade > this._prevCascadeCount && cascade >= fx.minStep) {
+      pend.n = cascade;
+      pend.ageMs = 0;
+    }
+    if (!pend.n) return;
+    const sum = this._cascadeSum;
+    // 칸이 안 보이고 300ms가 지나면(조합 리드인 등) 보드 가운데에.
+    if (sum.count === 0 && (pend.ageMs += dtMs) < CASCADE_WAIT_MS) return;
+    const n = pend.n;
+    pend.n = 0;
+    const k = n - fx.minStep;
+    const text = this._cascadeText;
+    text.label = t('combo.cascade', { n });
+    text.ageMs = 0;
+    text.scale = Math.min(fx.maxScale, 1 + fx.scalePerStep * k);
+    text.color = fx.colors[Math.min(k, fx.colors.length - 1)];
+    text.active = true;
+    // 이미지 폰트(assets/ui/font/chain) - 단계 2/3/4+ -> tier, 정수 배율 2(2~3연쇄)/3(4+). 그림이 없으면 imgW = 0 -> 텍스트.
+    text.n = n;
+    text.tier = fx.imageTiers?.[Math.min(n, 4)] ?? 0;
+    text.k = n >= 4 ? 3 : 2;
+    text.imgW = text.tier ? chainWidth(this.assets, n, getLocale(), text.tier) : 0;
+    // 보드 rect 안으로(가장 큰 배율 기준 폭·높이 + 위로 8px 이동분). 이미지는 팝 배율 k+1 기준.
+    let hw, hh;
+    if (text.imgW) {
+      hw = (text.imgW * (text.k + 1)) / 2 + 2;
+      hh = (this.assets.chainFont.tiers[text.tier].cellH * (text.k + 1)) / 2 + 2;
+    } else {
+      const px = Math.round(CASCADE_FONT_PX * text.scale);
+      this.ctx.font = getFontString(px);
+      hw = textWidth(this.ctx, text.label) / 2 + 2;
+      hh = px / 2 + 2;
+    }
+    const cx = sum.count ? sum.x / sum.count : b.x + b.width / 2;
+    const cy = sum.count ? sum.y / sum.count : b.y + b.height / 2;
+    text.x = Math.min(Math.max(cx, b.x + hw), b.x + b.width - hw);
+    text.y = Math.min(Math.max(cy, b.y + hh + CASCADE_RISE_PX), b.y + b.height - hh);
+
+    if (settings.reduceMotion) return; // 글자만
+    let step = null;
+    for (let i = n; i >= fx.minStep && !step; i--) step = fx.steps?.[i] ?? null; // 5 이상은 "5"
+    if (!step) return;
+    if (step.shake && settings.screenShake) this._triggerShake(step.shake[0], step.shake[1]);
+    if (step.hitstopMs && settings.hitstop) this._hitstopRemainingMs = Math.max(this._hitstopRemainingMs, step.hitstopMs);
+    if (step.haptics && settings.haptics) haptics[step.haptics]?.();
+    if (step.edgeFlash) {
+      this._edgeFlash.color = step.edgeFlash;
+      this._edgeFlash.ageMs = 0;
+      this._edgeFlash.active = true;
+    }
+  }
+
+  // 글자 팝(0.2초 커짐 -> 유지 -> 마지막 0.3초 사라짐, 위로 8px) + 보드 테두리 번쩍.
+  _drawCascadeFx(b, dtMs) {
+    const { ctx } = this;
+    const fl = this._edgeFlash;
+    if (fl.active) {
+      fl.ageMs += dtMs;
+      if (fl.ageMs >= EDGE_FLASH_MS) fl.active = false;
+      else {
+        ctx.save();
+        ctx.globalAlpha = 0.6 * (1 - fl.ageMs / EDGE_FLASH_MS);
+        ctx.strokeStyle = fl.color;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(b.x + 2, b.y + 2, b.width - 4, b.height - 4); // 테두리 1px 안쪽
+        ctx.restore();
+      }
+    }
+    const tx = this._cascadeText;
+    if (!tx.active) return;
+    const fx = this.assets?.effectsConfig?.cascadeFx;
+    const total = fx?.textMs ?? 700;
+    tx.ageMs += dtMs;
+    if (tx.ageMs >= total) {
+      tx.active = false;
+      return;
+    }
+    const calm = !!this.assets?.effectsConfig?.settings?.reduceMotion;
+    const p = tx.ageMs / total;
+    const grow = calm ? 1 : Math.min(1, tx.ageMs / 200);
+    const pop = 1 - (1 - grow) * (1 - grow); // easeOut
+    const fadeAt = total - 300;
+    ctx.save();
+    ctx.globalAlpha = tx.ageMs > fadeAt ? Math.max(0, 1 - (tx.ageMs - fadeAt) / 300) : 1;
+    const y = Math.round(tx.y - (calm ? 0 : CASCADE_RISE_PX * p));
+    if (tx.imgW) {
+      ctx.imageSmoothingEnabled = false;
+      // 처음 0.12초 k+1 -> k 한 번 튐(연속 배율은 정수 픽셀이 깨져 이미지엔 안 씀)
+      const k = !calm && tx.ageMs < 120 ? tx.k + 1 : tx.k;
+      if (drawChain(ctx, this.assets, tx.n, getLocale(), tx.tier, Math.round(tx.x), y, k)) {
+        ctx.restore();
+        return;
+      }
+    }
+    ctx.fillStyle = tx.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = getFontString(Math.max(1, Math.round(CASCADE_FONT_PX * tx.scale * pop)));
+    drawText(ctx, tx.label, Math.round(tx.x), y);
+    ctx.restore();
+  }
+
   // 콤보 마일스톤("Great!" 등)/브레이크 peak 문구 - render()가 매 프레임 _advanceComboBanners로
   // 늙힌 로컬 상태만 읽는다(렌더 전용, gameState에 없음).
   _drawComboBanners() {
@@ -3430,6 +3689,7 @@ export class CanvasRenderer {
 
   // render()가 매 프레임 호출 - 마일스톤/브레이크 배너의 수명을 늙히고 끝나면 지운다.
   _advanceComboBanners(dtMs) {
+    if (this._comboPunchMs > 0) this._comboPunchMs = Math.max(0, this._comboPunchMs - dtMs);
     if (this._comboMilestone) {
       this._comboMilestone.elapsedMs += dtMs;
       if (this._comboMilestone.elapsedMs >= COMBO_CONFIG.milestoneDurationMs) this._comboMilestone = null;

@@ -258,6 +258,7 @@ export class BattleRenderer {
 
     this._rebirths = hud?.rebirths ?? 0; // 층 배지 옆 "환생 N" 자리(_computeLayout)
     const layout = this._computeLayout(rect);
+    this._area = rect; // 데미지 숫자 clamp 범위(전투 영역 전체)
     const towers = battleState.towers || [];
     this._dev = { layout, assets, now }; // devShoot용(마지막 프레임)
 
@@ -578,7 +579,7 @@ export class BattleRenderer {
     ctx.save();
     let px = Math.max(8, rect.height * 0.3);
     ctx.font = getFontString(px, true);
-    const w = ctx.measureText(word).width;
+    const w = textWidth(ctx, word);
     if (w > rect.width) ctx.font = getFontString((px = Math.max(7, (px * rect.width) / w)), true);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1430,6 +1431,7 @@ export class BattleRenderer {
     this._sortEnemies(order);
 
     this._atkFx.drawResidues(ctx, assets, now); // 바닥 잔상 - 몬스터 뒤, 바닥 위
+    this._monsterFx.tickWarm(assets); // 미리 만들기 한 단계
     this._monsterFx.drawDying(ctx, assets, now); // 죽어 가는 몸은 살아 있는 몬스터 뒤에
 
     for (const entry of order) {
@@ -1485,6 +1487,7 @@ export class BattleRenderer {
         const flip = facing === 'right'; // 원본이 오른쪽을 보면 왼쪽으로 걷는 적은 반전해야 함.
         // 겨울 눈가루 = 몸+눈가루를 구운 그림으로 바꿔 그린다(번쩍임·사망 디졸브도 같은 그림이라 같이 움직인다).
         const bodyImg = winterKind === 'dust' ? this._winter.dusted(frame.img) : frame.img;
+        this._monsterFx.warm(bodyImg, flip); // 번쩍·사망 그림을 첫 피격 전에 미리(monsterFx.tickWarm)
         // 성벽에 닿는 지점은 화면상 왼쪽(걸어오는 방향의 앞쪽) - 원본 이미지 좌우 폭이 아니라
         // 실제로 그려지는(투명 아닌) 앞쪽 가장자리가 벽면에 닿도록 중심을 뒤로 밀어준다.
         const frontTrim = (flip ? frame.rightTrim : frame.leftTrim) ?? 0;
@@ -1549,11 +1552,15 @@ export class BattleRenderer {
           if (!p) this._hitNumberPos.set(e, (p = { x: 0, y: 0 }));
           p.x = pos.x;
           p.y = pos.y - visualHeight;
+          p.maxHealth = enemy.maxHealth; // 큰 한 방 판정(죽어서 빠진 뒤에도 남게)
         }
       }
     }
 
     // 데미지 숫자: 피격마다 하나씩, "쏜 탑 색" 폰트로(README). 독 틱은 작은(1배) 보라 숫자.
+    // 큰 한 방(최대 HP x bigHitRatio 이상) = 배율 +bigHitExtraScale(정수, 지금 0 - 폰에서 너무 큼), 처음 120ms 위로 4px 튀었다 돌아온다.
+    const bigRatio = assets?.effectsConfig?.battleTime?.bigHitRatio ?? Infinity;
+    const bigExtra = assets?.effectsConfig?.battleTime?.bigHitExtraScale ?? 0;
     for (const e of events) {
       if (e.type !== 'enemyHit') continue;
       const p = this._hitNumberPos.get(e);
@@ -1561,7 +1568,9 @@ export class BattleRenderer {
       const t = clamp(e.elapsedMs / e.durationMs, 0, 1);
       const poison = e.source === 'poison';
       const tower = towers.find((t2) => t2.id === e.towerId);
-      this._drawFloatingNumber(ctx, p.x, p.y, `-${e.damage}`, t, '#ff6b6b', assets, e.spirit ? 'white' : e.buffed ? 'crit' : poison ? 'purple' : tower?.color ?? 'white', poison ? 1 : 2); // 정령 추가 사격 = 보통(흰) 폰트
+      const big = e.damage >= p.maxHealth * bigRatio;
+      const bounce = big && e.elapsedMs < 120 ? Math.round(4 * Math.sin((Math.PI * e.elapsedMs) / 120)) : 0;
+      this._drawFloatingNumber(ctx, p.x, p.y - bounce, `-${e.damage}`, t, '#ff6b6b', assets, e.spirit ? 'white' : e.buffed ? 'crit' : poison ? 'purple' : tower?.color ?? 'white', (poison ? 1 : 2) + (big ? bigExtra : 0), this._area); // 정령 추가 사격 = 보통(흰) 폰트
     }
   }
 
@@ -1667,23 +1676,28 @@ export class BattleRenderer {
   // 또는 성벽 피해(red)/기본(white), 북 버프 중 피해(crit 색, 크기는 평소 2배)에 쓴다. 진짜 치명타(3배)는 scale 3으로 - 지금 게임에 크리티컬
   // 판정 자체가 없어 호출되지 않는다 - 헬퍼만 준비해 둔다. 이미지가 없으면 기존 코드 텍스트로
   // 폴백한다.
-  _drawFloatingNumber(ctx, x, y, text, t, color, assets, variant = 'white', scale = 2) {
+  // area = 이 rect 안으로 x(좌우 여백 = 숫자 폭/2 + 2)와 윗변을 clamp(전투 영역 밖으로 안 잘리게).
+  _drawFloatingNumber(ctx, x, y, text, t, color, assets, variant = 'white', scale = 2, area = null) {
     const floatY = y - DAMAGE_FLOAT_PX * t;
     const fontMeta = assets?.uiFont;
     const fontState = getUiFont(assets, variant);
+    const fit = (cx, halfW) => (area ? Math.min(Math.max(cx, area.x + halfW + 2), area.x + area.width - halfW - 2) : cx);
 
     ctx.save();
     ctx.globalAlpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4; // 앞 60%는 또렷하게, 뒤 40%에서 사라진다
     if (fontMeta?.chars && uiReady(fontState)) {
       ctx.imageSmoothingEnabled = false;
       const k = scale;
-      drawDamage(ctx, fontState.img, fontMeta, text, x, Math.round(floatY - (fontMeta.cellH * k) / 2), k);
+      let w = 1;
+      for (const c of text) w += fontMeta.widths[c] - 1;
+      const top = Math.round(floatY - (fontMeta.cellH * k) / 2);
+      drawDamage(ctx, fontState.img, fontMeta, text, fit(x, (w * k) / 2), area ? Math.max(top, Math.round(area.y)) : top, k);
     } else {
       ctx.fillStyle = color;
       ctx.font = getFontString(12);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      drawText(ctx, text, x, floatY);
+      drawText(ctx, text, fit(x, textWidth(ctx, text) / 2), area ? Math.max(floatY, area.y + 6) : floatY);
     }
     ctx.restore();
   }

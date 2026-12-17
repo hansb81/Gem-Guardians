@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- itch 임베드 흉내(docs/itch.md): 다른 origin의 dist-itch를 450x800 iframe으로. tools/e2e_itch.mjs가 다른 포트로 띄운다.
+     직접 볼 때: npx vite build --mode itch 후 node tools/e2e_itch.mjs --serve -> 출력된 주소. ?src=로 게임 주소를 바꿀 수 있다. -->
+<html>
+<head><meta charset="UTF-8"><title>itch iframe test</title>
+<style>body{margin:0;background:#222;display:flex;justify-content:center;align-items:flex-start;padding-top:20px}iframe{border:0;background:#000}</style></head>
+<body>
+<iframe id="game" width="450" height="800" allow="autoplay; fullscreen *; gamepad; cross-origin-isolated" allowfullscreen></iframe>
+<script>
+  document.getElementById('game').src = new URLSearchParams(location.search).get('src') || 'http://127.0.0.1:8781/index.html';
+</script>
+</body>
+</html>

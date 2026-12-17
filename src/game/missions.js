@@ -3,7 +3,7 @@
 // BattleController 훅(층 시작·아이템 사용), main.js(석상 강화·경쟁 판·전투 시간). 출석·상점 무료는 grantedTx(att:·free:{오늘})로 판정.
 // 튜토리얼 다시 보기(practice)는 세지 않는다. 경쟁 모드는 센다(D-6). 날짜·주 = 서버 보정 시각(net.clockSkew) KST.
 import {
-  rollMissions, addProgress, markDone, isDone, chestReady, isoWeekOf, achStats, claimableAch, achRows, achChips, noDmgCounts, countCompWeek,
+  rollMissions, addProgress, markDone, isDone, chestReady, isoWeekOf, achStats, claimableAch, achRows, achChips, noDmgCounts, countCompWeek, claimLocal,
 } from '../core/missions/missions.js';
 import { kstDate, addDays, KST_OFFSET_MS } from '../core/kst.js';
 
@@ -11,7 +11,15 @@ const DAY_MS = 86400e3;
 const PLAY_COMMIT_SEC = 10; // 전투 시간은 10초마다 넣는다(매 프레임 저장 안 함)
 
 // env = { player(playerState), now() 서버 보정 ms, floorGold(), compOpen(), call(name, body), online(), practice(), metrics(n, dChest),
+//         local - 서버 없는 빌드(itch·스테이징, serverAvailableInBuild false): 상자·업적을 서버 대신 claimLocal로 기기에서 받는다,
 //         compLevel() 경쟁 석상 고정 Lv, onComplete({ kind:'mission', id, week } | { kind:'combo', comboKind }) - 전투 완료 띠(main.js) }
+// 서버 없는 빌드의 '이미 받음' = 세이브 기록(상자: 오늘·이번 주 dChest·wChest - 날짜·주가 바뀌면 sync가 내린다, 업적: ach.got).
+function localClaimed(m, txId, achGot) {
+  if (txId === `msn:d:${m.day}`) return !!m.dChest;
+  if (txId === `msn:w:${m.week}`) return !!m.wChest;
+  return txId.startsWith('ach:') && achGot.includes(txId.slice(4));
+}
+
 export function createMissions() {
   let cfg = null;
   let env = null;
@@ -193,7 +201,7 @@ export function createMissions() {
     // 결과 { ok, reason?, deltas:[], rejected:[] }. 오프라인 = { ok:false, reason:'offline' }.
     async claimServer(kind, ids = null) {
       if (busy) return { ok: false, reason: 'busy' };
-      if (!env.online()) return { ok: false, reason: 'offline' };
+      if (!env.local && !env.online()) return { ok: false, reason: 'offline' };
       api.sync();
       const m = P().missions;
       let key;
@@ -210,7 +218,8 @@ export function createMissions() {
       busy = true;
       let res;
       try {
-        res = await env.call('mission-claim', { kind, key });
+        res = env.local ? claimLocal(cfg, kind, key, { today: today(), bestFloor: api.stats().bestFloor, claimed: (tx) => localClaimed(m, tx, P().ach.got) })
+          : await env.call('mission-claim', { kind, key });
       } finally {
         busy = false;
         rev++;
@@ -224,7 +233,7 @@ export function createMissions() {
         if (r.ok) deltas.push(r.delta);
         if (r.ok || r.reason === 'duplicate') done.push(g.txId);
       }
-      if (done.length) env.call('claims-granted', { txIds: done });
+      if (done.length && !env.local) env.call('claims-granted', { txIds: done });
       // 이미 받음(already)도 받은 것으로 - 응답이 끊겨 못 받은 지급은 claims-pending이 다시 준다.
       const got = new Set([...(res.granted ?? []).map((g) => g.txId.replace(/^ach:/, '').replace(/^msn:[dw]:/, '')),
         ...(res.rejected ?? []).filter((r) => r.reason === 'already').map((r) => r.key)]);
@@ -261,7 +270,7 @@ export function createMissions() {
     view() {
       if (!cfg) return null;
       const now = env.now() + devOffset;
-      const online = !!env.online();
+      const online = !!(env.local || env.online()); // 서버 없는 빌드는 기기에서 받으니 '연결 필요' 없음
       const key = `${rev}|${online}|${busy}|${Math.floor(now / 1000)}|${P().gold}`;
       if (viewCache?.key === key) return viewCache.v;
       api.sync();

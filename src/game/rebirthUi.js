@@ -8,6 +8,7 @@ import { storage } from '../platform/storage.js';
 
 const OFF_KEY = 'rebirthOff'; // 마지막으로 받은 hello.flags.rebirthOff - 이 기기에만(클라우드 세이브 X)
 
+const LOCKED_MSG_MS = 2000; // 잠긴 입구 버튼을 눌렀을 때 안내 시간
 const WARM_STEP = 10; // 시작 골드 미리 계산 - 한 번에 10층(모바일에서도 한 조각이 한 프레임 안)
 const schedule = (f) => (globalThis.requestIdleCallback ? globalThis.requestIdleCallback(f, { timeout: 200 }) : setTimeout(f, 16));
 const dataOf = (c) => ({ balance: c.balance, enemies: c.enemies, obstacles: c.obstacles, floorsData: c.floorsData });
@@ -57,21 +58,34 @@ export function createRebirthUi({ getController, playerState, audio, haptics, on
       return ui.kind != null || ui.fxStart != null;
     },
 
-    // 입구 버튼: 스위치가 켜져 있고(원격 끄기 아님) 계정 bestFloor >= 해금 층일 때만.
+    // 입구 버튼: 스위치가 켜져 있고 원격 끄기가 아니면 보인다. 계정 bestFloor < 해금 층이면 잠긴 버튼(locked).
     visible() {
-      return playerState.rebirthOn && !ui.remoteOff && playerState.bestFloor >= playerState.rebirthConfig.unlockFloor;
+      return playerState.rebirthOn && !ui.remoteOff;
     },
+    locked() {
+      return playerState.bestFloor < playerState.rebirthConfig.unlockFloor;
+    },
+    lockedUntil: 0, // 잠긴 버튼을 누른 뒤 "N층에 오픈" 안내를 보일 때까지(performance.now ms)
 
-    // 정비 팝업 view.rebirth - 보이면 시작 골드 미리 계산도 건다.
-    prepView(calm) {
+    // 정비 팝업 view.rebirth - 보이면 시작 골드 미리 계산도 건다(잠겼으면 안 함). lockedMsg = 지금 보일 안내 | null.
+    prepView(calm, now = 0) {
       const c = getController();
       if (!c || !ui.visible()) return null;
+      if (ui.locked()) {
+        const lockedMsg = now < ui.lockedUntil ? t('rebirth.lockedMsg', { n: playerState.rebirthConfig.unlockFloor }) : null;
+        return { glow: false, calm, locked: true, lockedMsg };
+      }
       warm();
-      return { glow: c.rebirthBlock() == null, calm };
+      return { glow: c.rebirthBlock() == null, calm, locked: false, lockedMsg: null };
     },
 
-    open() {
+    open(now = 0) {
       if (!ui.visible()) return;
+      if (ui.locked()) {
+        audio.play('gem_swap_fail'); // 보관함 잠긴 칸과 같은 소리
+        ui.lockedUntil = now + LOCKED_MSG_MS;
+        return;
+      }
       const block = getController()?.rebirthBlock();
       audio.play('ui_click');
       ui.fromFloor1 = false;

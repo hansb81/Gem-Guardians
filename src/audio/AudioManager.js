@@ -254,8 +254,9 @@ export class AudioManager {
 
   // key: manifest.sounds의 키. step은 gem_pop 같은 다중 파일 소리의 연쇄 단계(1부터),
   // delayMs는 이펙트 지연(stepMs/hitMs/wisp 도착)과 소리를 맞추기 위한 재생 지연.
+  // rate = 재생 속도(음 높이 같이 바뀜, 기본 1).
   // 반환값: 실제로 재생을 시작했는지(minGapMs/maxInstances/음소거로 걸러지면 false).
-  play(key, { step = 1, delayMs = 0, volume = 1 } = {}) {
+  play(key, { step = 1, delayMs = 0, volume = 1, rate = 1 } = {}) {
     if (this.muted) return false;
     const cfg = this.manifest.sounds?.[key];
     if (!cfg) return false;
@@ -264,7 +265,7 @@ export class AudioManager {
     if (last != null && nowMs - last < (cfg.minGapMs ?? 0)) return false;
     if ((this._playing.get(key) ?? 0) >= (cfg.maxInstances ?? 1)) return false;
     this._lastPlayMs.set(key, nowMs);
-    this._start(key, cfg, step, delayMs, volume);
+    this._start(key, cfg, step, delayMs, volume, rate);
     return true;
   }
 
@@ -399,13 +400,14 @@ export class AudioManager {
     this.bgm.gain.value = this._holds.size ? 0 : this.bgmVolume;
   }
 
-  _start(key, cfg, step, delayMs, volume) {
+  _start(key, cfg, step, delayMs, volume, rate = 1) {
     const ctx = this._ctx;
     const file = pickFile(cfg.files, step);
     const buffer = file ? this._buffers.get(file) : null;
     if (!ctx || !buffer) return;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
+    src.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = (cfg.volume ?? 1) * clamp01(volume);
     src.connect(gain).connect(this.sfx);

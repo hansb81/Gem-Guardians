@@ -15,10 +15,10 @@ export const ja = {
     play: 'プレイ',
     inventory: '保管庫',
     prep: '祭壇',
-    ranking: 'ランキング',
+    ranking: 'ランキング', rankingAppOnly: 'ランキングはアプリ・Web版で見られます',
     icon: { attendance: 'ログボ', event: 'イベント', mail: 'プレゼント', settings: '設定', shop: 'ショップ', mine: '鉱山', missions: 'Missions' },
     mode: { title: 'モード選択', normal: '通常モード', competitive: '競争モード', locked: '20階到達で解放' },
-    settings: { title: '設定', sfx: '効果音', bgm: 'BGM', mute: 'ミュート', unmute: 'ミュート解除', help: 'ヘルプ', about: 'ゲーム情報', account: 'アカウント', hapticsOn: '振動: オン', hapticsOff: '振動: オフ', guardianFxOn: '演出: オン', guardianFxOff: '演出: オフ', language: '言語', rate: 'レビューを書く', notify: '通知', groupGame: 'ゲーム', groupInfo: '情報', webDataNote: 'ブラウザのデータを消すと進行も消えます' },
+    settings: { title: '設定', sfx: '効果音', bgm: 'BGM', mute: 'ミュート', unmute: 'ミュート解除', help: 'ヘルプ', about: 'ゲーム情報', account: 'アカウント', hapticsOn: '振動: オン', hapticsOff: '振動: オフ', guardianFxOn: '演出: オン', guardianFxOff: '演出: オフ', language: '言語', rate: 'レビューを書く', notify: '通知', groupGame: 'ゲーム', groupInfo: '情報', webDataNote: 'ブラウザのデータを消すと進行も消えます', itchDataNote: 'ブラウザのデータを消したり、Safari(iPhone・iPad)で\n遊ぶと進行が消えることがあります' },
     coupon: {
       title: 'クーポン入力', button: 'クーポン', hint: 'クーポンコードを入力してください', ok: '受け取る', busy: '確認中…', cancel: 'キャンセル',
       err: {
@@ -131,7 +131,7 @@ export const ja = {
       loaded: '他の端末の進行を読み込みました',
       line: 'クラウド保存 · {time}', pending: 'クラウド保存 · 保存待ち',
     },
-    attendance: { title: 'ログインボーナス' },
+    attendance: { title: 'ログインボーナス', body: 'サーバーに接続すると確認できます' },
     event: { title: 'イベント・お知らせ', notice: 'お知らせ', body: '新しいイベントを準備中です', ad: '広告', hint: 'バナーをタップすると詳細が見られます' },
     eventDetail: {
       title: 'イベント・お知らせ', reward: '報酬', period: '期間  {range} (日本時間)', once: 'アカウントごとに1回',
@@ -141,12 +141,14 @@ export const ja = {
         platform: 'このストアでは受け取れません', banned: '受け取れないアカウントです', error: 'しばらくしてからお試しください',
       },
     },
-    mail: { title: 'プレゼントボックス' },
+    mail: { title: 'プレゼントボックス', body: 'サーバーに接続すると確認できます' },
     story: { title: 'ストーリー', replay: 'ストーリーをもう一度見る', opening: 'オープニング', ending: 'エンディング', floor: '{floor}階 · {name}' },
     help: {
       title: "ヘルプ",
       prev: "前へ",
       next: "次へ",
+      itemGuide: 'ガイドをもう一度',
+      itemGuideSet: '次の戦闘でアイテムの使い方をもう一度案内します',
       pages: [
         { title: "ゲーム紹介", body: [
           "Gem Guardiansはマッチ3パズルとディフェンスが合わさったゲームです。",
@@ -243,6 +245,12 @@ export const ja = {
           "城壁・時間アイテム: 修理ハンマー、砂時計、結界の巻物、怒りの太鼓。",
           "次の階の予約: ライン強化・ボム強化と黄金のコインは階の開始時に使われます。不死鳥の羽根は城壁が崩れた時に一度復活させます。敗北画面で使うこともできます。",
         ] },
+        { title: "アイテムの使い方", action: "itemPractice", body: [
+          "ハンマー：ジェム1個か妨害1マスを壊します。",
+          "鎌：横1列を消します。照準中にもう一度鎌を押すと縦の列になります。",
+          "修理ハンマー：城壁のHPを回復します。城壁が危ないときに使いましょう。",
+          "アイテム枠を長押しすると、使わずに説明だけ見られます。",
+        ] },
         { title: "成長と通貨", body: [
           "ゴールド: 敵を倒し、階をクリアすると手に入ります。初クリアの階は報酬が多くもらえます。",
           "守護者の強化: 戦闘中に守護者をタップするか、守護の祭壇でゴールドを使いレベルを上げます。レベルが上がるたびに攻撃力が上がります。",
@@ -267,6 +275,16 @@ export const ja = {
           "同じ週は全員が同じボードと同じウェーブで競います。復活と広告コンティニューはありません。",
           "スコア = 到達ウェーブ x 1000 + 撃破点 + ウェーブを越えた時の残り城壁ボーナス。今週の最高記録がランキングに載ります。",
           "1日3回挑戦でき、深夜0時(日本時間)に回復します。始めると1回使い、途中でやめるとその時点のスコアが記録されます。ランキングは毎週月曜0時(日本時間)にリセットされます。",
+        ] },
+        // 転生の数値は config/rebirth.json と同じ - 変えたら一緒に直す(tests/guide.test.js で検算).
+        { title: "転生", feature: "rebirth", body: [
+          "1回のプレイで500階以上に到達すると転生できます。村の守護の祭壇 > 守護者タブの上にある[転生]ボタンを長押しします。戦闘中はできません。",
+          "転生するとゴールド、守護者レベル、ジェムスキルレベルが最初に戻ります。ダイヤ、アイテム、精霊、精霊石、実績、最高到達階の記録はそのまま残ります。",
+          "代わりに転生石がもらえます。深く進むほど速く増えます（500階で10個、700階で70個、999階で219個）。今回のプレイで最高記録を超えられなかった場合は30%だけです。",
+          "次のプレイは1階からではなく、最高階より約70階下から始まり、そこまでのゴールドを先にもらえます。1階から始めることもできます。",
+          "転生石で永続特性5種類を強化します。守護の誓い（攻撃力×1.1ずつ、上限なし）、黄金の記憶（ゴールド）、帰還の道（登り直す階を減らす）、城壁の祝福（城壁HP）、精霊の共鳴（精霊効果）。",
+          "特性は転生しても消えません。競争モードには適用されず、ランキングには歴代最高階がそのまま載ります。",
+          "2回目以降の転生は、今回のプレイで前回の記録の階まで到達する必要があります。",
         ] },
         { title: "ミッションと実績", body: [
           "メインメニュー左のミッションボタンを押すと、デイリー・ウィークリー・実績のタブが出ます。",
@@ -350,6 +368,7 @@ export const ja = {
     flag: { slot4: '4番目の枠を解放', adFree: '広告なしで無料アイテム' },
   },
   combo: {
+    cascade: '{n}連鎖!',
     tier: {
       good: 'Good!',
       great: 'Great!',
@@ -364,6 +383,7 @@ export const ja = {
     color: { red: '業火', blue: '氷結', yellow: '雷鳴', green: '茨', purple: '呪い' },
   },
   battle: {
+    bossIntro: '☠ ボス出現',
     floor: '{floor}階',
     immune: '免疫',
   },
@@ -394,7 +414,7 @@ export const ja = {
       adContinue: '広告を見て続ける',
       freeContinue: '無料で続ける',
       adLoading: '読み込み中…',
-      exit: '退出',
+      exit: '村へ',
       next: '次の階',
       revive: '復活',
     },
@@ -554,6 +574,7 @@ export const ja = {
     loseDesc: 'スコア{score}',
     resultButton: '結果を見る',
     giveUp: 'あきらめて退出',
+    aimNoSlow: '競争モードでは照準中も時間が止まりません',
     resultTitle: '競争モード結果',
     resultScore: 'スコア{score}',
     resultWave: 'ウェーブ{wave}到達',
@@ -697,6 +718,70 @@ export const ja = {
       ['黒い欠片は倒れません。呪いが階を作り直しています。', '預言者よ、どこまで深く耐えられますか？'],
     ],
   },
+  // TODO(ja): 가이드 문구 번역 - 지금은 en 복사(일본어 숨김 중, docs/guide.md).
+  guide: {
+    itemPractice: {
+      intro: { title: 'アイテム', body: 'ピンチのときに使うアイテムです。使ってみましょう！' },
+      slotHammer: { title: 'ハンマー', body: 'ハンマーを押してみて。' },
+      slotScythe: { title: '鎌', body: '鎌を押してみて。' },
+      cell: { title: '使ってみよう', body: '光っているところを押してね！' },
+      doneHammer: { title: 'よくできました！', body: 'ハンマーはジェム1個か妨害1マスを壊します。' },
+      doneScythe: { title: 'よくできました！', body: '鎌は1列を消します。照準中にもう一度押すと縦になります。' },
+      scythe: { title: '鎌', body: '鎌は1列を消します。照準中にもう一度押すと縦になります。' },
+      repair: { title: '修理ハンマー', body: '城壁が危ないときは修理！' },
+      hintRepair: '城壁が危ない！修理！',
+      hintHammer: '妨害はハンマーで壊そう',
+    },
+    menuTour: {
+      welcome: { title: 'Seal Spirit', body: "This is the guardians' village. Let me show you the important spots." },
+      currency: { title: 'Currency', body: 'Gold upgrades guardians. Diamonds are spent in the shop.' },
+      daily: { title: 'Daily Rewards', body: 'Attendance, events, mail and missions live here. A red dot means a reward is waiting!' },
+      settings: { title: 'Settings & Shop', body: 'Settings has sound, language, account and Help. Items and packs are in the shop.' },
+      altar: { title: 'Guardian Altar', body: 'The Guardian Altar: level up guardians and equip spirits here.' },
+      chest: { title: 'Vault', body: 'The Vault: check your items and equip them to battle slots.' },
+      ranking: { title: 'Ranking', body: 'Rankings: see who has gone the deepest.' },
+      play: { title: "Let's Go!", body: 'Ready? Tap Play to start your first battle.' },
+      normal: { title: 'Normal Mode', body: 'Start with Normal mode. Competitive mode opens at floor 20.' },
+      normalLocal: { title: 'Normal Mode', body: 'Start with Normal mode.' },
+    },
+    // Clear-popup choice buttons (docs/guide.md ch.4-5)
+    goVillage: 'Go to village',
+    later: 'Later',
+    keepClimbing: 'Keep climbing',
+    comp: {
+      unlocked: { title: 'Competitive Unlocked!', body: 'Everyone plays under the same rules for weekly rewards. Enter it from the village.' },
+      play: { title: 'Competitive Mode', body: 'Tap Play.' },
+      rules: { title: 'Rules', body: 'Guardians are fixed at Lv20 and skills at Lv1, with only 2 hammers and 1 scythe. Survive endless waves as long as you can.' },
+      tries: { title: 'Tries', body: '3 tries a day. Your best run this week goes on the ranking (tap the crystal in the village).' },
+      go: { title: 'Go!', body: 'Want to try a run now?' },
+      closed: { title: 'Competitive Mode', body: "You can't start a run right now: {hint}" },
+    },
+    rebirth: {
+      ready: { title: 'You Can Rebirth!', body: 'Gold and guardian levels reset, but Rebirth Stones make you permanently stronger. Going deeper gives more stones, so no rush. Do it at the Altar in the village.' },
+      altar: { title: 'Guardian Altar', body: 'Tap the Altar.' },
+      button: { title: 'Rebirth Button', body: 'Tap the glowing Rebirth button.' },
+      stones: { title: 'Rebirth Stones', body: "Stones you'd get now, and how many more a few floors deeper would give." },
+      reset: { title: 'Reset / Kept', body: 'Only gold, guardian levels and skill levels reset. Diamonds, items and spirits stay.' },
+      next: { title: 'Fresh Start', body: 'You restart near your record, with gold up front, not from floor 1.' },
+      hold: { title: 'Your Call', body: 'Hold to Rebirth. Want to climb more? Cancel is fine.' },
+    },
+    rebirthPerks: {
+      button: { title: 'Permanent Perks', body: 'Tap Rebirth Perks to buy perks.' },
+      stones: { title: 'Rebirth Stones', body: "Spend Rebirth Stones on permanent perks. They're never lost." },
+      oath: { title: "Guardian's Oath", body: "Guardian's Oath gives x1.1 attack per level with no cap. Start here!" },
+    },
+    growth: {
+      cleared: { title: 'Floor 1 Cleared!', body: 'Floor 1 cleared! But enemies get tougher on every floor.' },
+      levels: { title: 'Guardian Levels', body: "Each level makes a guardian hit harder. Puzzle skill alone won't take you deep." },
+      upgrade: { title: 'Try an Upgrade', body: 'Spend the gold you just earned. Tap Upgrade!' },
+      stronger: { title: 'Stronger!', body: 'See the attack go up? Guardians change looks at Lv20, 35 and 50.' },
+      all: { title: 'Upgrade All', body: 'Upgrade All spreads your gold evenly over all five.' },
+      spiritTab: { title: 'Spirits', body: 'Now tap the Spirits tab.' },
+      spirits: { title: 'Spirits', body: 'Spirits help your guardians. Beat a boss for the first time every 10 floors to get one. Equip and level them for bigger effects. Same color as the guardian = 1.25x!' },
+      spiritLocked: { title: 'Spirits', body: 'Beat the floor 10 boss for the first time to open Spirits. Spirits help your guardians.' },
+      next: { title: 'Keep Going', body: 'Stuck? You can also upgrade from the defeat screen or the Altar. On to the next floor!' },
+    },
+  },
   tutorial: {
     speaker: '封印の精霊',
     greet: { title: '封印の精霊', body: '預言者よ、目覚めたのですね。ジェムの守護者と共に城壁を守ってください。' },
@@ -746,6 +831,7 @@ export const ja = {
   // TODO(ja): 환생 문구 번역 전 - ko를 임시로 넣음(docs/rebirth.md 9장).
   rebirth: {
     btn: '환생',
+    lockedMsg: '{n}층에 오픈됩니다', // 해금 층 전 입구 버튼을 눌렀을 때
     title: '환생',
     perksTitle: '환생 특성',
     get: '받을 환생석',
