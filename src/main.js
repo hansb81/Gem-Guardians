@@ -32,7 +32,7 @@ import { cycleFilter, resetFilter, dragList, scrollList } from './render/ui/spir
 import { Tutorial, shouldStartTutorial, completeTutorial } from './tutorial/tutorial.js';
 import { Guide } from './tutorial/guide.js';
 import { HUD_CONFIG } from './config/hud.js';
-import { menuTourDue, growthDue, compDue, rebirthDue, rebirthPerksDue, pendingVillageGuide, compBadge, altarBadge, prepTabAfterGuide } from './game/guideTriggers.js';
+import { menuTourDue, growthDue, compDue, rebirthDue, rebirthPerksDue, pendingVillageGuide, compBadge, altarBadge, prepTabAfterGuide, itemPracticeDue, practiceItemOf, practiceCell, hintRepairDue, hintHammerDue } from './game/guideTriggers.js';
 import { rebirthGuideRect } from './render/ui/rebirthPopup.js';
 import { rebirthBlock } from './core/rebirth/rebirth.js';
 import { resolveFloorSpawns } from './core/balance/floorGen.js';
@@ -61,6 +61,7 @@ import { appUpdate, RECHECK_MS } from './game/appUpdate.js';
 import { seasonAt } from './ranking/season.js';
 import { GAME_INFO } from './config/gameInfo.js';
 import { LANE_JITTER } from './render/battleRenderer.js';
+import { BattleTime } from './game/battleTime.js';
 import { GLOW } from './render/guardianFx.js';
 import { StoryDialog } from './render/storyDialog.js';
 import { bossStoryId, clearStoryId, storyPages, storyRows } from './core/story.js';
@@ -392,6 +393,7 @@ let shownClearReward = null;
 // 아이템 조준(docs/items.md 0장) - { slot, id, hover, first, down } | null. 조준 중엔 전투만
 // targetingBattleTimeScale배속, 스왑 입력은 막는다. itemUi는 렌더에 넘기는 표시용 묶음(매 프레임 같은 객체 재사용).
 let aim = null;
+let compAimToastRun = null; // 경쟁 판 "조준 중에도 시간이 흘러요" 토스트를 띄운 판(controller.comp)
 const itemUi = { items: null, config: null, equipped: null, counts: null, aim: null, preFloor: null, canRevive: false, adContinue: null, adBusy: false, adFailUntil: 0, goldMul: 1, inventory: null, bestFloor: 1, invSel: null, hasShop: false };
 // 하단 바·패배 팝업·인벤토리 탭이 보는 장착/개수/예약 - inventory가 바뀔 때만 다시 읽는다(onChange).
 function refreshInventoryUi() {
@@ -405,6 +407,7 @@ refreshInventoryUi();
 playerState.inventory.onChange(refreshInventoryUi);
 let sliderDrag = null; // 일시정지 팝업의 볼륨 슬라이더를 끌고 있는 중 - { channel, rect } | null. // 강화 버튼 꾹 누름 연속 강화 상태 - { index, nextMs, intervalMs } | null.
 let timeScale = 1; // ?dev=1 2배속 토글용.
+const battleTime = new BattleTime();
 // 에셋 로드 전엔 그리지 않는다 - CanvasRenderer.assets===null일 때의 색/도형 fallback이
 // 로딩 인디케이터(작은 텍스트 알약) 뒤로 그대로 보여서 "더미 이미지"처럼 보이는 걸 막는다.
 let assetsReady = false;
@@ -557,7 +560,76 @@ const GUIDE_CONDS = {
   compClosed: () => !compStatus().open,
   compOpen: () => compStatus().open,
   villagePrepOpen: () => prep?.context === 'village',
+  practiceHammer: () => practice?.id === 'hammer',
+  practiceScythe: () => practice?.id === 'scythe_h',
+  noScytheTip: () => practice?.id === 'scythe_h' || !playerState.inventory.hotbar().includes('scythe_h'),
+  noRepair: () => !playerState.inventory.hotbar().includes('repair'),
 };
+
+// 아이템 연습 가이드(itemPractice, docs/playtest-2026-12.md C-1) - { id, slot, cell, before(시작 때 개수) }. 가이드가 끝나면 null.
+let practice = null;
+let practiceCheckedBs = null; // 층마다(새 battleState) 시작 직후 한 번만 조건을 본다
+// battle 가이드(config/guide.json battle) 중 = 전투 멈춤, 스왑 막음.
+const battleGuide = () => !!guide && !!guideCfg?.guides[guide.id]?.battle;
+
+function startItemPractice() {
+  const id = practiceItemOf(playerState.inventory);
+  practice = { id, slot: playerState.inventory.hotbar().indexOf(id), cell: practiceCell(gameState.board), before: playerState.inventory.count(id) };
+  startGuide('itemPractice');
+}
+
+// 끝·건너뛰기: 연습으로 쓴 1개와 쿨다운·층당 횟수를 돌려준다. 도움말 다시 보기 표시도 지운다.
+function finishItemPractice() {
+  const { id, before } = practice;
+  if (playerState.inventory.count(id) < before) {
+    playerState.inventory.grant({ items: { [id]: 1 } }, { src: 'guideRefund' });
+    controller?.items.forgetUse(id);
+  }
+  if (playerState.guide.replay === 'itemPractice') delete playerState.guide.replay;
+  practice = null;
+}
+
+// 상황 힌트(각 1번, 멈추지 않음) - 성벽 첫 50% 미만 = 수리, 방해물 첫 등장 = 망치. 핫바에 있고 안 써 본 아이템만.
+function checkItemHints(now) {
+  const g = playerState.guide;
+  const bs = controller?.battleState;
+  if (!g || !bs) return;
+  const show = (seenId, itemId) => {
+    g.seen.push(seenId);
+    playerState.save();
+    renderer.itemBar.hint(playerState.inventory.hotbar().indexOf(itemId), t(`guide.itemPractice.${seenId}`), now);
+  };
+  if (!g.seen.includes('hintRepair') && hintRepairDue(playerState, controller, bs.wallHealth / bs.wallMaxHealth)) show('hintRepair', 'repair');
+  else if (!g.seen.includes('hintHammer') && hintHammerDue(playerState, controller, gameState.board.occupants.some((o) => o != null))) show('hintHammer', 'hammer');
+}
+
+// 하단 슬롯 누름 - 손을 뗄 때 400ms 미만이면 사용(지금처럼), 넘으면 설명만(itemBar.holdSlot, 뗄 때 닫힘).
+const SLOT_HOLD_MS = 400;
+let slotPress = null; // { slot, at, held }
+function slotPressUp() {
+  const p = slotPress;
+  slotPress = null;
+  renderer.itemBar.holdSlot = null;
+  if (p && !p.held && controller?.items && !isBlocked()) tapItemSlot(p.slot);
+}
+
+// 전투 화면 가이드 대상: itemBar, practiceSlot / slotScythe / slotRepair(하단 칸), practiceCell(망치 = 칸, 낫 = 그 가로줄).
+function battleGuideRect(name) {
+  const L = renderer.lastLayout;
+  if (!L) return null;
+  if (name === 'itemBar') return renderer.getUiRect('itemBar');
+  const slots = L.itemSlots ?? [];
+  if (name === 'practiceSlot') return practice ? slots[practice.slot] ?? null : null;
+  if (name === 'slotScythe' || name === 'slotRepair') return slots[playerState.inventory.hotbar().indexOf(name === 'slotScythe' ? 'scythe_h' : 'repair')] ?? null;
+  if (name === 'practiceCell' && practice?.cell) {
+    const b = L.board;
+    const { row, col } = practice.cell;
+    return practice.id === 'scythe_h'
+      ? { x: b.x, y: b.y + row * b.cellSize, width: b.cellSize * gameState.board.cols, height: b.cellSize }
+      : { x: b.x + col * b.cellSize, y: b.y + row * b.cellSize, width: b.cellSize, height: b.cellSize };
+  }
+  return null;
+}
 
 // from = 시작 스텝 id(미뤄 둔 가이드의 마을 파트).
 function startGuide(id, from = null) {
@@ -578,6 +650,7 @@ function settleGuide() {
   if (!guide?.finished) return;
   const { id, result } = guide;
   const g = playerState.guide;
+  if (id === 'itemPractice' && practice) finishItemPractice();
   g.pending = g.pending.filter((x) => x !== id);
   if (result === 'later') g.pending.push(id);
   else if (!g.seen.includes(id)) g.seen.push(id);
@@ -606,11 +679,13 @@ function markGuideSeen(id) {
 function guideRect(name) {
   if (name.startsWith('prep')) return prep ? prepGuideRect(renderer.prepLayout, name) : null;
   if (name.startsWith('rb')) return rebirthUi.kind ? rebirthGuideRect(rebirthUi.layout, name) : null;
+  if (scene === 'game') return battleGuideRect(name);
   return scene === 'menu' ? mainMenuScreen.getGuideRect(name) : null;
 }
 
-// 클리어 팝업 choice [마을로 가기](docs/guide.md 4-1·5-1): [다음 층]과 같은 진행 뒤 마을로. 도착하면 startExitToMenu가 menuArrived.
-function guideGoVillage() {
+// 층 클리어 정비 팝업 [마을로]·가이드 choice [마을로 가기](docs/guide.md 4-1·5-1): [다음 층]과 같은 진행 뒤 마을로(다음 판은 n+1층). 도착하면 startExitToMenu가 menuArrived.
+function goVillageAfterClear() {
+  if (fade) return; // 두 번 눌러 층이 두 번 오르지 않게
   upgradeHold = null;
   controller?.advanceFloor();
   CloudSave.flush('floor');
@@ -618,18 +693,20 @@ function guideGoVillage() {
 }
 
 // 가이드 중 탭(마을·정비 팝업): 건너뛰기 > choice 버튼 > guide.tapAt(구멍 안이면 원래 입력으로 넘김).
-function handleGuidePointerDown(x, y) {
+// onPass = 구멍 안 탭을 넘길 곳(없으면 정비 팝업·마을). 전투 가이드는 원래 전투 입력으로 이어 간다.
+function handleGuidePointerDown(x, y, onPass = null) {
   const ui = renderer.guide.layout;
   if (pressButton(x, y, ui.skip)) guide.skip();
   else {
     const i = ui.choices?.findIndex((r) => pressButton(x, y, r)) ?? -1;
     if (i >= 0) {
-      if (guide.choose(i) === 'next' && prep?.context === 'floorClear') guideGoVillage();
+      if (guide.choose(i) === 'next' && prep?.context === 'floorClear') goVillageAfterClear();
     } else {
       const s = guide.step;
       const inHole = [].concat(s?.target ?? []).some((name) => { const r = guideRect(name); return r && pointInRect(x, y, r); });
       if (guide.tapAt(inHole, s?.textKey ? t(`guide.${s.textKey}.body`, guide.vars).length : 0) === 'pass') {
-        if (prep) handlePrepPointerDown(x, y);
+        if (onPass) onPass();
+        else if (prep) handlePrepPointerDown(x, y);
         else if (scene === 'menu') menuAction(mainMenuScreen.handlePointerDown(x, y));
       }
     }
@@ -1450,6 +1527,11 @@ function tapItemSlot(slot) {
   const confirm = cfg.kind === 'battle' || cfg.target === 'none';
   aim = { slot, id, hover: null, first: null, down: false, confirm, axis: cfg.target === 'line' ? 'row' : null };
   audio.play('ui_click');
+  if (practice?.id === id) guideEvent('itemAim');
+  if (controller.comp && compAimToastRun !== controller.comp) {
+    compAimToastRun = controller.comp; // 판마다 첫 조준 1번
+    renderer.itemBar.toast(t('comp.aimNoSlow'), now);
+  }
 }
 
 function toggleAimAxis() {
@@ -1503,6 +1585,7 @@ function aimPointerUp() {
     aim = null;
     audio.play(cfg.target === 'pair' ? 'gem_swap' : 'ui_click');
     if (!result.pending) playItemFx(id, target);
+    if (practice?.id === id) guideEvent('itemUsed');
     return;
   }
   const { rows, cols } = gameState.board;
@@ -1565,6 +1648,7 @@ function handlePrepPointerDown(x, y) {
     case 'action':
       audio.play('ui_click');
       upgradeHold = null;
+      if (hit.action === 'village' && prep.context === 'floorClear') return goVillageAfterClear(); // 팝업은 페이드 끝에 startExitToMenu가 닫는다
       prep = null;
       if (hit.action === 'next') {
         keepBoardOnFloorChange = true;
@@ -1744,6 +1828,11 @@ function processInventoryHold(nowMs) {
 // 마을 메뉴 입력 결과(mainMenuScreen.handlePointerDown) -> 동작. 가이드가 통과시킨 탭도 여기로(이벤트도 여기서 보낸다).
 function menuAction(action) {
   if (action === 'replayTutorial') startTutorialPractice();
+  else if (action === 'replayItemPractice' && playerState.guide) {
+    playerState.guide.replay = 'itemPractice';
+    playerState.save();
+    mainMenuScreen.showToast(t('menu.help.itemGuideSet'));
+  }
   else if (action?.startsWith('story:')) replayStory(action.slice(6));
   else if (action === 'startNormalGame') {
     startNormalGame();
@@ -1853,6 +1942,13 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
 
+  // 전투 가이드(아이템 연습): 건너뛰기·정보 탭은 가이드가, 구멍 안 탭만 아래 전투 입력(슬롯·조준)으로.
+  if (battleGuide() && !paused) {
+    let pass = false;
+    handleGuidePointerDown(x, y, () => (pass = true));
+    if (!pass) return;
+  }
+
   const popup = renderer.lastLayout?.popup;
   if (popup?.audio && handleAudioSettingsPointerDown(popup.audio, x, y)) return;
   if (popup) {
@@ -1895,7 +1991,7 @@ canvas.addEventListener('pointerdown', (e) => {
     const slots = renderer.lastLayout?.itemSlots ?? [];
     for (let i = 0; i < slots.length; i++) {
       if (pointInRect(x, y, slots[i])) {
-        tapItemSlot(i);
+        slotPress = { slot: i, at: performance.now(), held: false }; // 사용은 손을 뗄 때(slotPressUp)
         return;
       }
     }
@@ -1986,6 +2082,7 @@ window.addEventListener('pointerup', (e) => {
   }
   spiritDrag = null;
   if (aim?.down) aimPointerUp();
+  if (slotPress) slotPressUp();
   upgradeHold = null;
   rebirthUi.pointerUp();
   sliderDrag = null;
@@ -2348,11 +2445,12 @@ new PointerInput(canvas, {
   canInteract: (row, col) =>
     !isBlocked() &&
     !aim && // 조준 중엔 스왑 입력을 막는다(보드 탭은 조준이 받는다).
+    !battleGuide() &&
     (!tutorialRunning() || tutorial.guideSwap != null) && // 튜토리얼은 레슨 스왑 단계에서만.
     gameState.board.isCellStable(row, col),
   onSelect: () => audio.play('gem_select'),
   onSwap: (r1, c1, r2, c2) => {
-    if (isBlocked() || aim) return;
+    if (isBlocked() || aim || battleGuide()) return;
     if (tutorialRunning()) {
       // 안내한 두 칸만 - 아니면 tutorial이 손가락 강조(tutorialHintPulse)만 낸다.
       if (tutorial.swap(r1, c1, r2, c2)) audio.play('gem_swap');
@@ -2772,8 +2870,11 @@ function loop(now) {
   renderer.missionBand.hold = story.active; // 보스 대사 중엔 띠 대기
   if (!paused && reviewHold == null && prep == null && controller && !tutorial?.popup && !story.active) {
     battleBridge.update(gameState);
-    // 조준 중엔 전투만 느리게(퍼즐은 정상 속도로 연쇄 마무리).
-    controller.update(aim ? dt * controller.itemsConfig.targetingBattleTimeScale : dt);
+    // 조준 중엔 전투만 느리게(퍼즐은 정상 속도로 연쇄 마무리). battleTime = 처치 히트스톱·마지막 처치·보스 등장(경쟁 모드는 1).
+    const battleScale = battleTime.step(rawDtMs);
+    controller.update(battleGuide() ? 0 : controller.battleDt(dt, !!aim) * battleScale); // 아이템 연습 중엔 전투 멈춤
+    const btCfg = renderer.assets?.effectsConfig?.battleTime;
+    if (btCfg && battleTime.observe(controller.battleState, btCfg, { calm: storyCalm(), comp: !!controller.comp })) renderer.showBossBanner();
     missions.watchPuzzle(gameState); // 특수 잼·조합·연쇄
     missions.watchBattle(controller.battleState); // 처치·특수 기술
   }
@@ -2782,6 +2883,11 @@ function loop(now) {
   // 힌트(입력이 일정 시간 없으면 가능한 수 한 칸을 보여줌)는 이제 GameState가 직접 관리한다
   // (trySwap이 유휴 타이머를 리셋하고, update()가 idleMs를 넘기면 hintCell을 채운다) -
   // main.js는 더 이상 중복 추적하지 않고 그대로 넘겨준다(docs/plan.md §16/§19).
+  renderer.battleTime = battleTime;
+  if (slotPress && !slotPress.held && now - slotPress.at >= SLOT_HOLD_MS) {
+    slotPress.held = true;
+    renderer.itemBar.holdSlot = slotPress.slot; // 빈 칸이면 그리기가 건너뛴다
+  }
   if (assetsReady) {
     renderer.render(
       gameState,
@@ -2806,10 +2912,19 @@ function loop(now) {
     } else if (!guide && guideCfg && prep && compDue(playerState, controller, prep, compStatus().unlocked, clearBusy)) startGuide('comp');
     else if (!guide && guideCfg && prep && playerState.rebirthOn &&
       rebirthDue(playerState, controller, prep, { visible: rebirthUi.visible(), ready: rebirthBlock(playerState.rebirthConfig, playerState.rebirth) == null }, clearBusy)) startGuide('rebirth');
-    else if (guide && !prep && guide.step?.type !== 'wait') {
+    else if (guide && !prep && guide.step?.type !== 'wait' && !battleGuide()) {
       guide.skip();
       settleGuide();
     }
+    // 아이템 연습(2층 첫 진입 / 다시 보기) - 새 층마다 처음으로 한가한 프레임에 한 번 본다.
+    const bsNow = controller?.battleState;
+    // 소환 연출(석상 떨어짐) 중엔 아이템 입력이 막힌다 - 가이드가 전투를 멈추면 소환이 안 끝나니 끝난 뒤에 시작.
+    const battleFree = bsNow?.status === 'active' && !bsNow.summon.active && !clearBusy && !prep && !tutorialRunning() && !mainMenuScreen.popup && !tutorial?.popup;
+    if (bsNow && bsNow !== practiceCheckedBs && battleFree && !guide && guideCfg) {
+      practiceCheckedBs = bsNow;
+      if (itemPracticeDue(playerState, controller)) startItemPractice();
+    }
+    if (battleFree && !guide) checkItemHints(now);
     if (guide && !paused) {
       guide.update(rawDtMs);
       renderer.drawGuide(guide, guideRect, renderer.lastLayout?.pauseButton, now);

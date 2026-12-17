@@ -126,8 +126,11 @@ export function layoutPrepPopup(screenW, screenH, context, tab, rebirth = false)
   out.content = rect(ix + 10, bodyY + 10, iw - 20, out.body.height - 20);
 
   out.actions = [];
-  if (context === 'floorClear') out.actions.push({ kind: 'next', rect: rect(ix, actionY, iw, ACTION_H) });
-  else if (context === 'defeat') {
+  if (context === 'floorClear') {
+    const vw = Math.round((iw - 8) / 3); // [마을로] 1/3, [{n+1}층으로] 나머지
+    out.actions.push({ kind: 'village', rect: rect(ix, actionY, vw, ACTION_H) });
+    out.actions.push({ kind: 'next', rect: rect(ix + vw + 8, actionY, iw - vw - 8, ACTION_H) });
+  } else if (context === 'defeat') {
     const hw = (iw - 8) / 2;
     out.actions.push({ kind: 'village', rect: rect(ix, actionY, hw, ACTION_H) });
     out.actions.push({ kind: 'retry', rect: rect(ix + hw + 8, actionY, hw, ACTION_H) });

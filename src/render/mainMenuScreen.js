@@ -210,6 +210,7 @@ const HELP = {
   next: [320, 690, 130, 46],
   replay: [30, 750, 205, 46],
   story: [245, 750, 205, 46], // 이야기 다시 보기(docs/story.md) - 본 것이 없으면 흐리게
+  pageAction: [30, 630, 420, 46], // 쪽 action(예: itemPractice = 아이템 가이드 다시 보기) - 그 쪽에만
 };
 
 // 게임 정보 팝업(카드 왼쪽 위 기준, 카드 480x820). 본문은 locale menu.about.body 한 쪽을 위아래로 스크롤한다.
@@ -2018,6 +2019,7 @@ export class MainMenuScreen {
     this._text(ctx, `${this._helpPage + 1} / ${pages.length}`, cx + cw / 2, cy + HELP.prev[1] + HELP.prev[3] / 2, { size: 15, align: 'center' });
     this._helpButton(ctx, card, 'tutorialReplay', HELP.replay, t('tutorial.replay'), true);
     this._helpButton(ctx, card, 'storyReplay', HELP.story, t('menu.story.replay'), this._storyButtons().length > 0);
+    if (page.action === 'itemPractice') this._helpButton(ctx, card, 'itemGuide', HELP.pageAction, t('menu.help.itemGuide'), true);
   }
 
   _drawAboutPopup(ctx, card) {
@@ -2336,6 +2338,10 @@ export class MainMenuScreen {
       if (pressButton(x, y, hit(HELP.replay))) {
         this.popup = null;
         return 'replayTutorial'; // main.js가 바로 튜토리얼 연습 전투로 들어간다(세이브 안 건드림).
+      }
+      if (this._helpPages()[this._helpPage]?.action === 'itemPractice' && pressButton(x, y, hit(HELP.pageAction))) {
+        this._pressed = 'itemGuide';
+        return 'replayItemPractice'; // main.js: 다음 전투 시작 때 아이템 가이드(guide.replay)
       }
     }
 

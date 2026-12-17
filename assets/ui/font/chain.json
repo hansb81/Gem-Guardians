@@ -1,0 +1,117 @@
+{
+  "_doc": "연쇄 글자 이미지 폰트. 숫자 스트립 chain_{tier}.png(셀 cellW x cellH, 글자 폭 widths) + 단어 이미지 chain_word_{lang}_{tier}.png. 숫자와 단어를 이어 그리고 사이 간격 gap(-1 = 외곽선 겹침). tier: 1=2연쇄 은, 2=3연쇄 금, 3=4연쇄 이상 불꽃. 그리기 배율 정수(권장 2, 화면이 크면 3).",
+  "digits": "0123456789",
+  "tiers": {
+    "1": {
+      "file": "font/chain_1.png",
+      "cellW": 10,
+      "cellH": 14,
+      "widths": {
+        "0": 10,
+        "1": 6,
+        "2": 10,
+        "3": 10,
+        "4": 10,
+        "5": 10,
+        "6": 10,
+        "7": 10,
+        "8": 10,
+        "9": 10
+      }
+    },
+    "2": {
+      "file": "font/chain_2.png",
+      "cellW": 10,
+      "cellH": 14,
+      "widths": {
+        "0": 10,
+        "1": 6,
+        "2": 10,
+        "3": 10,
+        "4": 10,
+        "5": 10,
+        "6": 10,
+        "7": 10,
+        "8": 10,
+        "9": 10
+      }
+    },
+    "3": {
+      "file": "font/chain_3.png",
+      "cellW": 10,
+      "cellH": 14,
+      "widths": {
+        "0": 10,
+        "1": 6,
+        "2": 10,
+        "3": 10,
+        "4": 10,
+        "5": 10,
+        "6": 10,
+        "7": 10,
+        "8": 10,
+        "9": 10
+      }
+    }
+  },
+  "words": {
+    "ko": {
+      "1": {
+        "file": "font/chain_word_ko_1.png",
+        "w": 28,
+        "h": 14
+      },
+      "2": {
+        "file": "font/chain_word_ko_2.png",
+        "w": 28,
+        "h": 14
+      },
+      "3": {
+        "file": "font/chain_word_ko_3.png",
+        "w": 28,
+        "h": 14
+      }
+    },
+    "en": {
+      "1": {
+        "file": "font/chain_word_en_1.png",
+        "w": 42,
+        "h": 14
+      },
+      "2": {
+        "file": "font/chain_word_en_2.png",
+        "w": 42,
+        "h": 14
+      },
+      "3": {
+        "file": "font/chain_word_en_3.png",
+        "w": 42,
+        "h": 14
+      }
+    },
+    "ja": {
+      "1": {
+        "file": "font/chain_word_ja_1.png",
+        "w": 28,
+        "h": 14
+      },
+      "2": {
+        "file": "font/chain_word_ja_2.png",
+        "w": 28,
+        "h": 14
+      },
+      "3": {
+        "file": "font/chain_word_ja_3.png",
+        "w": 28,
+        "h": 14
+      }
+    }
+  },
+  "gap": -1,
+  "wordGap": {
+    "ko": -1,
+    "en": 2,
+    "ja": -1
+  },
+  "drawScale": 2
+}
