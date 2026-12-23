@@ -338,6 +338,7 @@ const platform = {
   },
 
   layout: {
+    ...web.layout, // strip 등 데스크탑용 no-op - 없으면 main.js가 매 프레임 예외(검은 화면)
     getInsets() {
       try {
         return SafeArea.get();
